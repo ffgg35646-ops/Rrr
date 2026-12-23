@@ -3044,41 +3044,89 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   font-size: 15px;
 }
 .rrr-finance-workspace-nav {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  overflow-x: auto;
-  padding: 7px;
-  border: 1px solid var(--rrr-border, #e7e2ee);
-  border-radius: 12px;
-  background: var(--rrr-theme-surface, #fff);
-  scrollbar-width: thin;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  align-items: stretch;
+  gap: 10px;
+  min-width: 0;
 }
-.rrr-finance-workspace-nav button {
-  flex: 0 0 auto;
-  min-height: 36px;
-  padding: 8px 13px;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: transparent;
+.rrr-finance-workspace-group {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--rrr-border, #e7e2ee);
+  border-radius: 14px;
+  background: var(--rrr-theme-surface, #fff);
+  box-shadow: 0 5px 18px rgba(45, 29, 72, .035);
+}
+.rrr-finance-workspace-group > header {
+  display: grid;
+  gap: 3px;
+  padding-bottom: 9px;
+  border-bottom: 1px solid color-mix(in srgb, var(--rrr-theme-primary, #593ba6) 10%, white);
+}
+.rrr-finance-workspace-group > header b {
+  color: var(--rrr-theme-text, #29283d);
+  font-size: 13px;
+  font-weight: 850;
+}
+.rrr-finance-workspace-group > header small {
+  color: var(--rrr-muted, #707184);
+  font-size: 10px;
+  line-height: 1.65;
+}
+.rrr-finance-workspace-group-links {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 7px;
+}
+.rrr-finance-workspace-group-links button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 7px;
+  min-width: 0;
+  min-height: 38px;
+  padding: 8px 10px;
+  border: 1px solid #ebe6f1;
+  border-radius: 9px;
+  background: #fbfaff;
   color: var(--rrr-theme-text, #29283d);
   font: inherit;
-  font-size: 12px;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: right;
   cursor: pointer;
-  transition: background .16s ease, color .16s ease, border-color .16s ease;
+  transition: background .16s ease, color .16s ease, border-color .16s ease, transform .16s ease;
 }
-.rrr-finance-workspace-nav button:hover {
-  border-color: color-mix(in srgb, var(--rrr-theme-primary, #593ba6) 25%, white);
+.rrr-finance-workspace-group-links button > span {
+  flex: 0 0 auto;
+  color: var(--rrr-theme-accent, #7654c5);
+  font-size: 12px;
+}
+.rrr-finance-workspace-group-links button:hover {
+  border-color: color-mix(in srgb, var(--rrr-theme-primary, #593ba6) 30%, white);
   background: color-mix(in srgb, var(--rrr-theme-primary, #593ba6) 7%, white);
+  transform: translateY(-1px);
 }
-.rrr-finance-workspace-nav button.active {
+.rrr-finance-workspace-group-links button.active {
+  border-color: var(--rrr-theme-primary, #593ba6);
   background: var(--rrr-theme-primary, #593ba6);
   color: #fff;
-  box-shadow: 0 2px 7px color-mix(in srgb, var(--rrr-theme-primary, #593ba6) 18%, transparent);
+  box-shadow: 0 3px 9px color-mix(in srgb, var(--rrr-theme-primary, #593ba6) 18%, transparent);
 }
-.rrr-finance-workspace-nav button:disabled {
-  opacity: .65;
-  cursor: default;
+.rrr-finance-workspace-group-links button.active > span { color: #fff; }
+.rrr-finance-workspace-empty {
+  grid-column: 1 / -1;
+  padding: 18px;
+  border: 1px dashed var(--rrr-border, #e7e2ee);
+  border-radius: 12px;
+  color: var(--rrr-muted, #707184);
+  background: var(--rrr-theme-surface, #fff);
+  text-align: center;
+  font-size: 12px;
 }
 .rrr-finance-workspace-content { min-width: 0; }
 .rrr-finance-workspace-content > .erp-panel:first-child { margin-top: 0; }
@@ -3086,8 +3134,196 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   .rrr-finance-workspace-header { padding: 14px; }
   .rrr-finance-workspace-header h2 { font-size: 16px; }
   .rrr-finance-workspace-mark { width: 42px; height: 42px; }
-  .rrr-finance-workspace-nav { gap: 5px; padding: 5px; }
-  .rrr-finance-workspace-nav button { padding: 7px 10px; font-size: 11px; }
+  .rrr-finance-workspace-nav { grid-template-columns: 1fr; gap: 8px; }
+  .rrr-finance-workspace-group { padding: 11px; }
+  .rrr-finance-workspace-group-links { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rrr-finance-workspace-group-links button { font-size: 10px; padding: 8px; }
+}
+
+/* HRMS — consistent page hierarchy, calm surfaces and readable tables. */
+.hrms-workspace {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.hrms-workspace .hrms-hero {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  min-height: 132px;
+}
+.hrms-workspace .hrms-hero::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset-inline-end: -42px;
+  inset-block-start: -72px;
+  width: 220px;
+  height: 220px;
+  border: 1px solid rgba(255,255,255,.12);
+  border-radius: 50%;
+  box-shadow: 0 0 0 24px rgba(255,255,255,.035), 0 0 0 48px rgba(255,255,255,.025);
+  pointer-events: none;
+}
+.hrms-workspace .hrms-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-width: 0;
+  padding: 15px 17px;
+  border: 1px solid #e9e2f0;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 5px 18px rgba(49,28,78,.035);
+}
+.hrms-workspace .hrms-section-heading-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.hrms-workspace .hrms-section-heading-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: #f2edf8;
+  color: #5a3a91;
+  font-size: 19px;
+  font-weight: 900;
+}
+.hrms-workspace .hrms-section-heading-copy { min-width: 0; }
+.hrms-workspace .hrms-section-heading-copy > small {
+  display: block;
+  margin-bottom: 2px;
+  color: #836f9d;
+  font-size: 10px;
+  font-weight: 800;
+}
+.hrms-workspace .hrms-section-heading h2 {
+  margin: 0;
+  color: #302341;
+  font-size: 17px;
+  line-height: 1.45;
+}
+.hrms-workspace .hrms-section-heading p {
+  margin: 3px 0 0;
+  color: #81758e;
+  font-size: 11px;
+  line-height: 1.7;
+}
+.hrms-workspace .hrms-section-records {
+  flex: 0 0 auto;
+  min-width: 92px;
+  padding: 8px 12px;
+  border: 1px solid #eee8f4;
+  border-radius: 10px;
+  background: #faf8fc;
+  text-align: center;
+}
+.hrms-workspace .hrms-section-records small {
+  display: block;
+  color: #867b92;
+  font-size: 9px;
+}
+.hrms-workspace .hrms-section-records b {
+  display: block;
+  margin-top: 2px;
+  color: #4f3282;
+  font-size: 19px;
+  font-variant-numeric: tabular-nums;
+}
+.hrms-workspace .hrms-navigation { min-width: 0; }
+.hrms-workspace .hrms-navigation > section { height: 100%; }
+.hrms-workspace .hrms-nav-item:hover {
+  border-color: #cfc0e3 !important;
+  background: #f3eff9 !important;
+}
+.hrms-workspace .hrms-nav-item.active:hover {
+  background: #4f328b !important;
+  color: #fff !important;
+}
+.hrms-workspace .erp-panel {
+  min-width: 0;
+  border: 1px solid #e9e2f0;
+  border-radius: 15px;
+  background: #fff;
+  box-shadow: 0 5px 18px rgba(49,28,78,.035);
+}
+.hrms-workspace .erp-panel { padding: 16px; }
+.hrms-workspace .erp-panel-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 13px;
+}
+.hrms-workspace .erp-panel-heading h2 { margin: 0; color: #38294c; font-size: 15px; }
+.hrms-workspace .erp-panel-heading p { margin: 4px 0 0; }
+.hrms-workspace .erp-table-wrap {
+  overflow: auto;
+  border: 1px solid #eee8f3;
+  border-radius: 11px;
+}
+.hrms-workspace .erp-table { min-width: 680px; }
+.hrms-workspace .erp-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #f6f2fa;
+  color: #544267;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.hrms-workspace .erp-table tbody td {
+  padding: 11px 10px;
+  font-size: 11px;
+}
+.hrms-workspace .erp-form-grid {
+  gap: 13px;
+  padding: 3px 0;
+}
+.hrms-workspace .erp-field > span {
+  color: #554664;
+  font-size: 11px;
+  font-weight: 750;
+}
+.hrms-workspace .erp-field input,
+.hrms-workspace .erp-field select,
+.hrms-workspace .erp-field textarea {
+  min-height: 40px;
+  border-color: #ded6e8;
+  border-radius: 9px;
+  background: #fff;
+}
+.hrms-workspace .erp-field input:focus,
+.hrms-workspace .erp-field select:focus,
+.hrms-workspace .erp-field textarea:focus {
+  outline: 2px solid color-mix(in srgb, #63429b 24%, transparent);
+  border-color: #7457a7;
+}
+.hrms-workspace .erp-form-actions,
+.hrms-workspace .erp-actions { gap: 8px; }
+.hrms-workspace .erp-summary-grid { gap: 10px; }
+.hrms-workspace .erp-summary {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid #ebe5f2;
+  border-radius: 12px;
+  background: #fff;
+}
+.hrms-workspace .erp-summary small { color: #796c89; font-size: 10px; }
+.hrms-workspace .erp-summary b { color: #3c2d4e; font-size: 19px; font-variant-numeric: tabular-nums; }
+@media (max-width: 680px) {
+  .hrms-workspace .hrms-section-heading { align-items: flex-start; }
+  .hrms-workspace .hrms-section-records { min-width: 66px; padding: 7px 9px; }
+  .hrms-workspace .hrms-section-heading h2 { font-size: 15px; }
+  .hrms-workspace .erp-panel { padding: 12px; }
+  .hrms-workspace .hrms-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
 }
 
 
