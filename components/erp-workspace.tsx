@@ -8211,13 +8211,13 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
   function PageContent() {
     const contentPage=page==="الخزينة والمالية"?activeFinancePage:page;
     if(page==="الخزينة والمالية"&&!activeFinancePage) return <Panel title="الخزينة والمالية"><p>لا توجد صفحات مالية مسموحة لهذا الحساب.</p></Panel>;
-    if (contentPage === "نظام الكاشير" || page === "نقاط البيع" || page === "الكاشير") return <Stable.PosScreen />;
+    if (contentPage === "نظام الكاشير" || contentPage === "نقاط البيع" || contentPage === "الكاشير") return <Stable.PosScreen />;
     if (contentPage === "المخزون") return <Stable.InventoryScreen />;
     if (contentPage === "المالية والمحاسبة") return <Stable.FinanceAccountingScreen />;
     if (contentPage === "عروض الأسعار") return <Stable.QuotesScreen />;
     if (contentPage === "إضافة طلب شراء") return <Stable.PurchaseOrderScreen />;
     if (contentPage === "إضافة فاتورة") return <Stable.InvoiceScreen key="المبيعات" name="المبيعات" accessToken={authSession?.localUser ? (authSession.remoteStaff ? authSession.token : authSession.deviceOwner ? authSession.deviceToken || "" : "") : authSession?.token || authSession?.deviceToken || ""} />;
-    if (contentPage === "المبيعات" || page === "المشتريات" || page === "مرتجع مبيعات" || page === "مرتجع مشتريات") return <Stable.InvoiceScreen name={page} accessToken={authSession?.localUser ? (authSession.remoteStaff ? authSession.token : authSession.deviceOwner ? authSession.deviceToken || "" : "") : authSession?.token || authSession?.deviceToken || ""} />;
+    if (contentPage === "المبيعات" || contentPage === "المشتريات" || contentPage === "مرتجع مبيعات" || contentPage === "مرتجع مشتريات") return <Stable.InvoiceScreen name={contentPage} accessToken={authSession?.localUser ? (authSession.remoteStaff ? authSession.token : authSession.deviceOwner ? authSession.deviceToken || "" : "") : authSession?.token || authSession?.deviceToken || ""} />;
     if (contentPage === "السداد") return <Stable.VoucherScreen />;
     if (contentPage === "إضافة عملية دفع عميل") return <Stable.CustomerPaymentScreen />;
     if (contentPage === "المنتجات") return <Stable.ItemsScreen />;
@@ -8234,7 +8234,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     if (contentPage === "البنوك") return <Stable.AccountScreen account={1} name="البنك" />;
     if (contentPage === "المحافظ") return <Stable.AccountScreen account={2} name="المحفظة" />;
     if (contentPage === "المصروفات والإيرادات") return <Stable.ExpensesScreen />;
-    if (contentPage === "الحسابات" || page === "تقارير الحسابات") return <Stable.AccountReports />;
+    if (contentPage === "الحسابات" || contentPage === "تقارير الحسابات") return <Stable.AccountReports />;
     if (contentPage === "كشف حساب تفصيلي") return <Stable.CashLedger />;
     if (contentPage === "الرصيد الافتتاحي") return <Stable.OpeningBalances />;
     if (contentPage === "الشيكات") return <Stable.ChecksScreen />;
@@ -8247,10 +8247,10 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     if (contentPage === "سجل العمليات") return <OperationsCenterScreen mode="audit" snapshot={snapshot} selectedBranchId={selectedBranchId} onLoadAudit={onLoadAudit} />;
     if (contentPage === "تقارير المبيعات") return <Stable.SalesReportsScreen />;
     if (contentPage === "نظام إدارة الموارد البشرية (HRMS)") return <HrmsScreen snapshot={snapshot} onCommit={onCommit} userRole={userRole || ""} username={username || ""} authSession={authSession} />;
-    if (contentPage === "إدارة العملاء والصفقات" || page === "المشاريع والمهام") return <ManagementWorkspaces page={contentPage} snapshot={snapshot} onCommit={onCommit} username={username || ""} />;
+    if (contentPage === "إدارة العملاء والصفقات" || contentPage === "المشاريع والمهام") return <ManagementWorkspaces page={contentPage} snapshot={snapshot} onCommit={onCommit} username={username || ""} />;
     if (contentPage === "الموافقات") return <ApprovalsScreen snapshot={snapshot} onCommit={onCommit} username={username || ""} />;
     if (contentPage === "المنيو الإلكتروني") return <DigitalCommerceScreen snapshot={snapshot} authSession={authSession} />;
-    if (contentPage === "إدارة نشاط الملابس" || page === "نظام إدارة الملابس") return <CommerceOperationsScreen snapshot={snapshot} onCommit={onCommit} onNavigate={onNavigate || (() => undefined)} viewMode="management" sourceSystem="clothing-commerce" businessLabel="محل الملابس" />;
+    if (contentPage === "إدارة نشاط الملابس" || contentPage === "نظام إدارة الملابس") return <CommerceOperationsScreen snapshot={snapshot} onCommit={onCommit} onNavigate={onNavigate || (() => undefined)} viewMode="management" sourceSystem="clothing-commerce" businessLabel="محل الملابس" />;
     if (contentPage === "نظام الكاشير") return <Stable.PosScreen />;
     if (BUSINESS_SYSTEM_PAGES.includes(contentPage)) return <BusinessSystemsScreen page={contentPage} snapshot={snapshot} onCommit={onCommit} onNavigate={onNavigate || (() => undefined)} allowedSystemKeys={allowedSystemKeys} textOverrides={textOverrides} />;
     if (contentPage === "التقارير المالية والموارد البشرية") return <Stable.ExtendedReportsScreen />;
