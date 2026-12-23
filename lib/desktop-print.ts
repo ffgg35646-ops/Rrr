@@ -122,7 +122,10 @@ export async function printDocument(purpose: PrintPurpose = "a4", options: { doc
 export async function saveDocumentPdf(options: { purpose?: PrintPurpose; fileName?: string } = {}): Promise<void> {
   const bridge = desktopBridge();
   if (!bridge?.saveCurrentPagePdf) {
+    const previousTitle = document.title;
+    if (options.fileName) document.title = options.fileName.replace(/\.pdf$/i, "");
     window.print();
+    if (options.fileName) window.setTimeout(() => { document.title = previousTitle; }, 1000);
     return;
   }
   let result;
