@@ -726,15 +726,11 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     finally { setBusy(false); }
   };
 
-  const visibleSystems = allowedSystemKeys ? systems.filter(system => allowedSystemKeys.includes(system.key) || system.key === "commerce-operations") : systems;
   if (selected && allowedSystemKeys && !allowedSystemKeys.includes(selected.key) && selected.key !== "commerce-operations") return <div className="erp-workspace"><section className="erp-panel"><h2>هذا النظام غير متاح لمجالك الحالي</h2><p className="erp-muted">غيّر مجال النشاط أو راجع مدير النظام لتحديث الصفحات المسموح بها.</p><button type="button" className="erp-action secondary" onClick={() => onNavigate("الرئيسية")}>العودة للرئيسية</button></section></div>;
-  if (!selected) return <div className="erp-workspace">
-    <section className="erp-panel"><div className="erp-page-title"><div><span>RRR BUSINESS SUITE</span><h2>دليل الأنشطة</h2></div><small>منصة واحدة لإدارة أنشطة متعددة</small></div><p className="erp-muted">اختر النشاط لعرض أقسامه المتخصصة. الكاشير ونقاط البيع متاحان بالفعل من قسم المبيعات.</p></section>
-    <div className="erp-summary-grid">{visibleSystems.map((system) => <article className="erp-panel" key={system.key}><div className="erp-page-title"><div><span>{system.english}</span><h2>{system.name}</h2></div><b>{system.modules.length} أقسام</b></div><p className="erp-muted">{system.description}</p><button type="button" className="erp-action primary" onClick={() => { setActiveModule(""); onNavigate(system.name); }}>فتح النظام</button></article>)}</div>
-  </div>;
+  if (!selected) return <div className="erp-workspace"><section className="erp-panel"><h2>النظام المطلوب غير متاح</h2><p className="erp-muted">اختر أحد الأنظمة المتاحة من القائمة الجانبية.</p><button type="button" className="erp-action secondary" onClick={() => onNavigate("الرئيسية")}>العودة للرئيسية</button></section></div>;
 
   return <div className="erp-workspace">
-    <section className="erp-panel"><div className="erp-page-title"><div><span>{selected.english}</span><h1>{selected.name}</h1></div><button type="button" className="erp-action secondary" onClick={() => onNavigate("دليل الأنظمة")}>دليل الأنظمة</button></div><p className="erp-muted">{selected.description}</p>{selected.note && <p className="erp-message">{selected.note}</p>}</section>
+    <section className="erp-panel"><div className="erp-page-title"><div><span>{selected.english}</span><h1>{selected.name}</h1></div></div><p className="erp-muted">{selected.description}</p>{selected.note && <p className="erp-message">{selected.note}</p>}</section>
     <section className="erp-panel"><h2>أقسام النظام</h2><div className="erp-tabs">{selected.modules.map((item) => <button type="button" key={item.key} className={"erp-tab " + (activeModule === item.key ? "active" : "")} onClick={() => { setActiveModule(item.key); setEditing(null); setForm({}); setOrderLines([]); setDraftItemCode(""); setCertificateToPrint(null); setOrderToPrint(null); setKitchenToPrint(null); setQuery(""); setMessage(""); }}>{item.label} <small>({(allData[selected.key]?.[item.key] || []).length})</small></button>)}</div></section>
     {activeModuleDef?.key === "module-01" && <section className="erp-panel">
       <h2>ملخص النشاط</h2>
