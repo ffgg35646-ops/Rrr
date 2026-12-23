@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, type FormEvent, type ReactNode, type ButtonHTMLAttributes } from "react";
+import ErpModal from "@/components/erp-modal";
 import { getUserFacingError } from "@/lib/user-facing-error";
 import type { CRMLead, CRMActivity, ERPProject, ERPTask, ShopSnapshot } from "@/lib/shop-data";
 
@@ -45,6 +46,7 @@ export default function ManagementWorkspaces({ page, snapshot, onCommit, usernam
   const [query, setQuery] = useState("");
   const [stageFilter, setStageFilter] = useState("الكل");
   const [editingLeadId, setEditingLeadId] = useState("");
+  const [leadFormOpen, setLeadFormOpen] = useState(false);
   const [selectedLeadId, setSelectedLeadId] = useState("");
   const [activityText, setActivityText] = useState("");
   const [activityType, setActivityType] = useState<CRMActivity["type"]>("اتصال");
@@ -57,12 +59,14 @@ export default function ManagementWorkspaces({ page, snapshot, onCommit, usernam
     startDate: today(), dueDate: "", budget: "0", status: "مخطط" as ERPProject["status"]
   });
   const [editingProjectId, setEditingProjectId] = useState("");
+  const [projectFormOpen, setProjectFormOpen] = useState(false);
   const [selectedProjectId, setSelectedProjectId] = useState(snapshot.projects[0]?.id || "");
   const [taskDraft, setTaskDraft] = useState({
     title: "", description: "", assignee: username, priority: "متوسطة" as ERPTask["priority"],
     status: "جديدة" as ERPTask["status"], startDate: today(), dueDate: "", estimateHours: "0"
   });
   const [editingTaskId, setEditingTaskId] = useState("");
+  const [taskFormOpen, setTaskFormOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessageState] = useState("");
   const setMessage = (value: string) => {
@@ -87,6 +91,7 @@ export default function ManagementWorkspaces({ page, snapshot, onCommit, usernam
   const resetLead = () => {
     setLeadDraft({ name: "", company: "", phone: "", email: "", source: "اتصال", stage: "جديدة", owner: username, expectedValue: "0", nextFollowUp: "", notes: "" });
     setEditingLeadId("");
+    setLeadFormOpen(false);
   };
   const saveLead = async (event: FormEvent) => {
     event.preventDefault();
@@ -167,6 +172,7 @@ export default function ManagementWorkspaces({ page, snapshot, onCommit, usernam
   const resetProject = () => {
     setProjectDraft({ code: "", name: "", clientId: "", manager: username, description: "", startDate: today(), dueDate: "", budget: "0", status: "مخطط" });
     setEditingProjectId("");
+    setProjectFormOpen(false);
   };
   const saveProject = async (event: FormEvent) => {
     event.preventDefault();
@@ -198,6 +204,7 @@ export default function ManagementWorkspaces({ page, snapshot, onCommit, usernam
       budget: String(project.budget), status: project.status
     });
     setSelectedProjectId(project.id);
+    setProjectFormOpen(true);
   };
   const deleteProject = async (project: ERPProject) => {
     if (!window.confirm("حذف المشروع؟ يجب إغلاق أو إلغاء جميع مهامه المفتوحة أولًا.")) return;
@@ -213,6 +220,7 @@ export default function ManagementWorkspaces({ page, snapshot, onCommit, usernam
   const resetTask = () => {
     setTaskDraft({ title: "", description: "", assignee: username, priority: "متوسطة", status: "جديدة", startDate: today(), dueDate: "", estimateHours: "0" });
     setEditingTaskId("");
+    setTaskFormOpen(false);
   };
   const saveTask = async (event: FormEvent) => {
     event.preventDefault();
@@ -275,6 +283,9 @@ export default function ManagementWorkspaces({ page, snapshot, onCommit, usernam
         ["متابعات مستحقة", snapshot.crmLeads.filter((lead) => lead.nextFollowUp && lead.nextFollowUp <= today() && !["تم كسبها", "مفقودة"].includes(lead.stage)).length]
       ]} />
       <Panel title="إدارة العملاء المحتملين والصفقات">
+        <Action type="button" onClick={() => { resetLead(); setLeadFormOpen(true); }}>＋ إضافة عميل محتمل</Action>
+      </Panel>
+      {leadFormOpen && <ErpModal title={editingLeadId ? "تعديل عميل محتمل" : "إضافة عميل محتمل"} onClose={resetLead} wide>
         <form className="erp-form-grid" onSubmit={saveLead}>
           <Field label="اسم العميل / جهة الاتصال"><input value={leadDraft.name} onChange={(event) => setLeadDraft({ ...leadDraft, name: event.target.value })} required /></Field>
           <Field label="الشركة"><input value={leadDraft.company} onChange={(event) => setLeadDraft({ ...leadDraft, company: event.target.value })} /></Field>
@@ -288,7 +299,7 @@ export default function ManagementWorkspaces({ page, snapshot, onCommit, usernam
           <Field label="ملاحظات"><input value={leadDraft.notes} onChange={(event) => setLeadDraft({ ...leadDraft, notes: event.target.value })} /></Field>
           <div className="erp-form-actions"><Action type="submit" disabled={busy}>{editingLeadId ? "حفظ التعديلات" : "إضافة عميل محتمل"}</Action><Action kind="secondary" type="button" disabled={busy} onClick={resetLead}>مسح النموذج</Action></div>
         </form>
-      </Panel>
+      </ErpModal>}
       <Panel title="قائمة العملاء ومسار الصفقات">
         <div className="erp-toolbar">
           <Field label="بحث بالاسم أو الشركة أو الهاتف"><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="اسم أو شركة أو هاتف..." /></Field>
@@ -323,7 +334,10 @@ export default function ManagementWorkspaces({ page, snapshot, onCommit, usernam
         ["مهام متأخرة", overdueTasks.length],
         ["ميزانيات المشروعات النشطة", money(activeProjects.reduce((sum, project) => sum + project.budget, 0))]
       ]} />
-      <Panel title="بيانات المشروع">
+      <Panel title="المشروعات">
+        <Action type="button" onClick={() => { resetProject(); setProjectFormOpen(true); }}>＋ إضافة مشروع</Action>
+      </Panel>
+      {projectFormOpen && <ErpModal title={editingProjectId ? "تعديل المشروع" : "إضافة مشروع"} onClose={resetProject} wide>
         <form className="erp-form-grid" onSubmit={saveProject}>
           <Field label="كود المشروع"><input value={projectDraft.code} onChange={(event) => setProjectDraft({ ...projectDraft, code: event.target.value })} /></Field>
           <Field label="اسم المشروع"><input value={projectDraft.name} onChange={(event) => setProjectDraft({ ...projectDraft, name: event.target.value })} required /></Field>
@@ -336,8 +350,8 @@ export default function ManagementWorkspaces({ page, snapshot, onCommit, usernam
           <Field label="وصف ونطاق المشروع"><input value={projectDraft.description} onChange={(event) => setProjectDraft({ ...projectDraft, description: event.target.value })} /></Field>
           <div className="erp-form-actions"><Action type="submit" disabled={busy}>{editingProjectId ? "حفظ التعديلات" : "إنشاء المشروع"}</Action><Action kind="secondary" type="button" disabled={busy} onClick={resetProject}>مشروع جديد</Action></div>
         </form>
-      </Panel>
-      <Panel title="المشروعات">
+      </ErpModal>}
+      <Panel title="قائمة المشروعات">
         <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>الكود</th><th>المشروع</th><th>العميل</th><th>المدير</th><th>الحالة</th><th>الإنجاز</th><th>المهام</th><th>التسليم</th><th>الإجراءات</th></tr></thead><tbody>
           {snapshot.projects.length ? snapshot.projects.map((project) => {
             const tasks = snapshot.projectTasks.filter((task) => task.projectId === project.id);
@@ -351,6 +365,8 @@ export default function ManagementWorkspaces({ page, snapshot, onCommit, usernam
         </tbody></table></div>
       </Panel>
       {selectedProject && <Panel title={"مهام المشروع: " + selectedProject.name}>
+        <Action type="button" onClick={() => { resetTask(); setTaskFormOpen(true); }}>＋ إضافة مهمة</Action>
+        {taskFormOpen && <ErpModal title={editingTaskId ? "تعديل المهمة" : "إضافة مهمة"} onClose={resetTask} wide>
         <form className="erp-form-grid" onSubmit={saveTask}>
           <Field label="عنوان المهمة"><input value={taskDraft.title} onChange={(event) => setTaskDraft({ ...taskDraft, title: event.target.value })} required /></Field>
           <Field label="المسؤول عن التنفيذ"><input value={taskDraft.assignee} onChange={(event) => setTaskDraft({ ...taskDraft, assignee: event.target.value })} required /></Field>
@@ -362,6 +378,7 @@ export default function ManagementWorkspaces({ page, snapshot, onCommit, usernam
           <Field label="تفاصيل المهمة"><input value={taskDraft.description} onChange={(event) => setTaskDraft({ ...taskDraft, description: event.target.value })} /></Field>
           <div className="erp-form-actions"><Action type="submit" disabled={busy}>{editingTaskId ? "حفظ المهمة" : "إضافة مهمة"}</Action><Action kind="secondary" type="button" disabled={busy} onClick={resetTask}>مسح النموذج</Action></div>
         </form>
+        </ErpModal>}
         <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>المهمة</th><th>المسؤول</th><th>الأولوية</th><th>الحالة</th><th>الاستحقاق</th><th>التحديثات</th><th>الإجراءات</th></tr></thead><tbody>
           {projectTasks.length ? projectTasks.map((task) => <tr key={task.id}>
             <td><b>{task.title}</b><small className="erp-muted">{task.description}</small></td><td>{task.assignee}</td><td>{task.priority}</td>
