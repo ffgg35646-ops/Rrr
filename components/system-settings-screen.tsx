@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from
 import { getUserFacingError } from "@/lib/user-facing-error";
 import type { ShopSnapshot } from "@/lib/shop-data";
 import DesktopPrinterSettings from "@/components/desktop-printer-settings";
+import ErpModal from "@/components/erp-modal";
 import type { AuthSession } from "@/lib/local-db";
 import { PAGE_GROUPS } from "@/lib/platform-catalog";
 
@@ -112,7 +113,7 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession,allo
   if(posDevices.some(device=>device.treasuryId===treasury.id&&device.active!==false)){setNotice("صندوق نقاط البيع مرتبط بجهاز آخر بالفعل.");return;}
   if(posDevices.some(device=>device.active!==false&&treasuries.find(t=>t.id===device.treasuryId)?.code===treasury.code)){setNotice("كل جهاز نقاط بيع يحتاج حسابًا محاسبيًا مستقلًا.");return;}
   updateObject("pos",pos,"devices",[...posDevices,{id:makeId(),name,branchId:newPosDeviceBranch,treasuryId:treasury.id,sessionMode:newPosDeviceMode,active:true}]);
-  setNewPosDeviceName("");setNewPosDeviceTreasury("");setNotice("تمت إضافة جهاز نقاط البيع. احفظ الإعدادات لتفعيله.");
+  setNewPosDeviceName("");setNewPosDeviceTreasury("");setPosDeviceModalOpen(false);setNotice("تمت إضافة جهاز نقاط البيع. احفظ الإعدادات لتفعيله.");
  };
  const updatePosDevice=(id:string,changes:Record<string,unknown>)=>updateObject("pos",pos,"devices",posDevices.map(device=>device.id===id?{...device,...changes}:device));
  const expenses=asArray<ExpenseCategory>(get("expenseCategories",[]),[]);
