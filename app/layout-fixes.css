@@ -1,0 +1,262 @@
+/* Shared layout repair: prevent overflow and give every ERP form a stable grid. */
+.erp-workspace,
+.erp-workspace *,
+.erp-panel,
+.erp-panel *,
+.erp-page-title,
+.erp-page-title > div,
+.erp-toolbar,
+.erp-toolbar > *,
+.erp-panel-heading,
+.erp-panel-heading > * {
+  min-width: 0;
+}
+.erp-workspace { width: 100%; max-width: 100%; }
+.erp-page-title {
+  align-items: center !important;
+  flex-wrap: wrap !important;
+  row-gap: 10px !important;
+}
+.erp-page-title > div { flex: 1 1 260px; }
+.erp-page-title h1,
+.erp-page-title h2,
+.erp-page-title h3,
+.erp-page-title p,
+.erp-page-title small,
+.erp-panel-heading h2,
+.erp-panel-heading small {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  line-height: 1.65;
+}
+.erp-panel,
+.erp-summary,
+.erp-message,
+.erp-field,
+.supplier-field,
+.quote-field,
+.payment-field {
+  overflow-wrap: anywhere;
+}
+.erp-form-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr)) !important;
+  align-items: start !important;
+  gap: 16px !important;
+  width: 100%;
+}
+.erp-form-grid > *,
+.supplier-form > *,
+.supplier-columns > *,
+.supplier-column > *,
+.supplier-two > *,
+.quote-form > *,
+.quote-form-row > *,
+.quote-add-line > *,
+.payment-form > *,
+.payment-form-grid > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.erp-field,
+.supplier-field,
+.quote-field,
+.payment-field {
+  width: 100%;
+  min-width: 0;
+  gap: 7px !important;
+  line-height: 1.6;
+}
+.erp-field > span,
+.supplier-field > span,
+.quote-field > span,
+.payment-field > span {
+  display: block;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+.erp-field input,
+.erp-field select,
+.erp-field textarea,
+.supplier-field input:not([type=radio]):not([type=checkbox]):not([type=file]),
+.supplier-field select,
+.supplier-contact-row input,
+.supplier-textarea,
+.quote-field input,
+.quote-field select,
+.quote-field textarea,
+.payment-field input,
+.payment-field select,
+.payment-field textarea,
+.erp-inline-fields > input,
+.erp-inline-fields > select {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  box-sizing: border-box;
+  line-height: 1.45;
+}
+.erp-field textarea,
+.supplier-textarea,
+.quote-field textarea,
+.payment-field textarea { min-height: 92px; resize: vertical; }
+.erp-inline-fields {
+  display: flex;
+  align-items: stretch;
+  flex-wrap: wrap;
+  gap: 8px !important;
+  width: 100%;
+}
+.erp-inline-fields > input,
+.erp-inline-fields > select { flex: 1 1 150px; }
+.erp-inline-fields > button,
+.erp-inline-fields > .erp-action { flex: 0 0 auto; max-width: 100%; }
+.erp-form-actions,
+.erp-actions,
+.supplier-actions,
+.supplier-radio,
+.supplier-checks {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px !important;
+  min-width: 0;
+}
+.erp-form-actions { padding-top: 8px; }
+.erp-action,
+.erp-form-actions button,
+.supplier-actions button,
+.quote-btn,
+.payment-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  max-width: 100%;
+  padding: 9px 14px;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.erp-toolbar {
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 12px !important;
+}
+.erp-toolbar > .erp-field { flex: 1 1 230px; width: auto; }
+.erp-panel-heading {
+  align-items: flex-start !important;
+  flex-wrap: wrap !important;
+  row-gap: 6px !important;
+}
+.supplier-form { width: 100%; min-width: 0; gap: 18px !important; }
+.supplier-columns {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 18px !important;
+}
+.supplier-column { min-width: 0; }
+.supplier-two {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 14px !important;
+}
+.supplier-code { min-width: 0; flex-wrap: wrap; }
+.supplier-code input { min-width: 0; flex: 1 1 140px; }
+.supplier-contact-row {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 10px !important;
+}
+.supplier-extra { min-width: 0; }
+.supplier-drop { min-width: 0; overflow-wrap: anywhere; }
+.quote-form,
+.payment-form { display: grid; gap: 16px; min-width: 0; }
+.quote-form-row,
+.payment-form-grid,
+.payment-form-grid--method,
+.payment-form-grid--amount,
+.payment-method-treasury,
+.payment-notes-section,
+.quote-convert-grid,
+.quote-notes-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 14px !important;
+  min-width: 0;
+}
+.quote-client-field { width: 100%; max-width: 100%; flex-wrap: wrap; align-items: flex-end; }
+.quote-client-field .quote-field { min-width: 0; }
+.quote-add-line {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 12px !important;
+}
+.quote-add-button { justify-self: start; }
+.erp-purchase-lines,
+.erp-table-wrap,
+.quote-table-wrap,
+.quote-items-table-wrap,
+.payment-table-wrap,
+.table-wrap {
+  max-width: 100%;
+  overflow-x: auto !important;
+  overscroll-behavior-inline: contain;
+}
+.erp-purchase-lines table,
+.erp-table,
+.quote-table,
+.quote-items-table,
+.payment-table,
+.payment-linked-table { min-width: 640px; }
+.erp-panel p,
+.erp-panel small,
+.erp-panel label,
+.erp-panel button,
+.erp-panel a,
+.erp-message,
+.erp-summary small,
+.erp-summary b {
+  overflow-wrap: anywhere;
+}
+.erp-panel button { line-height: 1.45; }
+.erp-panel [style*="grid-column"] { min-width: 0; }
+@media (max-width: 1050px) {
+  .erp-form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .supplier-columns { grid-template-columns: 1fr !important; }
+}
+@media (max-width: 700px) {
+  .erp-form-grid,
+  .supplier-two,
+  .supplier-contact-row,
+  .quote-form-row,
+  .quote-add-line,
+  .payment-form-grid,
+  .payment-form-grid--method,
+  .payment-form-grid--amount,
+  .payment-method-treasury,
+  .payment-notes-section,
+  .quote-convert-grid,
+  .quote-notes-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .erp-panel { padding: 14px !important; }
+  .erp-page-title { align-items: flex-start !important; }
+  .erp-page-title > div { flex-basis: 100%; }
+  .erp-form-actions,
+  .supplier-actions { align-items: stretch; }
+  .erp-form-actions > button,
+  .supplier-actions > button { flex: 1 1 145px; }
+  .erp-inline-fields { align-items: stretch; }
+  .erp-inline-fields > input,
+  .erp-inline-fields > select { flex-basis: 100%; }
+  .quote-client-field { align-items: stretch; }
+}
+@media (max-width: 420px) {
+  .erp-panel { padding: 11px !important; }
+  .erp-action,
+  .quote-btn,
+  .payment-btn { width: 100%; }
+  .erp-form-actions > button,
+  .supplier-actions > button { flex-basis: 100%; }
+}
