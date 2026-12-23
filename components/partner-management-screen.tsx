@@ -90,6 +90,8 @@ function Table({ headers, children }: { headers: string[]; children: ReactNode }
 }
 
 export function PartnerManagementScreen({ snapshot, selectedBranchId, username, onCommit }: Props) {
+  const currencyCode = String(snapshot.systemSettings.preferences?.baseCurrency || "EGP");
+  const money = (value: number) => money(value, currencyCode);
   const activeBranches = snapshot.branches.filter((branch) => !branch.off);
   const visibleBranches = activeBranches.filter((branch) => !selectedBranchId || branch.id === selectedBranchId);
   const visiblePartners = snapshot.businessPartners.filter((partner) => !selectedBranchId || partner.branchId === selectedBranchId);
@@ -254,7 +256,7 @@ export function PartnerManagementScreen({ snapshot, selectedBranchId, username, 
             <Field label={kind === "رصيد افتتاحي نقدي" ? "الرصيد الافتتاحي (الموجب مستحق للشريك / السالب مستحق للمنشأة)" : "المبلغ"}><input style={inputStyle} type="number" step="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} required /></Field>
             {kind !== "رصيد افتتاحي نقدي" && <Field label={kind === "أموال واردة" ? "الحساب المستلم عليه" : "الحساب الذي سيتم الصرف منه"}>
               <select style={inputStyle} value={account} onChange={(event) => setAccount(Number(event.target.value) as AccountIndex)}>
-                {ACCOUNTS.map((value, index) => <option key={value} value={index}>{value} · الرصيد {formatMoney(snapshot.balances[index] || 0)}</option>)}
+                {ACCOUNTS.map((value, index) => <option key={value} value={index}>{value} · الرصيد {money(snapshot.balances[index] || 0)}</option>)}
               </select>
             </Field>}
           </div>
@@ -264,7 +266,7 @@ export function PartnerManagementScreen({ snapshot, selectedBranchId, username, 
             <Field label="المورد"><select style={inputStyle} value={supplierPartyId} onChange={(event) => setSupplierPartyId(event.target.value)} required>
               <option value="">اختر المورد</option>
               {snapshot.parties.filter((party) => party.c === 0 && !party.off && (!party.branchId || party.branchId === movementBranchId)).map((party) =>
-                <option key={party.id} value={party.id}>{party.n} · المديونية {formatMoney(Math.max(0, getPartyBranchBalance(snapshot, party, movementBranchId)))}</option>)}
+                <option key={party.id} value={party.id}>{party.n} · المديونية {money(Math.max(0, getPartyBranchBalance(snapshot, party, movementBranchId)))}</option>)}
             </select></Field>
             <Field label="المبلغ الذي سدده الشريك للمورد"><input style={inputStyle} type="number" min="0.01" step="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} required /></Field>
             <Field label="رقم فاتورة المورد (اختياري)"><input style={inputStyle} value={supplierInvoiceRef} onChange={(event) => setSupplierInvoiceRef(event.target.value)} placeholder="رقم أو مرجع الفاتورة" /></Field>
@@ -312,7 +314,7 @@ export function PartnerManagementScreen({ snapshot, selectedBranchId, username, 
           return <tr key={partner.id}>
             <td style={cellStyle}>{partner.name}</td><td style={cellStyle}>{partner.phone || "—"}</td>
             <td style={cellStyle}>{snapshot.branches.find((entry) => entry.id === partner.branchId)?.n || "—"}</td>
-            <td style={cellStyle}>{formatMoney(balance)}<small style={{ display: "block", color: "#6b7280" }}>{balance >= 0 ? "صافي مستحق للشريك" : "صافي مستحق للمنشأة"}</small></td>
+            <td style={cellStyle}>{money(balance)}<small style={{ display: "block", color: "#6b7280" }}>{balance >= 0 ? "صافي مستحق للشريك" : "صافي مستحق للمنشأة"}</small></td>
             <td style={cellStyle}>{held.length ? held.map((line) => line.name + (line.variantLabel ? " · " + line.variantLabel : "") + ": " + line.quantity).join("، ") : "لا توجد كميات مسجلة"}</td>
             <td style={cellStyle}>{partner.off ? "موقوف" : "نشط"}</td>
             <td style={{ ...cellStyle, whiteSpace: "nowrap" }}>
@@ -332,7 +334,7 @@ export function PartnerManagementScreen({ snapshot, selectedBranchId, username, 
     {selectedStatementPartner && <section style={panelStyle()}>
       <h3 style={{ margin: "0 0 10px", fontSize: 16 }}>كشف حساب الشريك: {selectedStatementPartner.name}</h3>
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
-        <span>صافي الأموال: <b>{formatMoney(moneyBalance(selectedStatementPartner, statementMovements))}</b></span>
+        <span>صافي الأموال: <b>{money(moneyBalance(selectedStatementPartner, statementMovements))}</b></span>
         <span>عدد الحركات: <b>{statementMovements.length}</b></span>
         <button type="button" style={secondaryButtonStyle} onClick={() => setStatementPartnerId("")}>إغلاق الكشف</button>
       </div>
@@ -341,12 +343,12 @@ export function PartnerManagementScreen({ snapshot, selectedBranchId, username, 
           const details = row.lines?.length
             ? row.lines.map((line) => line.itemName + (line.variantLabel ? " · " + line.variantLabel : "") + " × " + line.quantity).join("، ")
             : row.kind === "سداد مورد بواسطة الشريك"
-              ? "سداد للمورد: " + String(row.supplierName || "—") + (row.supplierInvoiceRef ? " · فاتورة " + row.supplierInvoiceRef : "") + " · " + formatMoney(Number(row.amount || 0))
-              : formatMoney(Number(row.amount || 0));
+              ? "سداد للمورد: " + String(row.supplierName || "—") + (row.supplierInvoiceRef ? " · فاتورة " + row.supplierInvoiceRef : "") + " · " + money(Number(row.amount || 0))
+              : money(Number(row.amount || 0));
           const balance = moneyBalance(selectedStatementPartner, statementMovements.filter((entry) => entry.date < row.date || (entry.date === row.date && entry.createdAt <= row.createdAt)));
           return <tr key={row.id}>
             <td style={cellStyle}>{row.date}</td><td style={cellStyle}>{movementLabel(row)}</td><td style={cellStyle}>{details}</td>
-            <td style={cellStyle}>{row.account === undefined ? "—" : ACCOUNTS[row.account]}</td><td style={cellStyle}>{row.kind.includes("أموال") || row.kind === "رصيد افتتاحي نقدي" || row.kind === "سداد مورد بواسطة الشريك" ? formatMoney(balance) : "—"}</td>
+            <td style={cellStyle}>{row.account === undefined ? "—" : ACCOUNTS[row.account]}</td><td style={cellStyle}>{row.kind.includes("أموال") || row.kind === "رصيد افتتاحي نقدي" || row.kind === "سداد مورد بواسطة الشريك" ? money(balance) : "—"}</td>
             <td style={cellStyle}>{row.note || "—"}</td>
             <td style={cellStyle}>{row.attachments?.length ? row.attachments.map((file, index) => <div key={file.name + index}><a href={file.dataUrl} download={file.name}>{file.name}</a></div>) : "—"}</td>
           </tr>;
@@ -371,6 +373,8 @@ function whatsappPhone(phone: string, country: string): string {
 }
 
 export function CustomerDebtWhatsAppScreen({ snapshot, selectedBranchId }: Pick<Props, "snapshot" | "selectedBranchId">) {
+  const currencyCode = String(snapshot.systemSettings.preferences?.baseCurrency || "EGP");
+  const money = (value: number) => money(value, currencyCode);
   const [search, setSearch] = useState("");
   const branch = snapshot.branches.find((entry) => entry.id === selectedBranchId) || snapshot.branches.find((entry) => entry.primary) || snapshot.branches[0];
   const dueAmountOf = (party: ShopSnapshot["parties"][number]) =>
@@ -386,7 +390,7 @@ export function CustomerDebtWhatsAppScreen({ snapshot, selectedBranchId }: Pick<
     }
     const businessName = snapshot.businessStoreName || snapshot.name || "المنشأة";
     const message = "السلام عليكم " + party.n + "، نذكركم بأن الرصيد المستحق في حسابكم لدى " + businessName +
-      " هو " + formatMoney(dueAmountOf(party)) +
+      " هو " + money(dueAmountOf(party)) +
       ". برجاء التكرم بالسداد، وإذا تم السداد بالفعل يرجى تجاهل الرسالة. شكرًا لكم.";
     const url = "https://wa.me/" + phone + "?text=" + encodeURIComponent(message);
     window.open(url, "_blank", "noopener,noreferrer");
@@ -408,7 +412,7 @@ export function CustomerDebtWhatsAppScreen({ snapshot, selectedBranchId }: Pick<
       <Table headers={["العميل", "رقم الهاتف", "المديونية الحالية", "الإجراء"]}>
         {customers.map((party) => <tr key={party.id}>
           <td style={cellStyle}>{party.n}</td><td style={cellStyle}>{party.phone || "—"}</td>
-          <td style={cellStyle}><b>{formatMoney(dueAmountOf(party))}</b></td>
+          <td style={cellStyle}><b>{money(dueAmountOf(party))}</b></td>
           <td style={cellStyle}><button type="button" style={buttonStyle} disabled={!party.phone} onClick={() => openReminder(party)}>فتح رسالة واتساب</button></td>
         </tr>)}
         {!customers.length && <tr><td style={cellStyle} colSpan={4}>لا توجد مديونيات مطابقة للبحث.</td></tr>}
