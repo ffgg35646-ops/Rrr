@@ -36,7 +36,6 @@ type Props = {
 
 const todayKey = () => new Date().toISOString().slice(0, 10);
 const dateKey = (value: unknown) => String(value || "").trim().slice(0, 10);
-const money = (value: number) => Number(value || 0).toLocaleString("ar-EG", { maximumFractionDigits: 2 }) + " ج.م";
 const dateLabel = (value: string) => {
   if (!value) return "—";
   const date = new Date(value);
