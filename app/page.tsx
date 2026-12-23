@@ -250,6 +250,16 @@ export default function HomePage() {
   const [localSetupError, setLocalSetupError] = useState("");
   const [loginBusy, setLoginBusy] = useState(false);
   const [activePage, setActivePage] = useState("الرئيسية");
+  useEffect(() => {
+    const legacyPageRedirects: Record<string, string> = {
+      "إضافة فاتورة": "المبيعات",
+      "إضافة فاتورة بيع": "المبيعات",
+      "إضافة فاتورة شراء": "المشتريات",
+      "إضافة مورد": "الموردون"
+    };
+    const redirectedPage = legacyPageRedirects[activePage];
+    if (redirectedPage) setActivePage(redirectedPage);
+  }, [activePage]);
   const activePageStorageKey = auth ? "rrr.activePage.v1:" + String(auth.user.username || "user") + ":" + String(auth.user.businessDomainKey || "default") : "";
   const [restoredActivePageKey, setRestoredActivePageKey] = useState("");
   useEffect(() => {
@@ -2139,10 +2149,10 @@ export default function HomePage() {
       aliases.some(alias => rawDomainPageIds.has("page:" + alias)) ? ["page:" + page] : []
     ),
     "page:الموردون",
-    "page:إضافة مورد",
     "page:نقاط البيع"
   ]);
-  const hiddenDuplicateEntryPages = new Set(["إضافة فاتورة", "إضافة فاتورة بيع", "إضافة فاتورة شراء", "إضافة مورد"]);\n  const domainPages = platformCatalog.pages.filter(page => page.enabled && !hiddenDuplicateEntryPages.has(page.targetPage) && (page.targetPage === "ملاحظاتي" || isPrivilegedPageUser || domainPageIds.has(page.id)));
+  const hiddenDuplicateEntryPages = new Set(["إضافة فاتورة", "إضافة فاتورة بيع", "إضافة فاتورة شراء", "إضافة مورد"]);
+  const domainPages = platformCatalog.pages.filter(page => page.enabled && !hiddenDuplicateEntryPages.has(page.targetPage) && (page.targetPage === "ملاحظاتي" || isPrivilegedPageUser || domainPageIds.has(page.id)));
   const activePageNavigationEntry = domainPages.find(entry => entry.targetPage === activePage);
   const activePageLabel = activePageNavigationEntry
     ? pageLabelForActiveDomain(activePageNavigationEntry.id, activePageNavigationEntry.label, activePageNavigationEntry.targetPage)
