@@ -181,6 +181,8 @@ function dateText(value: string) {
 }
 
 
+type QueryReportDefinition = { id: string; title: string; description: string };
+type QueryCategoryDefinition = { id: string; title: string; description: string; icon: string; reports: QueryReportDefinition[] };
 type QueryDataRow = { id: string; group: string; cells: string[]; amount: number };
 type QueryReportData = { headers: string[]; rows: QueryDataRow[]; explanation: string; totalLabel: string };
 type QueryLine = { doc: ShopSnapshot["docs"][number]; line: ShopSnapshot["docs"][number]["cart"][number]; index: number };
