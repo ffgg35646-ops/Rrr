@@ -4563,15 +4563,23 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     });
     const [form, setForm] = useState<Branch | Omit<Branch, "id" | "key">>(blank());
     const [editing, setEditing] = useState<string | null>(null);
+    const [formOpen, setFormOpen] = useState(false);
     const set = (key: string, value: string) => setForm((old) => ({ ...old, [key]: value }));
     const save = async (event: FormEvent) => {
       event.preventDefault();
       if (!form.n.trim()) return feedback("اسم الفرع مطلوب.");
       if (!(await run("branch.save", { branch: { ...form, id: editing || makeId(), key: editing ? (form as Branch).key : makeId() } }))) return;
-      setForm(blank()); setEditing(null);
+      setForm(blank()); setEditing(null); setFormOpen(false);
     };
+    const startCreate = () => { setForm(blank()); setEditing(null); setFormOpen(true); };
     return <>
-      <Panel title="بيانات الفرع">
+      <Panel title="الفروع">
+        <div className="erp-form-actions"><Action type="button" onClick={startCreate}>＋ إضافة فرع</Action></div>
+        <DataTable headers={["الفرع", "الدولة / المدينة", "قائمة الشركاء", "قائمة المنتجات", "الحالة", "الإجراءات"]}>
+          {snapshot.branches.map((branch) => <tr key={branch.id}><td>{branch.n}{branch.primary ? " · رئيسي" : ""}</td><td>{[branch.country,branch.city].filter(Boolean).join(" · ") || "—"}</td><td>{branch.partnerList || "الافتراضية"}</td><td>{branch.productList || "الافتراضية"}</td><td>{branch.off ? "موقوف" : "نشط"}</td><td className="erp-actions"><Action kind="secondary" onClick={() => { setEditing(branch.id); setForm({ ...branch }); setFormOpen(true); }}>تعديل</Action>{!branch.primary && <Action kind="danger" onClick={() => run("branch.toggle", { branchId: branch.id, off: !branch.off })}>{branch.off ? "تفعيل" : "إيقاف"}</Action>}</td></tr>)}
+        </DataTable>
+      </Panel>
+      {formOpen && <ErpModal title={editing ? "تعديل الفرع" : "إضافة فرع"} onClose={() => setFormOpen(false)} wide>
         <form className="erp-form-grid" onSubmit={save}>
           <Field label="اسم الفرع"><TextInput value={form.n} onChange={(e) => set("n", e.target.value)} required /></Field>
           <Field label="الهاتف"><TextInput value={form.phone || ""} onChange={(e) => set("phone", e.target.value)} /></Field>
@@ -4586,10 +4594,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           <Field label="البريد"><TextInput type="email" value={form.email || ""} onChange={(e) => set("email", e.target.value)} /></Field>
           <div className="erp-form-actions"><Action type="submit">{editing ? "حفظ التعديلات" : "إضافة فرع"}</Action><Action kind="secondary" type="button" onClick={() => { setForm(blank()); setEditing(null); }}>جديد</Action></div>
         </form>
-      </Panel>
-      <Panel title="الفروع"><DataTable headers={["الفرع", "الدولة / المدينة", "قائمة الشركاء", "قائمة المنتجات", "الحالة", "الإجراءات"]}>
-        {snapshot.branches.map((branch) => <tr key={branch.id}><td>{branch.n}{branch.primary ? " · رئيسي" : ""}</td><td>{[branch.country,branch.city].filter(Boolean).join(" · ") || "—"}</td><td>{branch.partnerList || "الافتراضية"}</td><td>{branch.productList || "الافتراضية"}</td><td>{branch.off ? "موقوف" : "نشط"}</td><td className="erp-actions"><Action kind="secondary" onClick={() => { setEditing(branch.id); setForm({ ...branch }); }}>تعديل</Action>{!branch.primary && <Action kind="danger" onClick={() => run("branch.toggle", { branchId: branch.id, off: !branch.off })}>{branch.off ? "تفعيل" : "إيقاف"}</Action>}</td></tr>)}
-      </DataTable></Panel>
+      </ErpModal>
       {messageBox()}
     </>;
   }
@@ -4608,6 +4613,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const [role, setRole] = useState("كاشير");
     const [rate, setRate] = useState("0");
     const [searchText, setSearchText] = useState("");
+    const [formOpen, setFormOpen] = useState(false);
     const list = isUser ? snapshot.users : snapshot.sellers;
     const visible = list.filter((x) => (x.n + ("role" in x ? x.user : x.code)).toLowerCase().includes(searchText.toLowerCase()));
     const save = async (event: FormEvent) => {
@@ -4619,11 +4625,13 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         if (!n.trim() || Number(rate) < 0 || Number(rate) > 100) return feedback("أدخل اسم البائع ونسبة عمولة من 0 إلى 100.");
         if (!(await run("seller.save", { seller: { id: editing || makeId(), n, code, branchId, user, employeeId: employeeId || undefined, payrollToEmployee: Boolean(employeeId && payrollToEmployee), rate: Number(rate) } }))) return;
       }
-      setEditing(null); setN(""); setUser(""); setEmployeeId(""); setPayrollToEmployee(false); setCode(""); setPhone(""); setEmail(""); setRate("0");
+      setEditing(null); setN(""); setUser(""); setEmployeeId(""); setPayrollToEmployee(false); setCode(""); setPhone(""); setEmail(""); setRate("0"); setFormOpen(false);
     };
+    const startCreate = () => { setEditing(null); setN(""); setUser(""); setEmployeeId(""); setPayrollToEmployee(false); setCode(""); setPhone(""); setEmail(""); setRate("0"); setFormOpen(true); };
     return <>
       {isUser && <div className="erp-message warning">هذه الشاشة لإدارة بيانات المستخدمين وصلاحياتهم داخل النظام. إنشاء حسابات دخول فعلية لكل مستخدم وربط أدوارها بتسجيل الدخول يحتاج استكمال طبقة المصادقة.</div>}
-      <Panel title={isUser ? "إضافة مستخدم" : "إضافة بائع"}>
+      <div className="erp-form-actions"><Action type="button" onClick={startCreate}>{isUser ? "＋ إضافة مستخدم" : "＋ إضافة بائع"}</Action></div>
+      {formOpen && <ErpModal title={editing ? (isUser ? "تعديل مستخدم" : "تعديل بائع") : (isUser ? "إضافة مستخدم" : "إضافة بائع")} onClose={() => setFormOpen(false)}>
         <form className="erp-form-grid" onSubmit={save}>
           <Field label="الاسم الكامل"><TextInput value={n} onChange={(e) => setN(e.target.value)} required /></Field>
           <Field label={isUser ? "اسم المستخدم" : "الكود"}><TextInput value={isUser ? user : code} onChange={(e) => isUser ? setUser(e.target.value) : setCode(e.target.value)} /></Field>
@@ -4632,8 +4640,9 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           <Field label="الهاتف"><TextInput value={phone} onChange={(e) => setPhone(e.target.value)} /></Field>
           {isUser ? <><Field label="البريد"><TextInput type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></Field><Field label="الصلاحية"><SelectInput value={role} onChange={(e) => setRole(e.target.value)}><option>كاشير</option><option>مدير</option><option>مالك</option></SelectInput></Field></> : <Field label="نسبة العمولة %"><TextInput type="number" min="0" max="100" value={rate} onChange={(e) => setRate(e.target.value)} /></Field>}
           <div className="erp-form-actions"><Action type="submit">{editing ? "حفظ التعديل" : "حفظ"}</Action><Action kind="secondary" type="button" onClick={() => { setEditing(null); setN(""); setUser(""); setCode(""); }}>جديد</Action></div>
+          <div className="erp-form-actions"><Action type="button" kind="secondary" onClick={() => setFormOpen(false)}>إلغاء</Action><Action type="submit">{editing ? "حفظ التعديل" : "حفظ"}</Action></div>
         </form>
-      </Panel>
+      </ErpModal>}
       <Panel title={isUser ? "المستخدمون" : "البائعون"}>
         <Field label="بحث"><TextInput value={searchText} onChange={(e) => setSearchText(e.target.value)} /></Field>
         <DataTable headers={isUser ? ["الاسم", "اسم المستخدم", "الفرع", "الهاتف", "الصلاحية", "الحالة", "إجراءات"] : ["الاسم", "الكود", "الفرع", "الموظف المرتبط", "المستخدم القديم", "العمولة", "الحالة", "إجراءات"]}>
@@ -4655,6 +4664,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
                     } else {
                       setCode(row.code); setUser(row.user); setEmployeeId(row.employeeId || ""); setPayrollToEmployee(row.payrollToEmployee === true); setRate(String(row.rate));
                     }
+                    setFormOpen(true);
                   }}>تعديل</Action>
                   <Action kind="danger" onClick={() => run(isUserRow ? "user.toggle" : "seller.toggle", isUserRow ? { userId: row.id, off: !row.off } : { sellerId: row.id, off: !row.off })}>
                     {row.off ? "تفعيل" : "إيقاف"}
