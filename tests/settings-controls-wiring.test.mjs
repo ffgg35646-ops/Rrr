@@ -88,7 +88,7 @@ test("base currency setting changes ERP and invoice currency labels", async () =
   assert.match(settings, /FALLBACK_CURRENCIES=\[\{code:"EGP",name:"جنيه مصري"/);
   assert.match(settings, /code:"SYP",name:"ليرة سورية"/);
   assert.match(settings, /supportedValuesOf\?\.\("currency"\)/);
-  assert.match(settings, /type:"currency"/);
+  assert.ok(settings.includes('type:"currency"'));
   for (const code of ["SAR", "JOD", "AED", "KWD", "DZD", "MAD", "IQD"]) assert.match(settings, new RegExp(`code:"${code}"`));
   assert.match(settings, /التغيير يبدّل اسم ورمز العملة المعروضين فقط/);
   assert.match(settings, /tab==="finance"&&<section/);
@@ -98,21 +98,21 @@ test("base currency setting changes ERP and invoice currency labels", async () =
 
 test("all financial screens and shared invoices use the selected currency label", () => {
   for (const source of [approvals, partners, hrms, businessSystems, clothing, digitalCommerce, managementWorkspaces, operationsCenter, publicInvoice]) {
-    assert.doesNotMatch(source, /ج\\.م/);
+    assert.equal(source.includes("ج.م"), false);
   }
-  assert.match(approvals, /formatMoney\\(value, currencyCode\\)/);
-  assert.match(partners, /formatMoney\\(value, currencyCode\\)/);
-  assert.match(hrms, /formatMoneyBase\\(value,String\\(snapshot\\.systemSettings\\.preferences\\?\\.baseCurrency\\|\\|"EGP"\\)\\)/);
-  assert.match(businessSystems, /currencyLabel = formatMoney\\(0, currencyCode\\)/);
-  assert.match(clothing, /formatMoney\\(value, currencyCode\\)/);
-  assert.match(digitalCommerce, /formatMoney\\(value, currencyCode\\)/);
-  assert.match(managementWorkspaces, /formatMoney\\(value, currencyCode\\)/);
-  assert.match(operationsCenter, /formatMoney\\(value, currencyCode\\)/);
-  assert.match(publicInvoice, /formatMoney\\(value,invoice\\?\\.currencyCode\\|\\|"EGP"\\)/);
-  assert.match(invoiceShareRoute, /currencyCode,/);
-  assert.match(publicInvoiceRoute, /storeId: 1/);
-  assert.match(publicInvoiceRoute, /snapshot\.systemSettings\?\.preferences\?\.baseCurrency/);
-  assert.match(publicInvoiceRoute, /savedCurrencyCode \|\| "EGP"/);
+  assert.ok(approvals.includes("formatMoney(value, currencyCode)"));
+  assert.ok(partners.includes("formatMoney(value, currencyCode)"));
+  assert.ok(hrms.includes('formatMoneyBase(value,String(snapshot.systemSettings.preferences?.baseCurrency||"EGP"))'));
+  assert.ok(businessSystems.includes("currencyLabel = formatMoney(0, currencyCode)"));
+  assert.ok(clothing.includes("formatMoney(value, currencyCode)"));
+  assert.ok(digitalCommerce.includes("formatMoney(value, currencyCode)"));
+  assert.ok(managementWorkspaces.includes("formatMoney(value, currencyCode)"));
+  assert.ok(operationsCenter.includes("formatMoney(value, currencyCode)"));
+  assert.ok(publicInvoice.includes('formatMoney(value,invoice?.currencyCode||"EGP")'));
+  assert.ok(invoiceShareRoute.includes("currencyCode,"));
+  assert.ok(publicInvoiceRoute.includes("storeId: 1"));
+  assert.ok(publicInvoiceRoute.includes("snapshot?.systemSettings?.preferences?.baseCurrency"));
+  assert.ok(publicInvoiceRoute.includes('savedCurrencyCode || "EGP"'));
 });
 
 test("unsupported locale controls are not presented as working settings", () => {
