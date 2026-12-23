@@ -1929,7 +1929,6 @@ html, body {
 @media (max-width:760px) {
   .app-shell .sidebar { width:min(327px,86vw) !important; }
   .app-shell .main-area { margin-right:0 !important; }
-  .app-shell .top-menu-button { display:none !important; }
   .app-shell .topbar { min-height:0; padding:8px 10px !important; }
   .app-shell .topbar-left { flex:1 1 100%; justify-content:flex-start; }
   .app-shell .topbar-quick-actions { gap:5px; }
@@ -2014,3 +2013,5 @@ html, body {
   .erp-workspace *,
   .rrr-invoice-ui * { scroll-behavior:auto !important; transition:none !important; animation:none !important; }
 }
+
+@media (max-width:680px) { .app-shell .top-menu-button { display:none !important; } }
