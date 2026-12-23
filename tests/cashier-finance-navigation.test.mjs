@@ -20,17 +20,19 @@ test("cashier route opens POS and scanner resolves product, variant, unit and sc
   assert.ok(workspace.includes('String(item.bar || "") === code'));
   assert.ok(workspace.includes("setUnknownBarcode(code)"));
 });
-test("supplier list and add-supplier page are in purchases navigation with legacy role aliases", () => {
-  assert.match(app, /"المشتريات": \[[^\]]*"الموردون"[^\]]*"إضافة مورد"/);
+test("supplier list is the only supplier navigation page and add opens from within it", () => {
+  assert.match(app, /"المشتريات": \[[^\]]*"الموردون"[^\]]*"السداد"/);
+  assert.doesNotMatch(app, /"المشتريات": \[[^\]]*"إضافة مورد"/);
   assert.match(app, /"الموردون": \[[^\]]*"المشتريات"/);
   assert.match(app, /"إضافة مورد": \[[^\]]*"الموردون"/);
   assert.match(app, /"الموردون":"المشتريات"/);
   assert.match(workspace, /if \(page === "الموردون"\) return <Stable\.SupplierAddScreen \/>/);
-  assert.match(workspace, /if \(page === "إضافة مورد"\) return <Stable\.SupplierAddScreen initialFormOpen \/>/);
+  assert.match(workspace, /if \(page === "إضافة مورد"\) return <Stable\.SupplierAddScreen \/>/);
+  assert.match(workspace, /setSupplierFormOpen\(true\)/);
 });
 
 test("refresh restores the current page for the signed-in user and business domain", () => {
-  assert.match(app, /activePageStorageKey = auth \? "rrr\\.activePage\\.v1:"/);
+  assert.match(app, /activePageStorageKey = auth \? "rrr\.activePage\.v1:"/);
   assert.match(app, /sessionStorage\.getItem\(activePageStorageKey\)/);
   assert.match(app, /sessionStorage\.setItem\(activePageStorageKey, activePage\)/);
 });
@@ -56,10 +58,11 @@ test("finance screens share one workspace frame and closed-period UI supports ma
   assert.match(styles, /\.rrr-finance-workspace-header/);
 });
 
-test("supplier and cashier core pages are protected from global platform hiding", () => {
-  assert.match(catalogue, /ALWAYS_AVAILABLE_PAGE_IDS = new Set\(\["page:الموردون", "page:إضافة مورد", "page:نقاط البيع"\]\)/);
+test("supplier list and cashier core pages are protected from global platform hiding", () => {
+  assert.match(catalogue, /ALWAYS_AVAILABLE_PAGE_IDS = new Set\(\["page:الموردون", "page:نقاط البيع"\]\)/);
   assert.match(catalogue, /ALWAYS_AVAILABLE_PAGE_IDS\.has\(item\.id\) \? true/);
   assert.match(catalogue, /ALWAYS_AVAILABLE_PAGE_IDS\.has\(pageId\)/);
+  assert.doesNotMatch(catalogue, /ALWAYS_AVAILABLE_PAGE_IDS = new Set\([^\n]*page:إضافة مورد/);
 });
 
 
