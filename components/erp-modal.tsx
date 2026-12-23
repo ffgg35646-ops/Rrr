@@ -10,7 +10,7 @@ type Props = {
   wide?: boolean;
 };
 
-export default function ErpModal({ title, description, onClose, children, wide = true }: Props) {
+export default function ErpModal({ title, description, onClose, children, wide = false }: Props) {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
