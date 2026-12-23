@@ -2022,3 +2022,40 @@ html, body {
   .app-shell .sidebar { width:280px !important; }
   .app-shell .main-area { margin-right:280px !important; }
 }
+
+
+/* Shared invoice-style dialogs for all create/edit forms. */
+.erp-standard-modal {
+  display: flex;
+  flex-direction: column;
+  max-height: min(92vh, 100%);
+  min-height: 0;
+}
+.erp-standard-modal-body {
+  min-height: 0;
+  max-height: calc(92vh - 78px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 18px 22px 22px;
+}
+.erp-standard-modal-body > form,
+.erp-standard-modal-body > .erp-form-grid,
+.erp-standard-modal-body > .supplier-form {
+  width: 100%;
+  min-width: 0;
+}
+.erp-standard-modal-body .erp-panel {
+  margin-bottom: 12px;
+}
+.erp-standard-modal-body .erp-form-actions {
+  position: sticky;
+  bottom: -22px;
+  z-index: 2;
+  padding: 13px 0 6px;
+  background: #fff;
+}
+@media (max-width: 680px) {
+  .erp-standard-modal-overlay { padding: 9px !important; }
+  .erp-standard-modal { border-radius: 13px; max-height: calc(100dvh - 18px); }
+  .erp-standard-modal-body { max-height: calc(100dvh - 90px); padding: 14px 12px 18px; }
+}
