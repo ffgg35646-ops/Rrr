@@ -155,7 +155,6 @@ const MENU: Record<string, string[]> = {
   "التقارير": ["مركز التقارير", "مركز التنبيهات", "تقارير المبيعات", "التقارير المالية والموارد البشرية", "مركز الاستعلامات", "تقارير المخزون", "تقارير الحسابات", "الحسابات الختامية"],
   "الموارد البشرية": HRMS_NAVIGATION_PAGES,
   "إدارة النظام": ["المستخدمين", "سجل العمليات", "المزامنة", "استيراد وتصدير البيانات", "النسخ الاحتياطي", "الفروع", "البائعين", "العمولات", "الإعدادات", "ملاحظاتي"],
-  "الأنظمة المتخصصة": ["إدارة التجارة والتشغيل", "نظام إدارة المطاعم", "نظام إدارة الملابس", "نظام إدارة العيادات", "نظام إدارة الصيدليات", "نظام إدارة الجيمات", "نظام إدارة العقارات", "نظام إدارة محلات الكمبيوتر", "نظام إدارة مكاتب المحاماة", "نظام إدارة قطع الغيار", "نظام إدارة صالونات الحلاقة", "نظام إدارة حجز الطيران", "نظام إدارة مدارس تعليم القيادة", "إدارة العملاء والصفقات", "المشاريع والمهام", "الموافقات", "المنيو الإلكتروني", "نظام إدارة المدرسين", "نظام إدارة السوبر ماركت", "نظام إدارة المزارع", "نظام إدارة المصانع"]
 };
 
 type LoginResponse = {
@@ -1395,8 +1394,7 @@ export default function HomePage() {
       await localDb().kv.put({ key: "auth", value: nextSession });
       setAuth(nextSession);
       setShowDomainChooser(false);
-      const selectedDomain = platformCatalog.systems.find(item => item.enabled && item.key === selectedDomainKey);
-      setActivePage(selectedDomain?.targetPage || "الرئيسية");
+      setActivePage("الرئيسية");
       setDomainError("");
     } catch (error) {
       setDomainError(error instanceof Error ? error.message : "تعذر حفظ المجال.");
@@ -2201,7 +2199,7 @@ export default function HomePage() {
   };
   const domainAllowsPage = (page: string) => page === "ملاحظاتي" || isPrivilegedPageUser || domainPageIds.has("page:" + page) || (pageAliases[page] || []).some(alias => domainPageIds.has("page:" + alias)) || domainPages.some(entry => entry.targetPage === page);
   const canViewActivePage = activePage === "الرئيسية" || (domainAllowsPage(activePage) && roleAllowsPage(activePage));
-  const groupNames = [...new Set([...platformCatalog.groupOrder, ...Object.keys(MENU), ...domainPages.map(page => page.group)])];
+  const groupNames = [...new Set([...platformCatalog.groupOrder, ...Object.keys(MENU), ...domainPages.map(page => page.group)])].filter(group => group !== "الأنظمة المتخصصة");
   const navGroups = groupNames.map(group => ({
     group,
     items: domainPages.filter(page =>
