@@ -2415,7 +2415,7 @@ export default function HomePage() {
                       <small>نسخة Windows المحمولة — تشغيل مباشر دون تثبيت</small>
                     </span>
                   </a>
-                {domainAllowsPage("ملاحظاتي")} && roleAllowsPage("ملاحظاتي") && (
+                {domainAllowsPage("ملاحظاتي") && roleAllowsPage("ملاحظاتي") && (
                   <button
                     type="button"
                     className="dashboard-notes-card"
