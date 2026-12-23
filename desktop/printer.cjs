@@ -324,8 +324,16 @@ async function removePrintProfile(contents) {
 }
 
 async function enqueuePrintJob(printerName, bytes, format, settings) {
-  const name = String(printerName || "").trim();
-  if (!name) throw Object.assign(new Error("اختر الطابعة واحفظها أولًا. لن يتم التحويل إلى طابعة Windows الافتراضية تلقائيًا."), { code: "PRINTER_NOT_SELECTED" });
+  let name = String(printerName || "").trim();
+  if (!name) {
+    const windows = BrowserWindow.getAllWindows().filter((window) => window && !window.isDestroyed() && !window.webContents.isDestroyed());
+    if (!windows.length) throw Object.assign(new Error("نافذة البرنامج غير متاحة لاكتشاف الطابعة."), { code: "PRINT_HOST_UNAVAILABLE" });
+    const available = await windows[0].webContents.getPrintersAsync();
+    const fallback = (available || []).find((printer) => printer.isDefault) || (available || [])[0];
+    if (!fallback) throw Object.assign(new Error("لا توجد طابعة مثبتة أو متاحة في Windows."), { code: "NO_PRINTERS" });
+    name = String(fallback.name || "").trim();
+    log("لم يتم تحديد طابعة محفوظة؛ تم اختيار طابعة Windows تلقائيًا.", { printerName: name, isDefault: Boolean(fallback.isDefault) });
+  }
   if (!Buffer.isBuffer(bytes) || !bytes.length) throw Object.assign(new Error("لا توجد بيانات صالحة لإضافتها إلى قائمة الطباعة."), { code: "PRINT_JOB_EMPTY" });
   const safeFormat = format === "raw" ? "raw" : "pdf";
   const maxBytes = safeFormat === "raw" ? 2 * 1024 * 1024 : 20 * 1024 * 1024;
