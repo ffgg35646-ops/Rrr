@@ -456,13 +456,19 @@ test("payroll slips support individual editable salary lines and employee sharin
 });
 
 
-test("HRMS owns employee records and login accounts link by employeeId", () => {
+test("employee records and login accounts stay independent while legacy employee links remain intact", () => {
   const screen = readFileSync(new URL("../components/hrms-screen.tsx", import.meta.url), "utf8");
   const admin = readFileSync(new URL("../components/system-admin-screen.tsx", import.meta.url), "utf8");
+  const local = readFileSync(new URL("../components/local-users-screen.tsx", import.meta.url), "utf8");
   assert.match(screen, /إضافة سجل موظف \(لا ينشئ حساب دخول\)/);
-  assert.match(admin, /الموظف المرتبط \(اختياري\)/);
-  assert.match(admin, /employeeId/);
-  assert.doesNotMatch(screen, /حساب دخول مرتبط \(اختياري\)/);
+  assert.doesNotMatch(admin, /الموظف المرتبط \(اختياري\)/);
+  assert.doesNotMatch(local, /الموظف المرتبط \(اختياري\)/);
+  assert.match(admin, /const linkedEmployeeId=oldUser\?\.employeeId\|\|undefined/);
+  assert.match(admin, /employeeId:linkedEmployeeId/);
+  assert.match(local, /employeeId:existing\?\.employeeId\|\|undefined/);
+  assert.match(screen, /HR_TAB_GROUPS/);
+  assert.match(screen, /hrms-navigation/);
+  assert.match(screen, /hrms-metrics/);
 });
 
 test("HRMS tabs follow module permissions instead of hard-coded role names", () => {
