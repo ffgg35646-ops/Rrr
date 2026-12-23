@@ -4629,7 +4629,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           <Field label="البريد"><TextInput type="email" value={form.email || ""} onChange={(e) => set("email", e.target.value)} /></Field>
           <div className="erp-form-actions"><Action type="submit">{editing ? "حفظ التعديلات" : "إضافة فرع"}</Action><Action kind="secondary" type="button" onClick={() => { setForm(blank()); setEditing(null); }}>جديد</Action></div>
         </form>
-      </ErpModal>
+      </ErpModal>}
       {messageBox()}
     </>;
   }
