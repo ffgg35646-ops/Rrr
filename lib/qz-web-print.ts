@@ -156,6 +156,7 @@ async function createPrintHtml(purpose: PrintPurpose, profile: PrintProfile) {
       ? "لم يتم العثور على معاينة إيصال الكاشير."
       : "لم يتم العثور على المستند المطلوب للطباعة.");
   const content = selected.cloneNode(true) as HTMLElement;
+  if (purpose === "label") content.classList.remove("barcode-print-output");
   content.querySelectorAll("button,input,select,textarea,[data-no-print]").forEach((item) => item.remove());
   const styles = Array.from(document.querySelectorAll("style,link[rel='stylesheet']")).map((element) => element.outerHTML).join("\n");
   const paper = String(profile.paper || "80");
