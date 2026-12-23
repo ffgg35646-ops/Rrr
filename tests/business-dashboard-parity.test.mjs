@@ -67,3 +67,9 @@ test("home KPI cards include readable typography and a data-derived comparison b
   assert.match(globalStyles, /dashboard-top-metrics \.metric-label[\s\S]*font-size:16px/);
   assert.match(globalStyles, /dashboard-top-metrics \.metric-value[\s\S]*font-size:clamp\(21px/);
 });
+
+test("home activity KPI cards use soft blended green, blue and orange accents", () => {
+  assert.match(globalStyles, /dashboard-top-metrics \\.metric-card[\\s\\S]*radial-gradient/);
+  assert.match(globalStyles, /metric-card::before[\\s\\S]*linear-gradient\\(90deg,#a7f3d0/);
+  assert.match(globalStyles, /metric-visual[\\s\\S]*linear-gradient\\(90deg,#d1fae5,#dbeafe,#ffedd5\\)/);
+});

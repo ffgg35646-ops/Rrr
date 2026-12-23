@@ -439,7 +439,7 @@ test("wallet payment method routes customer receipts to the wallet ledger and re
   state.systemSettings.preferences.paymentMethods = [
     { id: "wallet-method", name: "محفظة إلكترونية", accountType: "محافظ إلكترونية", treasuryId: "wallet-receipts" }
   ];
-  state = applyShopOperation(state, operation("wallet-customer-receipt", "voucher.create", {
+  state = applyShopOperation(state, operation("voucher.create", {
     voucher: {
       id: "wallet-receipt", code: "26-1-WALLET", type: "قبض من عميل",
       partyId: "payment-customer", parts: [0, 0, 30],

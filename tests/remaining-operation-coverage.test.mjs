@@ -168,7 +168,7 @@ test("finance chart, treasury, cost center, journal approval and closing periods
   const rejectedJournal = { ...journal, id: "journal-rejected", no: "JE-COV-2", date: "2026-12-15", status: "معلق", lines: journal.lines.map((line) => ({ ...line })) };
   state = run(state, "finance.entry.save", { entry: rejectedJournal }, "finance-journal-save-rejected");
   const balanceBeforeReject = state.balances[0];
-  state = run(state, "finance.entry.status", { entryId: rejectedJournal.id, status: "مرفوض", decidedBy: "مراجع" }, "finance-journal-reject");
+  state = run(state, "finance.entry.status", { entryId: rejectedJournal.id, status: "مرفوض", decidedBy: "مراجع", note: "رفض تجريبي لاختبار عدم ترحيل القيد" }, "finance-journal-reject");
   assert.equal(state.balances[0], balanceBeforeReject);
 
   state = run(state, "finance.period.close", { name: "ديسمبر", date: "2026-12-14" }, "finance-close-period");

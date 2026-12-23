@@ -3857,3 +3857,46 @@ button.primary, button.secondary, .sync-button {
   .erp-product-primary-fields { grid-template-columns: minmax(0, 1fr); }
   .erp-product-category-control { grid-template-columns: minmax(0, 1fr) auto; }
 }
+
+
+/* Soft green / blue / orange accents for the home activity KPI cards. */
+.app-shell .dashboard-top-metrics .metric-card {
+  isolation: isolate;
+  overflow: hidden;
+  border-color: #dcebe7 !important;
+  background:
+    radial-gradient(ellipse at 0% 100%, rgba(167,243,208,.34) 0%, transparent 48%),
+    radial-gradient(ellipse at 100% 92%, rgba(147,197,253,.30) 0%, transparent 47%),
+    radial-gradient(ellipse at 100% 0%, rgba(253,186,116,.25) 0%, transparent 43%),
+    linear-gradient(135deg,#fcfffd 0%,#f8fcff 54%,#fffaf5 100%) !important;
+  box-shadow: 0 8px 24px rgba(48,29,72,.055) !important;
+}
+.app-shell .dashboard-top-metrics .metric-card::before {
+  inset: 0 0 auto 0 !important;
+  width: auto !important;
+  height: 4px !important;
+  border-radius: 0 !important;
+  filter: none !important;
+  opacity: 1 !important;
+  background: linear-gradient(90deg,#a7f3d0 0%,#93c5fd 50%,#fdba74 100%) !important;
+}
+.app-shell .dashboard-top-metrics .metric-card > * {
+  position: relative;
+  z-index: 1;
+}
+.app-shell .dashboard-top-metrics .metric-icon {
+  border: 1px solid rgba(143,181,170,.24) !important;
+  background: linear-gradient(135deg,#dcfce7 0%,#dbeafe 52%,#ffedd5 100%) !important;
+  color: #426b78 !important;
+}
+.app-shell .dashboard-top-metrics .metric-tag {
+  border-color: #dcebe8 !important;
+  background: rgba(255,255,255,.72) !important;
+  color: #587b78 !important;
+}
+.app-shell .dashboard-top-metrics .metric-visual {
+  background: linear-gradient(90deg,#d1fae5 0%,#dbeafe 52%,#ffedd5 100%) !important;
+}
+.app-shell .dashboard-top-metrics .metric-visual i {
+  background: linear-gradient(90deg,#34d399 0%,#60a5fa 54%,#fb923c 100%) !important;
+}
