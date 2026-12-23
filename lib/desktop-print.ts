@@ -33,6 +33,12 @@ export type PrintProfile = {
   shopName?: string; address?: string; phone?: string; taxNumber?: string; footer?: string; returnPolicy?: string; qrFooter?: boolean; qrFooterContent?: string;
   fontFamily?: string; fontSize?: string | number; rtl?: boolean;
   drawerAuto?: boolean; drawerManual?: boolean; autoCut?: boolean; purpose?: PrintPurpose;
+  labelDesign?: {
+    barcodeHeight?: number | string;
+    fields?: Partial<Record<"company" | "name" | "unit" | "price" | "barcode" | "barcodeText" | "itemCode" | "expiry", {
+      visible?: boolean; fontSize?: number | string; align?: "right" | "center" | "left"; bold?: boolean;
+    }>>;
+  };
   labelSize?: "38x25" | "40x25" | "50x25" | "custom"; labelWidth?: string | number; labelHeight?: string | number; labelExpiry?: boolean;
   scaleBarcodeEnabled?: boolean; scaleBarcodePrefix?: string; scaleItemCodeLength?: string | number;
   scaleValueLength?: string | number; scaleValueMode?: "weight" | "price"; scaleValueDecimals?: string | number; labelExpiryDate?: string; isCopy?: boolean;
