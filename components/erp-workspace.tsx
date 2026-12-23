@@ -8211,25 +8211,25 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
   function PageContent() {
     const contentPage=page==="الخزينة والمالية"?activeFinancePage:page;
     if(page==="الخزينة والمالية"&&!activeFinancePage) return <Panel title="الخزينة والمالية"><p>لا توجد صفحات مالية مسموحة لهذا الحساب.</p></Panel>;
-    if (contentPage === "نظام الكاشير" || contentPage === "نقاط البيع" || contentPage === "الكاشير") return <Stable.PosScreen />;
-    if (contentPage === "المخزون") return <Stable.InventoryScreen />;
+    if (page === "نظام الكاشير" || page === "نقاط البيع" || page === "الكاشير") return <Stable.PosScreen />;
+    if (page === "المخزون") return <Stable.InventoryScreen />;
     if (contentPage === "المالية والمحاسبة") return <Stable.FinanceAccountingScreen />;
-    if (contentPage === "عروض الأسعار") return <Stable.QuotesScreen />;
-    if (contentPage === "إضافة طلب شراء") return <Stable.PurchaseOrderScreen />;
-    if (contentPage === "إضافة فاتورة") return <Stable.InvoiceScreen key="المبيعات" name="المبيعات" accessToken={authSession?.localUser ? (authSession.remoteStaff ? authSession.token : authSession.deviceOwner ? authSession.deviceToken || "" : "") : authSession?.token || authSession?.deviceToken || ""} />;
-    if (contentPage === "المبيعات" || contentPage === "المشتريات" || contentPage === "مرتجع مبيعات" || contentPage === "مرتجع مشتريات") return <Stable.InvoiceScreen name={contentPage} accessToken={authSession?.localUser ? (authSession.remoteStaff ? authSession.token : authSession.deviceOwner ? authSession.deviceToken || "" : "") : authSession?.token || authSession?.deviceToken || ""} />;
+    if (page === "عروض الأسعار") return <Stable.QuotesScreen />;
+    if (page === "إضافة طلب شراء") return <Stable.PurchaseOrderScreen />;
+    if (page === "إضافة فاتورة") return <Stable.InvoiceScreen key="المبيعات" name="المبيعات" accessToken={authSession?.localUser ? (authSession.remoteStaff ? authSession.token : authSession.deviceOwner ? authSession.deviceToken || "" : "") : authSession?.token || authSession?.deviceToken || ""} />;
+    if (page === "المبيعات" || page === "المشتريات" || page === "مرتجع مبيعات" || page === "مرتجع مشتريات") return <Stable.InvoiceScreen name={contentPage} accessToken={authSession?.localUser ? (authSession.remoteStaff ? authSession.token : authSession.deviceOwner ? authSession.deviceToken || "" : "") : authSession?.token || authSession?.deviceToken || ""} />;
     if (contentPage === "السداد") return <Stable.VoucherScreen />;
     if (contentPage === "إضافة عملية دفع عميل") return <Stable.CustomerPaymentScreen />;
-    if (contentPage === "المنتجات") return <Stable.ItemsScreen />;
-    if (contentPage === "الموردون") return <Stable.SupplierAddScreen />;
-    if (contentPage === "إضافة مورد") return <Stable.SupplierAddScreen />;
-    if (contentPage === "العملاء") return <Stable.CustomerAddScreen />;
-    if (contentPage === "تحويلات بين الفروع") return <Stable.TransferScreen />;
-    if (contentPage === "مخزون أول المدة") return <Stable.StockScreen mode="opening" />;
-    if (contentPage === "تسوية سريعة") return <Stable.StockScreen mode="set" />;
-    if (contentPage === "التوالف والهالك") return <Stable.StockScreen mode="waste" />;
-    if (contentPage === "الجرد") return <Stable.StockScreen mode="count" />;
-    if (contentPage === "ملصقات الباركود") return <Stable.BarcodeScreen />;
+    if (page === "المنتجات") return <Stable.ItemsScreen />;
+    if (page === "الموردون") return <Stable.SupplierAddScreen />;
+    if (page === "إضافة مورد") return <Stable.SupplierAddScreen />;
+    if (page === "العملاء") return <Stable.CustomerAddScreen />;
+    if (page === "تحويلات بين الفروع") return <Stable.TransferScreen />;
+    if (page === "مخزون أول المدة") return <Stable.StockScreen mode="opening" />;
+    if (page === "تسوية سريعة") return <Stable.StockScreen mode="set" />;
+    if (page === "التوالف والهالك") return <Stable.StockScreen mode="waste" />;
+    if (page === "الجرد") return <Stable.StockScreen mode="count" />;
+    if (page === "ملصقات الباركود") return <Stable.BarcodeScreen />;
     if (contentPage === "الخزينة") return <Stable.AccountScreen account={0} name="الخزينة" />;
     if (contentPage === "البنوك") return <Stable.AccountScreen account={1} name="البنك" />;
     if (contentPage === "المحافظ") return <Stable.AccountScreen account={2} name="المحفظة" />;
@@ -8242,35 +8242,35 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     if (contentPage === "المطابقة البنكية") return <Stable.BankMatchScreen />;
     if (contentPage === "التحويلات المالية") return <Stable.MoneyTransferScreen />;
     if (contentPage === "الشركاء") return <PartnerManagementScreen snapshot={snapshot} selectedBranchId={selectedBranchId} username={username} onCommit={onCommit} />;
-    if (contentPage === "مركز التقارير") return <Stable.ReportsScreen />;
-    if (contentPage === "مركز التنبيهات") return <OperationsCenterScreen mode="alerts" snapshot={snapshot} selectedBranchId={selectedBranchId} />;
-    if (contentPage === "سجل العمليات") return <OperationsCenterScreen mode="audit" snapshot={snapshot} selectedBranchId={selectedBranchId} onLoadAudit={onLoadAudit} />;
-    if (contentPage === "تقارير المبيعات") return <Stable.SalesReportsScreen />;
-    if (contentPage === "نظام إدارة الموارد البشرية (HRMS)") return <HrmsScreen snapshot={snapshot} onCommit={onCommit} userRole={userRole || ""} username={username || ""} authSession={authSession} />;
-    if (contentPage === "إدارة العملاء والصفقات" || contentPage === "المشاريع والمهام") return <ManagementWorkspaces page={contentPage} snapshot={snapshot} onCommit={onCommit} username={username || ""} />;
-    if (contentPage === "الموافقات") return <ApprovalsScreen snapshot={snapshot} onCommit={onCommit} username={username || ""} />;
-    if (contentPage === "المنيو الإلكتروني") return <DigitalCommerceScreen snapshot={snapshot} authSession={authSession} />;
-    if (contentPage === "إدارة نشاط الملابس" || contentPage === "نظام إدارة الملابس") return <CommerceOperationsScreen snapshot={snapshot} onCommit={onCommit} onNavigate={onNavigate || (() => undefined)} viewMode="management" sourceSystem="clothing-commerce" businessLabel="محل الملابس" />;
-    if (contentPage === "نظام الكاشير") return <Stable.PosScreen />;
-    if (BUSINESS_SYSTEM_PAGES.includes(contentPage)) return <BusinessSystemsScreen page={contentPage} snapshot={snapshot} onCommit={onCommit} onNavigate={onNavigate || (() => undefined)} allowedSystemKeys={allowedSystemKeys} textOverrides={textOverrides} />;
-    if (contentPage === "التقارير المالية والموارد البشرية") return <Stable.ExtendedReportsScreen />;
-    if (contentPage === "مركز الاستعلامات") return <Stable.QueryScreen />;
-    if (contentPage === "تقارير المخزون") return <Stable.StockReports />;
-    if (contentPage === "الحسابات الختامية") return <Stable.FinalAccounts />;
-    if (contentPage === "الفروع") return <Stable.BranchesScreen />;
-    if (contentPage === "استيراد وتصدير البيانات") return <DataImportScreen snapshot={snapshot} onCommit={onCommit} />;
-    if (contentPage === "ملاحظاتي") {
+    if (page === "مركز التقارير") return <Stable.ReportsScreen />;
+    if (page === "مركز التنبيهات") return <OperationsCenterScreen mode="alerts" snapshot={snapshot} selectedBranchId={selectedBranchId} />;
+    if (page === "سجل العمليات") return <OperationsCenterScreen mode="audit" snapshot={snapshot} selectedBranchId={selectedBranchId} onLoadAudit={onLoadAudit} />;
+    if (page === "تقارير المبيعات") return <Stable.SalesReportsScreen />;
+    if (page === "نظام إدارة الموارد البشرية (HRMS)") return <HrmsScreen snapshot={snapshot} onCommit={onCommit} userRole={userRole || ""} username={username || ""} authSession={authSession} />;
+    if (page === "إدارة العملاء والصفقات" || page === "المشاريع والمهام") return <ManagementWorkspaces page={page} snapshot={snapshot} onCommit={onCommit} username={username || ""} />;
+    if (page === "الموافقات") return <ApprovalsScreen snapshot={snapshot} onCommit={onCommit} username={username || ""} />;
+    if (page === "المنيو الإلكتروني") return <DigitalCommerceScreen snapshot={snapshot} authSession={authSession} />;
+    if (page === "إدارة نشاط الملابس" || page === "نظام إدارة الملابس") return <CommerceOperationsScreen snapshot={snapshot} onCommit={onCommit} onNavigate={onNavigate || (() => undefined)} viewMode="management" sourceSystem="clothing-commerce" businessLabel="محل الملابس" />;
+    if (page === "نظام الكاشير") return <Stable.PosScreen />;
+    if (BUSINESS_SYSTEM_PAGES.includes(page)) return <BusinessSystemsScreen page={page} snapshot={snapshot} onCommit={onCommit} onNavigate={onNavigate || (() => undefined)} allowedSystemKeys={allowedSystemKeys} textOverrides={textOverrides} />;
+    if (page === "التقارير المالية والموارد البشرية") return <Stable.ExtendedReportsScreen />;
+    if (page === "مركز الاستعلامات") return <Stable.QueryScreen />;
+    if (page === "تقارير المخزون") return <Stable.StockReports />;
+    if (page === "الحسابات الختامية") return <Stable.FinalAccounts />;
+    if (page === "الفروع") return <Stable.BranchesScreen />;
+    if (page === "استيراد وتصدير البيانات") return <DataImportScreen snapshot={snapshot} onCommit={onCommit} />;
+    if (page === "ملاحظاتي") {
       const noteOwnerId = (authSession?.deviceOwner
         ? authSession.remoteUsername || authSession.user.username
         : authSession?.user.username) || username || "owner";
       return <NotesScreen snapshot={snapshot} ownerId={String(noteOwnerId).trim().toLowerCase()} onCommit={onCommit} />;
     }
-    if (contentPage === "النسخ الاحتياطي") {
+    if (page === "النسخ الاحتياطي") {
       const role = String(userRole || authSession?.user.role || "").trim().toLowerCase();
       if (role !== "admin" && role !== "owner") return <Panel title="النسخ الاحتياطي"><p>النسخ الاحتياطي والاستعادة متاحان لمدير البرنامج أو مالك المؤسسة فقط.</p></Panel>;
       return <LocalBackupScreen session={authSession} />;
     }
-    if (contentPage === "المستخدمين") {
+    if (page === "المستخدمين") {
       if (authSession?.localUser && !authSession.remoteStaff) {
         return userRole === "admin"
           ? <LocalUsersScreen currentRole={userRole} roles={snapshot.systemSettings.roles.map(role => role.name)} branches={activeBranches.map(branch => ({ id: branch.id, n: branch.n }))} employees={snapshot.hrms.employees.map(employee=>({id:employee.id,code:employee.code,name:employee.name,status:employee.status,branchId:employee.branchId}))} />
@@ -8278,9 +8278,9 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       }
       return <SystemAdminScreen snapshot={snapshot} onCommit={onCommit} authToken={authSession?.token} allowedPages={allowedPages} />;
     }
-    if (contentPage === "الإعدادات") return <SystemSettingsScreen snapshot={snapshot} onCommit={onCommit} authSession={authSession} allowedPages={allowedPages} />;
-    if (contentPage === "البائعين") return <Stable.CrudPeopleScreen mode="sellers" />;
-    if (contentPage === "العمولات") return <CommissionManagementScreen snapshot={snapshot} onCommit={onCommit} selectedBranchId={selectedBranchId} username={username} />;
+    if (page === "الإعدادات") return <SystemSettingsScreen snapshot={snapshot} onCommit={onCommit} authSession={authSession} allowedPages={allowedPages} />;
+    if (page === "البائعين") return <Stable.CrudPeopleScreen mode="sellers" />;
+    if (page === "العمولات") return <CommissionManagementScreen snapshot={snapshot} onCommit={onCommit} selectedBranchId={selectedBranchId} username={username} />;
     if (contentPage === "الورديات") return <Stable.ShiftScreen />;
     return <Panel title={contentPage}><p className="erp-muted">هذه الشاشة غير مفعّلة بعد.</p></Panel>;
   }
