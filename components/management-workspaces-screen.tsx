@@ -3,7 +3,7 @@
 import { useMemo, useState, type FormEvent, type ReactNode, type ButtonHTMLAttributes } from "react";
 import ErpModal from "@/components/erp-modal";
 import { getUserFacingError } from "@/lib/user-facing-error";
-import type { CRMLead, CRMActivity, ERPProject, ERPTask, ShopSnapshot } from "@/lib/shop-data";
+import { formatMoney, type CRMLead, type CRMActivity, type ERPProject, type ERPTask, type ShopSnapshot } from "@/lib/shop-data";
 
 type Props = {
   page: string;
@@ -19,7 +19,6 @@ const today = () => {
   const d = new Date();
   return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
 };
-const money = (value: number) => Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 2 }) + " ج.م";
 const LEAD_STAGES: CRMLead["stage"][] = ["جديدة", "تم التواصل", "مؤهلة", "عرض سعر", "تفاوض", "تم كسبها", "مفقودة"];
 const LEAD_SOURCES = ["إعلان", "موقع إلكتروني", "واتساب", "اتصال", "زيارة مباشرة", "ترشيح", "وسائل التواصل", "أخرى"];
 const TASK_STATUSES: ERPTask["status"][] = ["جديدة", "قيد التنفيذ", "بانتظار", "مكتملة", "ملغاة"];
@@ -42,6 +41,8 @@ function Empty({ text }: { text: string }) {
 }
 
 export default function ManagementWorkspaces({ page, snapshot, onCommit, username }: Props) {
+  const currencyCode = String(snapshot.systemSettings.preferences?.baseCurrency || "EGP");
+  const money = (value: number) => formatMoney(value, currencyCode);
   const crm = page === "إدارة العملاء والصفقات";
   const [query, setQuery] = useState("");
   const [stageFilter, setStageFilter] = useState("الكل");
