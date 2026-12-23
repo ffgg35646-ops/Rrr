@@ -7566,61 +7566,80 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
 
     function BarcodeScreen() {
     const [itemId, setItemId] = useState(activeItems[0]?.id || "");
-    const [variantId, setVariantId] = useState("");
+    const [barcodeTarget, setBarcodeTarget] = useState("item");
     const [copies, setCopies] = useState("4");
     const [expiryDate, setExpiryDate] = useState("");
     const [includeExpiry, setIncludeExpiry] = useState(false);
     const [creatingBarcode, setCreatingBarcode] = useState(false);
-    const item = activeItems.find((x) => x.id === itemId);
-    const variants = item?.variants?.filter((variant) => !variant.off) || [];
+    const item = activeItems.find((entry) => entry.id === itemId);
+    const variants = item?.variants?.filter((entry) => !entry.off) || [];
+    const units = item?.units || [];
+    const variantId = barcodeTarget.startsWith("variant:") ? barcodeTarget.slice("variant:".length) : "";
+    const unitId = barcodeTarget.startsWith("unit:") ? barcodeTarget.slice("unit:".length) : "";
     const variant = variants.find((entry) => entry.id === variantId);
-    const labelName = item ? item.n + (variant ? " · " + variant.color + " · " + variant.size + (variant.model ? " · " + variant.model : "") + (variant.season ? " · " + variant.season : "") : "") : "";
-    const barcode = variantId ? (variant?.bar || "") : (item?.bar || "");
-    const price = variant?.price ?? item?.price ?? 0;
+    const unit = units.find((entry) => entry.id === unitId);
+    const barcode = unitId ? (unit?.barcode || "") : variantId ? (variant?.bar || "") : (item?.bar || "");
+    const labelName = item ? item.n + (variant
+      ? " · " + variant.color + " · " + variant.size + (variant.model ? " · " + variant.model : "") + (variant.season ? " · " + variant.season : "")
+      : unit ? " · " + unit.name : "") : "";
+    const price = variant?.price ?? unit?.price ?? item?.price ?? 0;
     const lastPurchase = item ? snapshot.docs
       .filter((doc) => doc.name === "المشتريات" && doc.status !== "cancelled" && !doc.deletedAt &&
-        doc.cart.some((line) => line.itemId === item.id && (!variantId || String(line.variantId || "") === variantId)))
+        doc.cart.some((line) => line.itemId === item.id &&
+          (!variantId || String(line.variantId || "") === variantId) &&
+          (!unitId || String(line.unitId || "") === unitId)))
       .sort((left, right) => String(right.createdAt || right.date).localeCompare(String(left.createdAt || left.date)))[0] : undefined;
     const lastPurchaseQuantity = item && lastPurchase
-      ? lastPurchase.cart.filter((line) => line.itemId === item.id && (!variantId || String(line.variantId || "") === variantId))
+      ? lastPurchase.cart.filter((line) => line.itemId === item.id &&
+          (!variantId || String(line.variantId || "") === variantId) &&
+          (!unitId || String(line.unitId || "") === unitId))
         .reduce((total, line) => total + Math.max(0, Number(line.q || 0)), 0)
       : 0;
     const createBarcode = async () => {
-      if (!item) return feedback("اختر المنتج أولًا.", "error");
+      if (!item) return feedback("اختر الصنف أولًا.", "error");
       if (item.kind === "service") return feedback("الخدمات لا تحتاج إلى باركود مخزني.", "error");
-      if (barcode) return feedback("المنتج أو المتغير لديه باركود بالفعل.");
+      if (barcode) return feedback("الاختيار لديه باركود بالفعل.");
       setCreatingBarcode(true);
       try {
         const itemToSave: ShopItem = {
           ...item,
           bar: String(item.bar || "").trim(),
+          units: (item.units || []).map((entry) => ({ ...entry, barcode: String(entry.barcode || "").trim() })),
           variants: (item.variants || []).map((entry) => ({ ...entry, bar: String(entry.bar || "").trim() }))
         };
         if (await run("item.save", { item: itemToSave })) {
-          feedback("تم إنشاء الباركود وحفظه في بيانات المنتج. يمكنك طباعة الملصق الآن.");
+          feedback("تم إنشاء الباركود وحفظه لهذا الاختيار. يمكنك طباعة الملصق أو حفظه PDF.");
         }
       } finally {
         setCreatingBarcode(false);
       }
     };
-    return <Panel title="ملصقات الباركود" hint="اختر المنتج أو المتغير، وأنشئ باركوده من هنا مباشرة أو اطبع الملصقات">
+    const pdfFileName = "Barcode-" + barcode + ".pdf";
+    return <Panel title="ملصقات الباركود" hint="اختر الصنف ثم باركوده الأساسي أو باركود أحد المتغيرات أو وحدات البيع. لكل اختيار طباعة وملف PDF مستقل.">
       <div className="erp-form-grid">
-        <Field label="المنتج"><SelectInput value={itemId} onChange={(e) => { setItemId(e.target.value); setVariantId(""); }}>{activeItems.map((x) => <option key={x.id} value={x.id}>{x.code} · {x.n}</option>)}</SelectInput></Field>
-        {variants.length > 0 && <Field label="المقاس واللون"><SelectInput value={variantId} onChange={(e) => setVariantId(e.target.value)}><option value="">باركود المنتج الرئيسي</option>{variants.map((entry) => <option key={entry.id} value={entry.id}>{entry.color} · {entry.size} · {entry.model || "بدون موديل"} · {entry.bar || "بدون باركود"}</option>)}</SelectInput></Field>}
-        <Field label="عدد الملصقات"><TextInput type="number" min="1" max="100" value={copies} onChange={(e) => setCopies(e.target.value)} /></Field>
+        <Field label="الصنف"><SelectInput value={itemId} onChange={(event) => { setItemId(event.target.value); setBarcodeTarget("item"); }}>{activeItems.map((entry) => <option key={entry.id} value={entry.id}>{entry.code} · {entry.n}</option>)}</SelectInput></Field>
+        {(variants.length > 0 || units.length > 0) && <Field label="الباركود المراد طباعته أو حفظه">
+          <SelectInput value={barcodeTarget} onChange={(event) => setBarcodeTarget(event.target.value)}>
+            <option value="item">الباركود الأساسي · {item?.bar || "بدون باركود"}</option>
+            {variants.map((entry) => <option key={"variant:" + entry.id} value={"variant:" + entry.id}>متغير: {entry.color} · {entry.size} · {entry.model || "بدون موديل"} · {entry.bar || "بدون باركود"}</option>)}
+            {units.map((entry) => <option key={"unit:" + entry.id} value={"unit:" + entry.id}>وحدة: {entry.name} · {entry.barcode || "بدون باركود"}</option>)}
+          </SelectInput>
+        </Field>}
+        <Field label="عدد الملصقات لهذا الباركود"><TextInput type="number" min="1" max="100" value={copies} onChange={(event) => setCopies(event.target.value)} /></Field>
         {lastPurchase && <div className="erp-message" style={{display:"flex",justifyContent:"space-between",gap:8,alignItems:"center"}}>
           <span>آخر فاتورة شراء: {lastPurchase.code || lastPurchase.id} · {lastPurchase.date} · الكمية: {lastPurchaseQuantity}</span>
           <Action type="button" kind="secondary" disabled={lastPurchaseQuantity <= 0} onClick={() => setCopies(String(Math.min(100, Math.max(1, Math.floor(lastPurchaseQuantity)))))}>استخدام كمية الشراء</Action>
         </div>}
-        <Field label="تاريخ الصلاحية"><TextInput type="date" value={expiryDate} onChange={(e) => { setExpiryDate(e.target.value); setIncludeExpiry(Boolean(e.target.value)); }} /></Field>
-        <label className="erp-inline-check"><input type="checkbox" checked={includeExpiry} onChange={(e) => setIncludeExpiry(e.target.checked)} /> إظهار تاريخ الصلاحية على الملصق</label>
+        <Field label="تاريخ الصلاحية"><TextInput type="date" value={expiryDate} onChange={(event) => { setExpiryDate(event.target.value); setIncludeExpiry(Boolean(event.target.value)); }} /></Field>
+        <label className="erp-inline-check"><input type="checkbox" checked={includeExpiry} onChange={(event) => setIncludeExpiry(event.target.checked)} /> إظهار تاريخ الصلاحية على الملصق</label>
         <div className="erp-form-actions no-print">
-          {item && !barcode && item.kind !== "service" && <Action type="button" kind="secondary" onClick={() => void createBarcode()} disabled={creatingBarcode}>{creatingBarcode ? "جارٍ إنشاء الباركود..." : "إنشاء باركود للمنتج"}</Action>}
-          <Action onClick={() => void printDocument("label")} disabled={!barcode}>طباعة الملصقات</Action>
+          {item && !barcode && item.kind !== "service" && <Action type="button" kind="secondary" onClick={() => void createBarcode()} disabled={creatingBarcode}>{creatingBarcode ? "جارٍ إنشاء الباركود..." : "إنشاء باركود لهذا الاختيار"}</Action>}
+          <Action type="button" onClick={() => void printDocument("label")} disabled={!barcode}>طباعة هذا الباركود</Action>
+          <Action type="button" kind="secondary" onClick={() => void saveDocumentPdf({ purpose: "label", fileName: pdfFileName })} disabled={!barcode}>حفظ PDF لهذا الباركود</Action>
         </div>
       </div>
-      <div className="erp-labels" data-print-purpose="label">{item && barcode && Array.from({ length: Math.min(100, Math.max(1, Number(copies) || 1)) }, (_, i) => <div className="erp-barcode-label" key={i}><b>{snapshot.name}</b><b>{labelName}</b><strong>{formatMoney(price)}</strong><BarcodePattern value={barcode} /><small>{barcode}</small>{includeExpiry && <small>الصلاحية: {expiryDate || "—"}</small>}</div>)}</div>
-      {item && !barcode && item.kind !== "service" && <div className="erp-message warning">لا يوجد باركود لهذا الاختيار. اضغط «إنشاء باركود للمنتج» ليتم توليده وحفظه مباشرة.</div>}
+      <div className="erp-labels" data-print-purpose="label">{item && barcode && Array.from({ length: Math.min(100, Math.max(1, Number(copies) || 1)) }, (_, index) => <div className="erp-barcode-label" key={index}><b>{snapshot.name}</b><b>{labelName}</b><strong>{formatMoney(price)}</strong><BarcodePattern value={barcode} /><small>{barcode}</small>{includeExpiry && <small>الصلاحية: {expiryDate || "—"}</small>}</div>)}</div>
+      {item && !barcode && item.kind !== "service" && <div className="erp-message warning">لا يوجد باركود لهذا الاختيار. اضغط «إنشاء باركود لهذا الاختيار» ليتم توليده وحفظه أولًا.</div>}
       {item?.kind === "service" && <div className="erp-message">الخدمات لا تحتاج إلى باركود مخزني، لذلك لا يمكن إنشاء ملصق لها.</div>}
     </Panel>;
   }
