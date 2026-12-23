@@ -119,8 +119,13 @@ export async function saveDocumentPdf(options: { purpose?: PrintPurpose; fileNam
     window.print();
     return;
   }
-  const purpose = options.purpose || "a4";
-  const settings = { ...getPrintProfile(), purpose };
-  const result = await bridge.saveCurrentPagePdf({ purpose, settings, fileName: options.fileName });
+  let result;
+  if (!options.purpose && !options.fileName) {
+    result = await bridge.saveCurrentPagePdf();
+  } else {
+    const purpose = options.purpose || "a4";
+    const settings = { ...getPrintProfile(), purpose };
+    result = await bridge.saveCurrentPagePdf({ purpose, settings, fileName: options.fileName });
+  }
   if (!result.ok && !result.canceled) window.alert(result.error || "تعذر حفظ ملف PDF.");
 }
