@@ -633,7 +633,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     };
     return <>
       <Panel title="بيانات المنتج" hint="إضافة منتج جديد أو تعديل بيانات منتج موجود">
-        <form className="erp-form-grid" onSubmit={save}>
+        <form className="erp-form-grid erp-product-form" onSubmit={save}>
           <Field label="كود المنتج (تلقائي ويمكن تعديله)"><TextInput value={form.code} onChange={(e) => set("code", e.target.value)} required /></Field>
           <Field label="اسم المنتج"><TextInput value={form.n} onChange={(e) => set("n", e.target.value)} required /></Field>
           <Field label="باركود المصنع (اختياري)"><TextInput value={form.bar} onChange={(e) => set("bar", e.target.value.replace(/[^0-9]/g, ""))} inputMode="numeric" placeholder="اتركه فارغًا للتوليد التلقائي" /></Field>
