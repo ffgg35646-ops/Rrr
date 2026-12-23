@@ -66,6 +66,17 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession,allo
  const [newPosDeviceBranch,setNewPosDeviceBranch]=useState(snapshot.branches.find(b=>b.primary&&!b.off)?.id||snapshot.branches.find(b=>!b.off)?.id||"");
  const [newPosDeviceTreasury,setNewPosDeviceTreasury]=useState("");
  const [newPosDeviceMode,setNewPosDeviceMode]=useState<"custody"|"drawer">("custody");
+ const [posDeviceModalOpen,setPosDeviceModalOpen]=useState(false);
+ const [productListModalOpen,setProductListModalOpen]=useState(false);
+ const [partnerListModalOpen,setPartnerListModalOpen]=useState(false);
+ const [expenseCategoryModalOpen,setExpenseCategoryModalOpen]=useState(false);
+ const [currencyModalOpen,setCurrencyModalOpen]=useState(false);
+ const [taxModalOpen,setTaxModalOpen]=useState(false);
+ const [paymentMethodModalOpen,setPaymentMethodModalOpen]=useState(false);
+ const [newTaxName,setNewTaxName]=useState("ضريبة جديدة");
+ const [newTaxRate,setNewTaxRate]=useState("0");
+ const [newTaxIncluded,setNewTaxIncluded]=useState(false);
+ const [hrQuickAddOpen,setHrQuickAddOpen]=useState<"departments"|"payrollItem"|"leaveType"|"leavePolicy"|null>(null);
  const [newExpenseAccount,setNewExpenseAccount]=useState("");
  const [newExpenseTaxId,setNewExpenseTaxId]=useState("");
  const [apiClients,setApiClients]=useState<ApiClient[]>([]);
@@ -118,6 +129,7 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession,allo
  const updatePosDevice=(id:string,changes:Record<string,unknown>)=>updateObject("pos",pos,"devices",posDevices.map(device=>device.id===id?{...device,...changes}:device));
  const expenses=asArray<ExpenseCategory>(get("expenseCategories",[]),[]);
  const taxes=asArray<TaxRate>(get("taxRates",[]),[]);
+ const addTax=()=>{const name=newTaxName.trim(),rate=Number(newTaxRate);if(!name||!Number.isFinite(rate)||rate<0||rate>100){setNotice("أدخل اسم ضريبة ونسبة من 0 إلى 100.");return;}patch("taxRates",[...taxes,{id:makeId(),name,rate,included:newTaxIncluded}]);setTaxModalOpen(false);setNewTaxName("ضريبة جديدة");setNewTaxRate("0");setNewTaxIncluded(false);};
 
  const customFields=asArray<CustomField>(get("customFields",[]),[]);
  const branches=snapshot.branches.filter(b=>!b.off);
