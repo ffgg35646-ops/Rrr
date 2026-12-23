@@ -24,6 +24,13 @@ test("legacy items default to stock products and service products can be saved w
   assert.deepEqual(state.items.find((item) => item.id === "service-labour").stock, { "branch-main": 0 });
 });
 
+test("stock product receives an internal barcode when the barcode field is left empty", () => {
+  const state = addStockItem(createDefaultSnapshot(), "auto-barcode-stock", "AUTO-BAR-1", 0, 5, "");
+  const saved = state.items.find((item) => item.id === "auto-barcode-stock");
+  assert.ok(saved);
+  assert.match(saved.bar, /^\\d{13}$/);
+});
+
 test("product description, image and tax settings persist on the saved item", () => {
   const state = run(createDefaultSnapshot(), "save-product-metadata", "item.save", { item: {
     id: "product-metadata", code: "PRD-000001", n: "منتج ببيانات إضافية", bar: "622000000099",
