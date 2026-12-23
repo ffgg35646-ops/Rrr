@@ -3946,6 +3946,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
   }
 
   function TransferScreen() {
+    const [createOpen, setCreateOpen] = useState(false);
     const [from, setFrom] = useState(selectedBranchId || activeBranches[0]?.id || "");
     const [to, setTo] = useState(activeBranches[1]?.id || "");
     const [date, setDate] = useState(today());
@@ -3975,16 +3976,19 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       if (lines.some((line) => activeItems.find((item) => item.id === line.itemId)?.variants?.length && !line.variantId)) return feedback("اختر المقاس واللون لكل صنف له متغيرات.", "error");
       setSaving(true);
       try {
-        await run("transfer.create", {
+        if (await run("transfer.create", {
           from, to, date, note, requestedBy: username || "",
           lines: lines.map((line) => ({ itemId: line.itemId, ...(line.variantId ? { variantId: line.variantId } : {}), quantity: Number(line.quantity) })),
           attachments
-        });
+        })) { setCreateOpen(false); setLines([{ itemId: activeItems[0]?.id || "", variantId: "", quantity: "1" }]); setAttachments([]); setNote(""); setDate(today()); }
       } finally { setSaving(false); }
     };
     const transferMoves = snapshot.moves.filter((move) => move.name === "تحويلات بين الفروع");
     return <>
-      <Panel title="مستند تحويل مخزني بين المستودعات">
+      <Panel title="تحويلات بين المستودعات">
+        <div className="erp-form-actions"><Action type="button" onClick={() => { setLines([{ itemId: activeItems[0]?.id || "", variantId: "", quantity: "1" }]); setAttachments([]); setNote(""); setDate(today()); setCreateOpen(true); }}>＋ إنشاء مستند تحويل</Action></div>
+      </Panel>
+      {createOpen && <ErpModal title="مستند تحويل مخزني بين المستودعات" description="حدد المستودع المصدر والوجهة وأصناف التحويل قبل الإرسال." onClose={() => setCreateOpen(false)} wide>
         <form className="erp-form-grid" onSubmit={save}>
           <Field label="رقم المستند"><TextInput value="يُنشأ تلقائياً عند الحفظ" readOnly /></Field>
           <Field label="التاريخ"><TextInput type="date" value={date} onChange={(event) => setDate(event.target.value)} required /></Field>
@@ -4009,9 +4013,9 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           </div>
           <Field label="الوصف / ملاحظات"><TextInput value={note} onChange={(event) => setNote(event.target.value)} /></Field>
           <Field label="المرفقات"><input type="file" multiple accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt" onChange={(event) => { if (event.target.files?.length) void addAttachments(event.target.files); event.target.value = ""; }} /><small className="erp-muted">حتى 2 ميجابايت للملف و5 ميجابايت إجماليًا.</small>{attachments.map((file, index) => <div key={file.name + index}>{file.name} <button type="button" onClick={() => setAttachments((current) => current.filter((_, i) => i !== index))}>إزالة</button></div>)}</Field>
-          <div className="erp-form-actions"><Action type="submit" disabled={saving}>{saving ? "جارٍ الحفظ..." : "حفظ مستند التحويل"}</Action></div>
+          <div className="erp-form-actions"><Action type="button" kind="secondary" onClick={() => setCreateOpen(false)}>إلغاء</Action><Action type="submit" disabled={saving}>{saving ? "جارٍ الحفظ..." : "حفظ مستند التحويل"}</Action></div>
         </form>
-      </Panel>
+      </ErpModal>}
       <Panel title="سجل مستندات التحويل">
         <DataTable headers={["رقم المستند", "التاريخ", "من المستودع", "إلى المستودع", "حالة التحويل", "الأصناف والتفاصيل", "الملاحظات", "المرفقات"]}>
           {transferMoves.map((move) => <tr key={move.id}>
