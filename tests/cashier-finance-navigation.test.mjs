@@ -102,9 +102,11 @@ test("check amount entry accepts whole amounts and formatted decimal amounts", (
 });
 
 
-test("finance ledger navigation uses the actual detailed account statement page name", () => {
-  assert.match(workspace, /\["كشف حساب تفصيلي", "كشف حساب تفصيلي"\]/);
-  assert.doesNotMatch(workspace, /\["كشف حساب تفصيلي", "الأستاذ"\]/);
+test("finance ledger remains a direct sidebar page with its correct label", () => {
+  assert.match(app, /"الخزينة والمالية": \[[^\]]*"كشف حساب تفصيلي"/);
+  assert.match(catalogue, /"الخزينة والمالية": \[[^\]]*"كشف حساب تفصيلي"/);
+  assert.match(workspace, /if \(contentPage === "كشف حساب تفصيلي"\) return <Stable\.CashLedger \/>/);
+  assert.doesNotMatch(workspace, /"كشف حساب الأستاذ"|\["كشف حساب تفصيلي", "الأستاذ"\]/);
 });
 
 test("customer and supplier payment forms auto-select the only eligible treasury", () => {
