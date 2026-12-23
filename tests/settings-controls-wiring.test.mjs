@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { formatMoney } from "../lib/shop-data.ts";
 
-const [settings, workspace, invoice, approvals, partners, hrms, businessSystems, clothing, digitalCommerce, managementWorkspaces, publicInvoice, invoiceShareRoute, publicInvoiceRoute] = await Promise.all([
+const [settings, workspace, invoice, approvals, partners, hrms, businessSystems, clothing, digitalCommerce, managementWorkspaces, operationsCenter, publicInvoice, invoiceShareRoute, publicInvoiceRoute] = await Promise.all([
   readFile(new URL("../components/system-settings-screen.tsx", import.meta.url), "utf8"),
   readFile(new URL("../components/erp-workspace.tsx", import.meta.url), "utf8"),
   readFile(new URL("../components/invoice-management-screen.tsx", import.meta.url), "utf8"),
@@ -14,6 +14,7 @@ const [settings, workspace, invoice, approvals, partners, hrms, businessSystems,
   readFile(new URL("../components/clothing-commerce-screen.tsx", import.meta.url), "utf8"),
   readFile(new URL("../components/digital-commerce-screen.tsx", import.meta.url), "utf8"),
   readFile(new URL("../components/management-workspaces-screen.tsx", import.meta.url), "utf8"),
+  readFile(new URL("../components/operations-center-screen.tsx", import.meta.url), "utf8"),
   readFile(new URL("../app/invoice/[token]/page.tsx", import.meta.url), "utf8"),
   readFile(new URL("../app/api/invoice/share/route.ts", import.meta.url), "utf8"),
   readFile(new URL("../app/api/invoice/[token]/route.ts", import.meta.url), "utf8"),
@@ -96,7 +97,7 @@ test("base currency setting changes ERP and invoice currency labels", async () =
 });
 
 test("all financial screens and shared invoices use the selected currency label", () => {
-  for (const source of [approvals, partners, hrms, businessSystems, clothing, digitalCommerce, managementWorkspaces, publicInvoice]) {
+  for (const source of [approvals, partners, hrms, businessSystems, clothing, digitalCommerce, managementWorkspaces, operationsCenter, publicInvoice]) {
     assert.doesNotMatch(source, /ج\\.م/);
   }
   assert.match(approvals, /formatMoney\\(value, currencyCode\\)/);
@@ -106,6 +107,7 @@ test("all financial screens and shared invoices use the selected currency label"
   assert.match(clothing, /formatMoney\\(value, currencyCode\\)/);
   assert.match(digitalCommerce, /formatMoney\\(value, currencyCode\\)/);
   assert.match(managementWorkspaces, /formatMoney\\(value, currencyCode\\)/);
+  assert.match(operationsCenter, /formatMoney\\(value, currencyCode\\)/);
   assert.match(publicInvoice, /formatMoney\\(value,invoice\\?\\.currencyCode\\|\\|"EGP"\\)/);
   assert.match(invoiceShareRoute, /currencyCode,/);
   assert.match(publicInvoiceRoute, /currencyCode: 1/);
