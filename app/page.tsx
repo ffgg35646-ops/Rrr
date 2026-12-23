@@ -20,7 +20,7 @@ import { DEFAULT_PLATFORM_CATALOG, normalisePlatformCatalog, pagesForDomain, typ
 import { getBusinessNavigationLabel, getBusinessTerminology, getBusinessTerminologyOverrides } from "@/lib/business-terminology";
 
 const PAGE_ICONS: Record<string, string> = {
-  "الرئيسية": "⌂", "إضافة فاتورة": "🧾", "إضافة طلب شراء": "🛍️", "عروض الأسعار": "📑",
+  "الرئيسية": "⌂", "إضافة طلب شراء": "🛍️", "عروض الأسعار": "📑",
   "المبيعات": "🛒", "المشتريات": "📦", "مرتجع مبيعات": "↩️", "مرتجع مشتريات": "↪️",
   "السداد": "💳", "إضافة عملية دفع عميل": "💰", "نقاط البيع": "🧮",
   "العملاء": "👤", "الموردون": "🏭",
@@ -127,8 +127,8 @@ function friendlyError(error: unknown, fallback: string) {
 }
 
 const MENU: Record<string, string[]> = {
-  "المبيعات": ["إضافة فاتورة", "المبيعات", "مرتجع مبيعات", "عروض الأسعار", "العملاء", "إضافة عملية دفع عميل", "نقاط البيع"],
-  "المشتريات": ["المشتريات", "مرتجع مشتريات", "إضافة طلب شراء", "الموردون", "إضافة مورد", "السداد"],
+  "المبيعات": ["المبيعات", "مرتجع مبيعات", "عروض الأسعار", "العملاء", "إضافة عملية دفع عميل", "نقاط البيع"],
+  "المشتريات": ["المشتريات", "مرتجع مشتريات", "إضافة طلب شراء", "الموردون", "السداد"],
   "المخزون والمنتجات": ["المخزون", "المنتجات", "تحويلات بين الفروع", "مخزون أول المدة", "الجرد", "تسوية سريعة", "التوالف والهالك", "ملصقات الباركود"],
   "الخزينة والمالية": ["المالية والمحاسبة", "الورديات", "الخزينة", "المصروفات والإيرادات", "الحسابات", "كشف حساب تفصيلي", "البنوك", "الرصيد الافتتاحي", "الشيكات", "تقارير البنوك", "المطابقة البنكية", "المحافظ", "التحويلات المالية", "الشركاء", "تذكير العملاء عبر واتساب"],
   "التقارير": ["مركز التقارير", "مركز التنبيهات", "تقارير المبيعات", "التقارير المالية والموارد البشرية", "مركز الاستعلامات", "تقارير المخزون", "تقارير الحسابات", "الحسابات الختامية"],
@@ -2142,7 +2142,7 @@ export default function HomePage() {
     "page:إضافة مورد",
     "page:نقاط البيع"
   ]);
-  const domainPages = platformCatalog.pages.filter(page => page.enabled && (page.targetPage === "ملاحظاتي" || isPrivilegedPageUser || domainPageIds.has(page.id)));
+  const hiddenDuplicateEntryPages = new Set(["إضافة فاتورة", "إضافة فاتورة بيع", "إضافة فاتورة شراء", "إضافة مورد"]);\n  const domainPages = platformCatalog.pages.filter(page => page.enabled && !hiddenDuplicateEntryPages.has(page.targetPage) && (page.targetPage === "ملاحظاتي" || isPrivilegedPageUser || domainPageIds.has(page.id)));
   const activePageNavigationEntry = domainPages.find(entry => entry.targetPage === activePage);
   const activePageLabel = activePageNavigationEntry
     ? pageLabelForActiveDomain(activePageNavigationEntry.id, activePageNavigationEntry.label, activePageNavigationEntry.targetPage)
