@@ -17,7 +17,6 @@ export default function LocalUsersScreen({ currentRole, roles, branches, employe
   const [email,setEmail]=useState("");
   const [role,setRole]=useState<string>(roles.includes("موظف") ? "موظف" : (roles[0] || "موظف"));
   const [branchId,setBranchId]=useState<string>(branches[0]?.id || "*");
-  const [employeeId,setEmployeeId]=useState("");
   const [message,setMessage]=useState("");
   const [editingId,setEditingId]=useState<string|null>(null);
   const [busy,setBusy]=useState(false);
@@ -47,14 +46,11 @@ export default function LocalUsersScreen({ currentRole, roles, branches, employe
       const currentSession=(await localDb().kv.get("auth"))?.value as AuthSession|undefined;
       const inheritedDomainKey=existing?.businessDomainKey||adminUser?.businessDomainKey||(currentSession?.deviceOwner?currentSession.user.businessDomainKey:undefined);
       const inheritedDomainName=existing?.businessDomainName||adminUser?.businessDomainName||(currentSession?.deviceOwner?currentSession.user.businessDomainName:undefined);
-      const linkedEmployee=employeeId?employees.find(employee=>employee.id===employeeId&&employee.status!=="موقوف"):undefined;
-      if(employeeId&&!linkedEmployee)throw new Error("الموظف المرتبط غير موجود أو موقوف.");
-      if(linkedEmployee&&branchId!=="*"&&linkedEmployee.branchId&&linkedEmployee.branchId!==branchId)throw new Error("فرع حساب الدخول يجب أن يطابق فرع الموظف المرتبط.");
       const normalizedEmail=email.trim().toLowerCase();
-      const values={username:username.trim(),remoteUsername:"",role,branchId,employeeId:linkedEmployee?.id||undefined,employeeStatusDisabled:false,email:normalizedEmail||undefined,emailVerified:Boolean(existing?.emailVerified===true&&existing.email?.trim().toLowerCase()===normalizedEmail),...(inheritedDomainKey?{businessDomainKey:inheritedDomainKey,businessDomainName:inheritedDomainName||""}:{}),salt,passwordHash,updatedAt:now};
+      const values={username:username.trim(),remoteUsername:"",role,branchId,employeeId:existing?.employeeId||undefined,employeeStatusDisabled:existing?.employeeStatusDisabled===true,email:normalizedEmail||undefined,emailVerified:Boolean(existing?.emailVerified===true&&existing.email?.trim().toLowerCase()===normalizedEmail),...(inheritedDomainKey?{businessDomainKey:inheritedDomainKey,businessDomainName:inheritedDomainName||""}:{}),salt,passwordHash,updatedAt:now};
       if(existing) await localDb().localUsers.update(existing.id,values);
       else await localDb().localUsers.add({id:makeId(),...values,active:true,createdAt:now});
-      setUsername("");setPassword("");setEmail("");setEmployeeId("");setEditingId(null);
+      setUsername("");setPassword("");setEmail("");setEditingId(null);
       setRole(roles.includes("موظف") ? "موظف" : (roles[0] || "موظف"));
       setBranchId(branches[0]?.id||"*");
       setMessage("تم حفظ حساب الموظف محليًا. سينتقل حساب الدخول وكلمة المرور المشفّرة إلى الموقع عند المزامنة.");
@@ -119,7 +115,7 @@ export default function LocalUsersScreen({ currentRole, roles, branches, employe
       <label style={{display:"grid",gap:5}}>اسم المستخدم<input value={username} onChange={e=>setUsername(e.target.value)} required style={{padding:10,border:"1px solid #cbd5e1",borderRadius:8}}/></label>
       <label style={{display:"grid",gap:5}}>البريد الإلكتروني للمزامنة<input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="name@example.com" style={{padding:10,border:"1px solid #cbd5e1",borderRadius:8}}/></label>
       
-      <label style={{display:"grid",gap:5}}>الموظف المرتبط (اختياري)<select value={employeeId} onChange={e=>setEmployeeId(e.target.value)} style={{padding:10,border:"1px solid #cbd5e1",borderRadius:8}}><option value="">حساب مستقل دون ملف موظف</option>{employees.filter(employee=>employee.status!=="موقوف"&&(branchId==="*"||!employee.branchId||employee.branchId===branchId)).map(employee=><option key={employee.id} value={employee.id}>{employee.code||employee.id} · {employee.name||"موظف"}</option>)}</select></label>
+
       <label style={{display:"grid",gap:5}}>كلمة المرور المحلية<input type="password" value={password} onChange={e=>setPassword(e.target.value)} required={!editingId} placeholder={editingId?"اتركها كما هي بدون تغيير":"4 أحرف على الأقل"} style={{padding:10,border:"1px solid #cbd5e1",borderRadius:8}}/></label><small style={{gridColumn:"1 / -1",color:"#667085",lineHeight:1.7}}>أنشئ الموظف هنا أو على الموقع؛ المزامنة تنقل حسابه وبيانات الدخول بين الطرفين. المدير المحلي لا ينتقل ضمن حسابات الموظفين.</small>
       <>
         <label style={{display:"grid",gap:5}}>الدور الوظيفي المحلي<select value={role} onChange={e=>setRole(e.target.value)} style={{padding:10,border:"1px solid #cbd5e1",borderRadius:8}}>{roles.filter(item=>!["owner","admin"].includes(item.toLowerCase())).map(item=><option key={item} value={item}>{item}</option>)}</select></label>
@@ -139,7 +135,7 @@ export default function LocalUsersScreen({ currentRole, roles, branches, employe
       <div style={{display:"flex",alignItems:"center",gap:7,flexWrap:"wrap"}}>
         <span style={{padding:"4px 9px",borderRadius:99,background:user.remoteUsername?"#edf8f2":"#f2eef8",color:user.remoteUsername?"#20744c":"#65458e",fontSize:11,fontWeight:800}}>{"محلي"}</span>
         <span style={{padding:"4px 9px",borderRadius:99,background:user.active?"#edf8f2":"#fff2f0",color:user.active?"#20744c":"#b42318",fontSize:11,fontWeight:700}}>{user.active?"نشط":"موقوف"}</span>
-      {currentRole==="admin"&&<div style={{display:"flex",gap:7,flexWrap:"wrap"}}>{user.username!=="admin"&&<button onClick={()=>{setEditingId(user.id);setUsername(user.username);setPassword("");setEmail(user.email||"");setRole(user.role);setBranchId(user.branchId||"*");setEmployeeId(user.employeeId||"");setMessage("");}} style={{padding:"7px 10px",border:0,borderRadius:7,background:"#eaf0f8"}}>تعديل الحساب</button>}<button onClick={()=>void reset(user)} style={{padding:"7px 10px",border:0,borderRadius:7,background:"#eaf0f8"}}>إعادة تعيين كلمة المرور</button>{user.username!=="admin"&&user.email&&<><button disabled={busy} onClick={()=>void verifyEmail(user)} style={{padding:"7px 10px",border:0,borderRadius:7,background:"#eee8f7",color:"#5d3f8d"}}>{user.emailVerified?"إعادة توثيق البريد":"إرسال رابط التوثيق"}</button><button disabled={busy} onClick={()=>void refreshEmailStatus(user)} style={{padding:"7px 10px",border:0,borderRadius:7,background:"#eef4fa"}}>تحديث حالة البريد</button></>}{user.username!=="admin"&&<button onClick={()=>void toggle(user)} style={{padding:"7px 10px",border:0,borderRadius:7,background:user.active?"#fff1f0":"#ecfdf3",color:user.active?"#b42318":"#027a48"}}>{user.active?"إيقاف":"تفعيل"}</button>}</div>}
+      {currentRole==="admin"&&<div style={{display:"flex",gap:7,flexWrap:"wrap"}}>{user.username!=="admin"&&<button onClick={()=>{setEditingId(user.id);setUsername(user.username);setPassword("");setEmail(user.email||"");setRole(user.role);setBranchId(user.branchId||"*");setMessage("");}} style={{padding:"7px 10px",border:0,borderRadius:7,background:"#eaf0f8"}}>تعديل الحساب</button>}<button onClick={()=>void reset(user)} style={{padding:"7px 10px",border:0,borderRadius:7,background:"#eaf0f8"}}>إعادة تعيين كلمة المرور</button>{user.username!=="admin"&&user.email&&<><button disabled={busy} onClick={()=>void verifyEmail(user)} style={{padding:"7px 10px",border:0,borderRadius:7,background:"#eee8f7",color:"#5d3f8d"}}>{user.emailVerified?"إعادة توثيق البريد":"إرسال رابط التوثيق"}</button><button disabled={busy} onClick={()=>void refreshEmailStatus(user)} style={{padding:"7px 10px",border:0,borderRadius:7,background:"#eef4fa"}}>تحديث حالة البريد</button></>}{user.username!=="admin"&&<button onClick={()=>void toggle(user)} style={{padding:"7px 10px",border:0,borderRadius:7,background:user.active?"#fff1f0":"#ecfdf3",color:user.active?"#b42318":"#027a48"}}>{user.active?"إيقاف":"تفعيل"}</button>}</div>}
       </div>
     </div>)}
     {!visibleUsers.length&&<div style={{padding:24,textAlign:"center",border:"1px dashed #ddd4e8",borderRadius:12,color:"#80758c"}}>لا توجد حسابات في هذا النوع.</div>}
