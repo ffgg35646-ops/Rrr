@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { getPrintProfile, printDocument, saveDocumentPdf, type PrintProfile } from "@/lib/desktop-print";
-import type { ItemUnit, ItemVariant, ShopItem, ShopSnapshot } from "@/lib/shop-data";
+import { formatMoney as formatMoneyBase, type ItemUnit, type ItemVariant, type ShopItem, type ShopSnapshot } from "@/lib/shop-data";
 
 type BarcodeTarget = {
   key: string;
@@ -203,6 +203,8 @@ export default function BarcodeLabelWorkspace({ snapshot, items, onCreateBarcode
   }, [items, category, search, targetIndex, snapshot.categoryParents]);
   const cartRows = cart.map((entry) => ({ cart: entry, target: targetIndex.find((target) => target.key === entry.key) })).filter((entry): entry is { cart: BarcodeCartEntry; target: BarcodeTarget } => Boolean(entry.target));
   const totalLabels = cartRows.reduce((sum, entry) => sum + entry.cart.quantity, 0);
+  const currencyCode = String(snapshot.systemSettings.preferences?.baseCurrency || "EGP");
+  const formatAmount = (amount: number) => formatMoneyBase(amount, currencyCode);
   const labelWidth = profile.labelSize === "custom" ? Math.min(200, Math.max(10, Number(profile.labelWidth || 40)))
     : profile.labelSize === "38x25" ? 38 : profile.labelSize === "50x25" ? 50 : 40;
   const labelHeight = profile.labelSize === "custom" ? Math.min(200, Math.max(10, Number(profile.labelHeight || 25))) : 25;
@@ -350,7 +352,7 @@ export default function BarcodeLabelWorkspace({ snapshot, items, onCreateBarcode
       {design.fields.company.visible && <div data-label-field="company" style={labelFieldStyle("company")}>{String(profile.shopName || snapshot.name || "")}</div>}
       {design.fields.name.visible && <div data-label-field="name" style={labelFieldStyle("name")}>{target.labelName}</div>}
       {design.fields.unit.visible && <div data-label-field="unit" style={labelFieldStyle("unit")}>{target.unitName}</div>}
-      {design.fields.price.visible && <div data-label-field="price" style={labelFieldStyle("price")}>{Number(target.price || 0).toFixed(2)} {String(snapshot.currency || "")}</div>}
+      {design.fields.price.visible && <div data-label-field="price" style={labelFieldStyle("price")}>{formatAmount(Number(target.price || 0))}</div>}
       {design.fields.barcode.visible && <BarcodePattern value={target.barcode} height={design.barcodeHeight} />}
       {design.fields.barcodeText.visible && <small data-label-field="barcodeText" style={labelFieldStyle("barcodeText")} dir="ltr">{target.barcode}</small>}
       {design.fields.itemCode.visible && <small data-label-field="itemCode" style={labelFieldStyle("itemCode")} dir="ltr">{target.itemCode}</small>}
@@ -417,7 +419,7 @@ export default function BarcodeLabelWorkspace({ snapshot, items, onCreateBarcode
               return <article className="barcode-product-card" key={item.id}>
                 <div className="barcode-product-heading">
                   <div><b>{item.n}</b><small>{item.code} · {item.cat || "بدون تصنيف"}</small></div>
-                  <strong>{Number(item.price || 0).toFixed(2)} {String(snapshot.currency || "")}</strong>
+                  <strong>{formatAmount(Number(item.price || 0))}</strong>
                 </div>
                 <div className="barcode-target-list">
                   {targets.map((target) => <div className="barcode-target-row" key={target.key}>
@@ -438,7 +440,7 @@ export default function BarcodeLabelWorkspace({ snapshot, items, onCreateBarcode
           </header>
           <div className="barcode-cart-list">
             {cartRows.map(({ cart: entry, target }) => <article className="barcode-cart-row" key={entry.key}>
-              <div className="barcode-cart-info"><b>{target.labelName}</b><small dir="ltr">{target.barcode}</small><span>{Number(target.price || 0).toFixed(2)} {String(snapshot.currency || "")}</span></div>
+              <div className="barcode-cart-info"><b>{target.labelName}</b><small dir="ltr">{target.barcode}</small><span>{formatAmount(Number(target.price || 0))}</span></div>
               <div className="barcode-cart-controls">
                 <label>النسخ<input type="number" min="1" max="100" value={entry.quantity} onChange={(event) => {
                   const quantity = Math.max(1, Math.min(100, Math.floor(Number(event.target.value) || 1)));
@@ -467,7 +469,7 @@ export default function BarcodeLabelWorkspace({ snapshot, items, onCreateBarcode
               {design.fields.company.visible && <div style={labelFieldStyle("company")}>{String(profile.shopName || snapshot.name || "")}</div>}
               {design.fields.name.visible && <div style={labelFieldStyle("name")}>{currentTarget.labelName}</div>}
               {design.fields.unit.visible && <div style={labelFieldStyle("unit")}>{currentTarget.unitName}</div>}
-              {design.fields.price.visible && <div style={labelFieldStyle("price")}>{Number(currentTarget.price || 0).toFixed(2)} {String(snapshot.currency || "")}</div>}
+              {design.fields.price.visible && <div style={labelFieldStyle("price")}>{formatAmount(Number(currentTarget.price || 0))}</div>}
               {design.fields.barcode.visible && <BarcodePattern value={currentTarget.barcode} height={Math.max(28, design.barcodeHeight * previewWidth / labelWidth)} />}
               {design.fields.barcodeText.visible && <small style={labelFieldStyle("barcodeText")} dir="ltr">{currentTarget.barcode}</small>}
               {design.fields.itemCode.visible && <small style={labelFieldStyle("itemCode")} dir="ltr">{currentTarget.itemCode}</small>}
@@ -477,7 +479,7 @@ export default function BarcodeLabelWorkspace({ snapshot, items, onCreateBarcode
           <div className="barcode-preview-meta">
             <span>المقاس: {labelWidth} × {labelHeight} مم</span>
             <span>الباركود: <b dir="ltr">{currentTarget?.barcode || "—"}</b></span>
-            <span>العملة: {String(snapshot.currency || "—")}</span>
+            <span>العملة: {currencyCode}</span>
           </div>
           <div className="barcode-toolbar">
             <label>عدد النسخ<input type="number" min="1" max="100" value={copies} onChange={(event) => setCopies(String(Math.max(1, Math.min(100, Math.floor(Number(event.target.value) || 1)))))} /></label>
