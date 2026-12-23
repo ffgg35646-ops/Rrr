@@ -4032,24 +4032,28 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
 
   function AccountScreen({ account, name }: { account: number; name: string }) {
     const [direction, setDirection] = useState("1");
+    const [movementFormOpen, setMovementFormOpen] = useState(false);
     const [amount, setAmount] = useState("");
     const [note, setNote] = useState("");
     const currentLedger = snapshot.ledger.filter((entry) => entry.a === account);
     const save = async (event: FormEvent) => {
       event.preventDefault();
       if (!(await run("account.adjust", { account, amount: Number(amount), direction: Number(direction), note }))) return;
-      setAmount(""); setNote("");
+      setAmount(""); setNote(""); setMovementFormOpen(false);
     };
     return <>
       <SummaryCards items={[["الرصيد الحالي", formatMoney(snapshot.balances[account])], ["عدد الحركات", currentLedger.length], ["إجمالي الوارد", formatMoney(sum(currentLedger.filter((x) => x.amount > 0).map((x) => x.amount)))], ["إجمالي الصادر", formatMoney(sum(currentLedger.filter((x) => x.amount < 0).map((x) => -x.amount)))]]} />
-      <Panel title={name + " · حركة جديدة"}>
+      <Panel title={name + " · الحركات"}>
+        <div className="erp-form-actions"><Action type="button" onClick={() => setMovementFormOpen(true)}>＋ تسجيل حركة جديدة</Action></div>
+      </Panel>
+      {movementFormOpen && <ErpModal title={"تسجيل حركة جديدة · " + name} onClose={() => setMovementFormOpen(false)}>
         <form className="erp-form-grid" onSubmit={save}>
           <Field label="نوع العملية"><SelectInput value={direction} onChange={(e) => setDirection(e.target.value)}><option value="1">إيداع</option><option value="-1">سحب / دفع</option></SelectInput></Field>
           <Field label="المبلغ"><TextInput type="number" min="0.01" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} required /></Field>
           <Field label="البيان"><TextInput value={note} onChange={(e) => setNote(e.target.value)} /></Field>
-          <div className="erp-form-actions"><Action type="submit">تنفيذ الحركة</Action></div>
+          <div className="erp-form-actions"><Action type="button" kind="secondary" onClick={() => setMovementFormOpen(false)}>إلغاء</Action><Action type="submit">تنفيذ الحركة</Action></div>
         </form>
-      </Panel>
+      </ErpModal>}
       <Panel title={"كشف حركة " + name}><DataTable headers={["التاريخ", "البيان", "وارد", "صادر", "الرصيد بعد الحركة"]}>
         {currentLedger.map((entry, index) => <tr key={entry.id}><td>{dateText(entry.date)}</td><td>{entry.text}</td><td>{entry.amount > 0 ? formatMoney(entry.amount) : "—"}</td><td>{entry.amount < 0 ? formatMoney(-entry.amount) : "—"}</td><td>{formatMoney(snapshot.balances[account] - sum(currentLedger.slice(0, index).map((x) => x.amount)))}</td></tr>)}
         {!currentLedger.length && <Empty />}
