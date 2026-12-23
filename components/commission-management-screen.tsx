@@ -3,6 +3,7 @@
 import { useMemo, useState, type FormEvent } from "react";
 import type { ShopSnapshot } from "@/lib/shop-data";
 import { formatMoney } from "@/lib/shop-data";
+import ErpModal from "@/components/erp-modal";
 
 type Rule = {
   id: string; name: string; beneficiaryType: "seller" | "employee" | "representative" | "broker";
@@ -136,8 +137,7 @@ export default function CommissionManagementScreen({ snapshot, onCommit, selecte
       <button type="button" className="erp-action primary" onClick={() => { setDraft({ ...emptyRule(), branchId: selectedBranchId }); setTierLimit(""); setTierRate(""); setEditingRuleId(""); setShowForm(true); }}>إضافة عمولة</button>
     </div>
     {message && <div className="erp-message" role="status">{message}</div>}
-    {showForm && <section className="erp-panel">
-      <div className="erp-panel-heading"><h3>{editingRuleId ? "تعديل قاعدة العمولة" : "إضافة عمولة"}</h3><small>تُحفظ نسخة من القاعدة داخل كل استحقاق جديد.</small></div>
+    {showForm && <ErpModal title={editingRuleId ? "تعديل قاعدة العمولة" : "إضافة عمولة"} description="تُحفظ نسخة من القاعدة داخل كل استحقاق جديد." onClose={() => { setShowForm(false); setEditingRuleId(""); }} wide>
       <form className="erp-form-grid" onSubmit={saveRule}>
         <label className="erp-field"><span>اسم القاعدة</span><input value={String(draft.name || "")} onChange={e => set("name", e.target.value)} required placeholder="عمولة البائعين" /></label>
         <label className="erp-field"><span>نوع المستفيد</span><select value={String(draft.beneficiaryType || "seller")} onChange={e => { set("beneficiaryType", e.target.value); set("beneficiaryId", ""); }}><option value="seller">بائع</option><option value="employee">موظف</option><option value="representative">مندوب</option><option value="broker">وسيط</option></select></label>
