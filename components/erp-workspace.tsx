@@ -19,7 +19,7 @@ import OperationsCenterScreen, { type AuditLogEntry } from "@/components/operati
 import NotesScreen from "@/components/notes-screen";
 import InvoiceManagementScreen from "@/components/invoice-management-screen";
 import CommissionManagementScreen from "@/components/commission-management-screen";
-import { PartnerManagementScreen, CustomerDebtWhatsAppScreen } from "@/components/partner-management-screen";
+import { PartnerManagementScreen } from "@/components/partner-management-screen";
 import CustomFieldsEditor from "@/components/custom-fields-editor";
 import { getBusinessDomainSourceKey } from "@/lib/business-domain";
 import type { CustomFieldDefinition } from "@/lib/custom-fields";
@@ -8215,7 +8215,6 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     if (page === "المطابقة البنكية") return <Stable.BankMatchScreen />;
     if (page === "التحويلات المالية") return <Stable.MoneyTransferScreen />;
     if (page === "الشركاء") return <PartnerManagementScreen snapshot={snapshot} selectedBranchId={selectedBranchId} username={username} onCommit={onCommit} />;
-    if (page === "تذكير العملاء عبر واتساب") return <CustomerDebtWhatsAppScreen snapshot={snapshot} selectedBranchId={selectedBranchId} />;
     if (page === "مركز التقارير") return <Stable.ReportsScreen />;
     if (page === "مركز التنبيهات") return <OperationsCenterScreen mode="alerts" snapshot={snapshot} selectedBranchId={selectedBranchId} />;
     if (page === "سجل العمليات") return <OperationsCenterScreen mode="audit" snapshot={snapshot} selectedBranchId={selectedBranchId} onLoadAudit={onLoadAudit} />;
