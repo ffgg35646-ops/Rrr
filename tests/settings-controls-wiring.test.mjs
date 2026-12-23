@@ -74,6 +74,11 @@ test("base currency setting changes ERP and invoice currency labels", async () =
   assert.match(model, /export function formatMoney\(value: number, currencyCode = "EGP"\)/);
   assert.match(workspace, /formatMoneyBase\(value, baseCurrencyCode\)/);
   assert.match(invoice, /money\(value, currencyCode\)/);
+  assert.match(settings, /SUPPORTED_CURRENCIES=\[\{code:"EGP",name:"جنيه مصري"/);
+  for (const code of ["SAR", "JOD", "AED", "KWD", "DZD", "MAD", "IQD"]) assert.match(settings, new RegExp(`code:"${code}"`));
+  assert.match(settings, /tab==="finance"&&<section/);
+  assert.match(settings, /العملة الافتراضية للنظام/);
+  assert.doesNotMatch(settings, /financeSubTab|currencyModalOpen|إضافة عملة|إعدادات المالية العامة/);
 });
 
 test("unsupported locale controls are not presented as working settings", () => {
