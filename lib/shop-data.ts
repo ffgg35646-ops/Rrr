@@ -8102,7 +8102,7 @@ export function getAvailableReturnQuantity(state: ShopSnapshot, sourceId: string
 
 export function formatMoney(value: number, currencyCode = "EGP") {
   const symbols: Record<string, string> = {
-    EGP: "ج.م", SAR: "ر.س", AED: "د.إ", KWD: "د.ك", QAR: "ر.ق",
+    EGP: "ج.م", SAR: "ر.س", JOD: "د.أ", AED: "د.إ", KWD: "د.ك", DZD: "د.ج", MAD: "د.م", IQD: "د.ع", QAR: "ر.ق",
     BHD: "د.ب", OMR: "ر.ع", JOD: "د.أ", USD: "$", EUR: "€", GBP: "£",
     TRY: "₺", CAD: "C$", AUD: "A$", CHF: "CHF", INR: "₹"
   };
