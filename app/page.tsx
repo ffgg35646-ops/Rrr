@@ -2308,7 +2308,6 @@ export default function HomePage() {
               <button className="top-menu-button" onClick={() => setMobileNavOpen(!mobileNavOpen)} aria-label="القائمة">☰</button>
             </div>
             <div className="topbar-left">
-              <span className="database-chip">⌄　البيانات الرئيسية</span>
               <span className={"connection-chip " + (isDesktopApp ? "offline" : isOnline ? "online" : "offline")}>
                 <i /> {isDesktopApp ? "محلي دون إنترنت" : isOnline ? "متصل" : "أوفلاين"}
               </span>
