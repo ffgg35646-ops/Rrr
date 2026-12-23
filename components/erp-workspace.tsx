@@ -661,7 +661,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       if (editing === item.id) { setForm(blank()); setEditing(null); }
     };
     return <>
-      {productFormOpen && <ErpModal title={editing ? "تعديل المنتج" : "إضافة منتج"} description="أدخل بيانات المنتج وأسعاره ووحداته ومخزونه." onClose={() => { setProductFormOpen(false); setForm(blank()); setEditing(null); }} wide>
+      {productFormOpen && <ErpModal title={editing ? "تعديل الصنف" : "إضافة صنف"} description="أدخل بيانات المنتج وأسعاره ووحداته ومخزونه." onClose={() => { setProductFormOpen(false); setForm(blank()); setEditing(null); }} wide>
         <form className="erp-form-grid erp-product-form" onSubmit={save}>
           <Field label="كود المنتج (تلقائي ويمكن تعديله)"><TextInput value={form.code} onChange={(e) => set("code", e.target.value)} required /></Field>
           <Field label="اسم المنتج"><TextInput value={form.n} onChange={(e) => set("n", e.target.value)} required /></Field>
@@ -745,7 +745,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         </div>
       </ErpModal>}
       <Panel title="قائمة المنتجات" hint={visible.length + " منتج"}>
-        <div className="erp-toolbar"><div className="erp-form-actions"><Action type="button" onClick={() => { setForm(blank()); setEditing(null); setShowCategoryCreator(false); setProductFormOpen(true); }}>＋ إضافة منتج</Action></div><Field label="الفرع"><SelectInput value={branchId} onChange={(event) => setBranchId(event.target.value)}>{activeBranches.map((branch)=><option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field><Field label="بحث بالاسم أو الكود أو الباركود"><TextInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder="اكتب كلمة البحث..." /></Field></div>
+        <div className="erp-toolbar"><div className="erp-form-actions"><Action type="button" onClick={() => { setForm(blank()); setEditing(null); setShowCategoryCreator(false); setProductFormOpen(true); }}>＋ إضافة صنف</Action></div><Field label="الفرع"><SelectInput value={branchId} onChange={(event) => setBranchId(event.target.value)}>{activeBranches.map((branch)=><option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field><Field label="بحث بالاسم أو الكود أو الباركود"><TextInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder="اكتب كلمة البحث..." /></Field></div>
         <DataTable headers={["الكود", "المنتج", "النوع", "القسم", "المتغيرات", ...(canViewPurchaseCost?["سعر الشراء"]:[]), "سعر البيع", "المخزون", "الإجراءات"]}>
           {visible.map((item) => <tr key={item.id}>
             <td>{item.code}</td><td>{item.n}</td><td>{item.kind === "service" ? "خدمة" : item.kind === "composite" ? "منتج مجمع" : "مخزني"}</td><td>{item.cat ? categoryDisplay(snapshot, item.cat) : "—"}</td>
