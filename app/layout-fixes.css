@@ -498,3 +498,229 @@
   .metric-ledger .metric-value,
   .finance-ledger .finance-card > b { font-size: 12px; }
 }
+
+
+/* Refined visual system: fewer boxes, clearer hierarchy, calmer controls. */
+:root {
+  --rrr-surface: #ffffff;
+  --rrr-surface-soft: #fbf9fd;
+  --rrr-border: #e9e2ef;
+  --rrr-border-strong: #dcd0e8;
+  --rrr-text: #332443;
+  --rrr-muted: #82758f;
+  --rrr-accent: #7046a2;
+  --rrr-accent-soft: #f2edf8;
+  --rrr-shadow: 0 4px 16px rgba(47, 29, 68, .045);
+  --rrr-shadow-hover: 0 9px 22px rgba(47, 29, 68, .085);
+}
+
+/* Dashboard: reserve strong surfaces for the main information groups. */
+.dashboard-content { gap: 18px !important; }
+.dashboard-launcher {
+  padding: 18px 20px !important;
+  border: 1px solid var(--rrr-border) !important;
+  border-radius: 16px !important;
+  background: var(--rrr-surface) !important;
+  box-shadow: var(--rrr-shadow) !important;
+}
+.dashboard-launcher-heading { padding-bottom: 12px !important; }
+.dashboard-launcher-heading h2 { color: var(--rrr-text) !important; font-size: 16px !important; }
+.dashboard-launcher-heading p { color: var(--rrr-muted) !important; font-size: 11px !important; }
+.dashboard-launcher-group-heading { color: #57416e !important; font-size: 12px !important; }
+.dashboard-launcher-link {
+  min-height: 45px !important;
+  padding: 6px 5px !important;
+  border-bottom-color: #f1edf5 !important;
+  border-radius: 8px !important;
+}
+.dashboard-launcher-link:hover { background: #faf7fd !important; }
+.dashboard-launcher-icon { width: 31px !important; height: 31px !important; background: #f2edf8 !important; }
+.dashboard-launcher-label { color: #4b3a5b !important; font-size: 11px !important; }
+.dashboard-launcher-arrow { color: #a092ad !important; }
+.metric-ledger, .finance-ledger {
+  border-color: var(--rrr-border) !important;
+  border-radius: 15px !important;
+  box-shadow: var(--rrr-shadow) !important;
+}
+.metric-ledger .metric-card { padding: 14px 16px !important; }
+.metric-ledger .metric-label, .finance-ledger .finance-card small {
+  color: #766982 !important;
+  font-size: 10px !important;
+  font-weight: 650;
+}
+.metric-ledger .metric-value, .finance-ledger .finance-card > b {
+  color: var(--rrr-text) !important;
+  font-size: clamp(13px, 1.2vw, 17px) !important;
+  font-weight: 850 !important;
+}
+.metric-ledger .metric-icon, .finance-ledger .finance-top i {
+  width: 31px !important; height: 31px !important;
+  border: 1px solid #eee7f5;
+  background: #f6f2fa !important;
+  color: #7046a2 !important;
+}
+.metric-ledger .metric-card small, .finance-ledger .finance-footer {
+  color: #9a8fa3 !important;
+  font-size: 9px !important;
+}
+.section-heading { margin-top: 4px !important; }
+.section-heading b { color: #4b3a5b !important; font-size: 13px !important; }
+.dashboard-bottom > .panel, .recent-panel {
+  border-radius: 16px !important;
+  border-color: var(--rrr-border) !important;
+  background: #fff !important;
+  box-shadow: var(--rrr-shadow) !important;
+}
+
+/* Common page structure: quiet panels, consistent spacing and typography. */
+.erp-workspace { gap: 16px !important; color: var(--rrr-text); }
+.erp-page-title {
+  padding: 5px 2px 13px !important;
+  border-bottom: 1px solid #eee8f3;
+}
+.erp-page-title span { color: var(--rrr-accent) !important; font-weight: 800; }
+.erp-page-title h1 { color: var(--rrr-text) !important; letter-spacing: -.25px; }
+.erp-page-title small { color: var(--rrr-muted) !important; }
+.erp-panel, .erp-workspace .panel {
+  padding: 18px !important;
+  border: 1px solid var(--rrr-border) !important;
+  border-radius: 15px !important;
+  background: #fff !important;
+  box-shadow: var(--rrr-shadow) !important;
+}
+.erp-panel-heading {
+  align-items: center !important;
+  padding-bottom: 12px !important;
+  margin-bottom: 16px !important;
+  border-bottom: 1px solid #f0ebf4 !important;
+}
+.erp-panel-heading h2 { color: #40304f !important; font-size: 14px !important; font-weight: 850 !important; }
+.erp-panel-heading small { color: var(--rrr-muted) !important; }
+.erp-summary-grid { gap: 9px !important; }
+.erp-summary {
+  padding: 12px 14px !important;
+  gap: 5px !important;
+  border: 1px solid #eee8f3 !important;
+  border-radius: 12px !important;
+  background: #fbf9fd !important;
+  box-shadow: none !important;
+}
+.erp-summary small { color: #82758f !important; font-size: 10px !important; }
+.erp-summary b { color: #533b70 !important; font-size: 16px !important; }
+
+/* Forms: labels above controls, aligned heights, clear focus and breathing room. */
+.erp-form-grid, .supplier-form, .quote-form, .payment-form { row-gap: 16px !important; }
+.erp-field, .supplier-field, .quote-field, .payment-field, .field {
+  gap: 7px !important;
+  color: #62536f !important;
+  font-size: 11px !important;
+  font-weight: 650;
+}
+.erp-field > span, .supplier-field > span, .quote-field > span,
+.payment-field > span, .field > span {
+  color: #62536f !important;
+  line-height: 1.6 !important;
+}
+.erp-workspace input:not([type=checkbox]):not([type=radio]):not([type=file]),
+.erp-workspace select, .erp-workspace textarea,
+.erp-field input, .erp-field select, .erp-field textarea,
+.supplier-field input:not([type=checkbox]):not([type=radio]):not([type=file]),
+.supplier-field select, .supplier-field textarea,
+.quote-field input, .quote-field select, .quote-field textarea,
+.payment-field input, .payment-field select, .payment-field textarea {
+  min-height: 43px !important;
+  padding: 10px 12px !important;
+  border: 1px solid #ded5e8 !important;
+  border-radius: 9px !important;
+  background: #fff !important;
+  color: #352544 !important;
+  box-shadow: inset 0 1px 2px rgba(44, 26, 63, .025) !important;
+  font-size: 11px !important;
+  transition: border-color .15s ease, box-shadow .15s ease, background .15s ease;
+}
+.erp-workspace textarea, .erp-field textarea, .supplier-field textarea,
+.quote-field textarea, .payment-field textarea { min-height: 92px !important; }
+.erp-workspace input:focus, .erp-workspace select:focus, .erp-workspace textarea:focus,
+.erp-field input:focus, .erp-field select:focus, .erp-field textarea:focus,
+.supplier-field input:focus, .supplier-field select:focus, .supplier-field textarea:focus,
+.quote-field input:focus, .quote-field select:focus, .quote-field textarea:focus,
+.payment-field input:focus, .payment-field select:focus, .payment-field textarea:focus {
+  border-color: #9b7abd !important;
+  outline: 0 !important;
+  box-shadow: 0 0 0 3px rgba(112, 70, 162, .11) !important;
+}
+.erp-workspace input::placeholder, .erp-workspace textarea::placeholder { color: #a79bad !important; }
+.erp-form-actions, .erp-actions, .supplier-actions { gap: 9px !important; padding-top: 5px; }
+.erp-action, .erp-form-actions button, .erp-actions button,
+.supplier-actions button, .quote-btn, .payment-btn {
+  min-height: 40px !important;
+  padding: 9px 16px !important;
+  border-radius: 9px !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+  box-shadow: none !important;
+}
+.erp-action.primary, .erp-action--primary, .quote-btn.primary, .payment-btn.primary {
+  background: #7046a2 !important;
+  border-color: #7046a2 !important;
+  color: #fff !important;
+}
+.erp-action.secondary, .erp-action--secondary, .quote-btn.secondary, .payment-btn.secondary {
+  background: #f7f3fa !important;
+  border: 1px solid #e4dbea !important;
+  color: #59436e !important;
+}
+.erp-action.danger, .erp-action--danger {
+  background: #fff5f6 !important;
+  border: 1px solid #f0d6dc !important;
+  color: #a8465b !important;
+}
+.erp-action:hover:not(:disabled), .erp-actions button:hover:not(:disabled),
+.erp-form-actions button:hover:not(:disabled), .supplier-actions button:hover:not(:disabled) {
+  filter: brightness(.98);
+  box-shadow: 0 3px 9px rgba(53, 34, 73, .08) !important;
+}
+
+/* Tables and selectable controls should read as workspace tools, not nested cards. */
+.erp-table-wrap, .quote-table-wrap, .payment-table-wrap, .table-wrap,
+.erp-workspace .table-wrap {
+  border: 1px solid #ece6f1 !important;
+  border-radius: 11px !important;
+  background: #fff !important;
+}
+.erp-table th, .erp-table td { border-bottom-color: #eee9f3 !important; }
+.erp-table th, .erp-workspace thead th {
+  background: #f8f5fb !important;
+  color: #6d5a7c !important;
+  font-weight: 800 !important;
+}
+.erp-table td { color: #4c3d59 !important; }
+.erp-table tbody tr:hover td { background: #fbf8fd !important; }
+.erp-tabs { display: flex; flex-wrap: wrap; gap: 6px !important; }
+.erp-tabs button {
+  min-height: 37px;
+  padding: 8px 13px !important;
+  border: 1px solid #e8e0ef !important;
+  border-radius: 9px !important;
+  background: #faf8fc !important;
+  color: #6a5878 !important;
+  font-size: 10px !important;
+  font-weight: 750 !important;
+}
+.erp-tabs button[aria-selected=true], .erp-tabs button.active {
+  border-color: #d8c8e8 !important;
+  background: #f0e9f7 !important;
+  color: #5e3b86 !important;
+}
+.erp-message { border-radius: 10px !important; line-height: 1.7; }
+.erp-tag, .pill { font-weight: 750; }
+@media (max-width: 760px) {
+  .erp-panel, .erp-workspace .panel { padding: 14px !important; border-radius: 12px !important; }
+  .erp-panel-heading { align-items: flex-start !important; }
+  .erp-form-grid { grid-template-columns: minmax(0, 1fr) !important; }
+  .erp-page-title h1 { font-size: 19px !important; }
+  .dashboard-launcher { padding: 14px !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .erp-workspace *, .dashboard-launcher-link { transition: none !important; }
+}
