@@ -2,6 +2,7 @@
 
 import { useMemo, useState, type FormEvent, type ReactNode, type ButtonHTMLAttributes } from "react";
 import ErpModal from "@/components/erp-modal";
+import ErpModal from "@/components/erp-modal";
 import { getUserFacingError } from "@/lib/user-facing-error";
 import type { CRMLead, CRMActivity, ERPProject, ERPTask, ShopSnapshot } from "@/lib/shop-data";
 
@@ -67,6 +68,8 @@ export default function ManagementWorkspaces({ page, snapshot, onCommit, usernam
   });
   const [editingTaskId, setEditingTaskId] = useState("");
   const [taskFormOpen, setTaskFormOpen] = useState(false);
+  const [commentTask, setCommentTask] = useState<ERPTask | null>(null);
+  const [commentDraft, setCommentDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessageState] = useState("");
   const setMessage = (value: string) => {
@@ -259,12 +262,22 @@ export default function ManagementWorkspaces({ page, snapshot, onCommit, usernam
     catch (error) { setMessage(getUserFacingError(error, "تعذر تحديث حالة المهمة.")); }
     finally { setBusy(false); }
   };
-  const addTaskComment = async (task: ERPTask) => {
-    const text = window.prompt("اكتب تحديث المهمة أو العائق الحالي:");
-    if (!text?.trim()) return;
+  const addTaskComment = (task: ERPTask) => {
+    setCommentTask(task);
+    setCommentDraft("");
+    setMessage("");
+  };
+  const saveTaskComment = async (event: FormEvent) => {
+    event.preventDefault();
+    const text = commentDraft.trim();
+    if (!commentTask || !text) return;
     setBusy(true); setMessage("");
-    try { await onCommit("project.task.comment", { taskId: task.id, comment: { id: makeId(), text: text.trim(), user: username, createdAt: new Date().toISOString() } }); }
-    catch (error) { setMessage(getUserFacingError(error, "تعذر إضافة تحديث المهمة.")); }
+    try {
+      await onCommit("project.task.comment", { taskId: commentTask.id, comment: { id: makeId(), text, user: username, createdAt: new Date().toISOString() } });
+      setCommentTask(null);
+      setCommentDraft("");
+      setMessage("تم إضافة تحديث المهمة.");
+    } catch (error) { setMessage(getUserFacingError(error, "تعذر إضافة تحديث المهمة.")); }
     finally { setBusy(false); }
   };
   const deleteTask = async (task: ERPTask) => {
