@@ -1617,3 +1617,52 @@ button, input, select, textarea { font-family: inherit; }
   .app-shell .nav-item,
   .rrr-invoice-action { transition:none !important; }
 }
+
+
+/* Dialog sizing and navigation breakpoints for desktop and compact screens. */
+.rrr-invoice-modal {
+  display:flex;
+  flex-direction:column;
+  max-height:calc(100vh - 36px);
+}
+.rrr-invoice-editor {
+  min-height:0;
+  flex:1 1 auto;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+}
+.rrr-invoice-modal-head { flex:none; }
+.rrr-invoice-modal-footer { flex:none; }
+.rrr-invoice-editor > .rrr-invoice-form-grid:first-of-type {
+  padding:15px;
+  border:1px solid #e4e9f2;
+  border-radius:12px;
+  background:#f8fafc;
+}
+.rrr-invoice-notes-files .rrr-invoice-field { min-width:0; }
+.app-shell .mobile-head {
+  background:linear-gradient(180deg,#2d1b54 0%,#221342 100%) !important;
+  border-bottom-color:rgba(255,255,255,.12) !important;
+}
+.app-shell .mobile-head strong { color:#fff !important; }
+.app-shell .mobile-menu-toggle {
+  border-color:rgba(255,255,255,.20) !important;
+  background:rgba(255,255,255,.12) !important;
+  color:#e9e2ff !important;
+}
+.app-shell .mobile-brand-mark {
+  background:rgba(255,255,255,.14) !important;
+  color:#fff !important;
+}
+@media (min-width:901px) and (max-width:1100px) {
+  .app-shell .sidebar { width:256px !important; }
+  .app-shell .main-area { margin-right:256px !important; }
+}
+@media (min-width:761px) and (max-width:900px) {
+  .app-shell .sidebar { width:256px !important; }
+  .app-shell .main-area { margin-right:0 !important; }
+}
+@media (max-width:760px) {
+  .rrr-invoice-modal { max-height:calc(100vh - 14px); }
+  .rrr-invoice-editor { gap:13px; }
+}
