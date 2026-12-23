@@ -3246,7 +3246,6 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   background: #4f328b !important;
   color: #fff !important;
 }
-.hrms-workspace .hrp-workspace-panel,
 .hrms-workspace .erp-panel {
   min-width: 0;
   border: 1px solid #e9e2f0;
