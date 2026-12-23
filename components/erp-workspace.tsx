@@ -8168,13 +8168,13 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     if (page === "المالية والمحاسبة") return <Stable.FinanceAccountingScreen />;
     if (page === "عروض الأسعار") return <Stable.QuotesScreen />;
     if (page === "إضافة طلب شراء") return <Stable.PurchaseOrderScreen />;
-    if (page === "إضافة فاتورة") return <Stable.InvoiceScreen key={page} name="المبيعات" initialEditorOpen accessToken={authSession?.localUser ? (authSession.remoteStaff ? authSession.token : authSession.deviceOwner ? authSession.deviceToken || "" : "") : authSession?.token || authSession?.deviceToken || ""} />;
+    if (page === "إضافة فاتورة") return <Stable.InvoiceScreen key="المبيعات" name="المبيعات" accessToken={authSession?.localUser ? (authSession.remoteStaff ? authSession.token : authSession.deviceOwner ? authSession.deviceToken || "" : "") : authSession?.token || authSession?.deviceToken || ""} />;
     if (page === "المبيعات" || page === "المشتريات" || page === "مرتجع مبيعات" || page === "مرتجع مشتريات") return <Stable.InvoiceScreen name={page} accessToken={authSession?.localUser ? (authSession.remoteStaff ? authSession.token : authSession.deviceOwner ? authSession.deviceToken || "" : "") : authSession?.token || authSession?.deviceToken || ""} />;
     if (page === "السداد") return <Stable.VoucherScreen />;
     if (page === "إضافة عملية دفع عميل") return <Stable.CustomerPaymentScreen />;
     if (page === "المنتجات") return <Stable.ItemsScreen />;
     if (page === "الموردون") return <Stable.SupplierAddScreen />;
-    if (page === "إضافة مورد") return <Stable.SupplierAddScreen initialFormOpen />;
+    if (page === "إضافة مورد") return <Stable.SupplierAddScreen />;
     if (page === "العملاء") return <Stable.CustomerAddScreen />;
     if (page === "تحويلات بين الفروع") return <Stable.TransferScreen />;
     if (page === "مخزون أول المدة") return <Stable.StockScreen mode="opening" />;
