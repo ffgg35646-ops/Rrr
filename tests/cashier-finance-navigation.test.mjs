@@ -135,3 +135,16 @@ test("customer debt WhatsApp reminders are removed from treasury and finance nav
   assert.doesNotMatch(catalogue, /تذكير العملاء عبر واتساب/);
   assert.doesNotMatch(workspace, /CustomerDebtWhatsAppScreen/);
 });
+
+test("treasury and finance open from one menu page with permission-filtered internal groups", () => {
+  assert.match(app, /"الخزينة والمالية": \["الخزينة والمالية"\]/);
+  assert.match(catalogue, /"الخزينة والمالية": \["الخزينة والمالية", "المالية والمحاسبة"/);
+  assert.match(app, /financeAllowedPages=\{domainPages\.filter\(entry => roleAllowsPage\(entry\.targetPage\)/);
+  assert.match(workspace, /page === "الخزينة والمالية"/);
+  assert.match(workspace, /financeAllowedPages/);
+  assert.match(workspace, /FINANCE_WORKSPACE_GROUPS/);
+  assert.match(styles, /\.rrr-finance-workspace-group/);
+  for (const page of ["الخزينة","البنوك","المحافظ","المصروفات والإيرادات","الحسابات","كشف حساب تفصيلي","الشيكات","المطابقة البنكية","التحويلات المالية","الشركاء"]) {
+    assert.ok(workspace.includes('["' + page + '"'), "finance workspace missing " + page);
+  }
+});
