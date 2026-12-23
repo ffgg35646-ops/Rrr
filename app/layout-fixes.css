@@ -829,7 +829,7 @@
   background: #fbfcfc !important;
   gap: 8px !important;
 }
-.dashboard-launcher-link:hover { border-color: color-mix(in srgb, var(--workspace-accent) 35%, white) !important; background: var(--workspace-tint) !important; }
+.dashboard-launcher-link:hover { border-color: #d8e5e7 !important; background: var(--workspace-tint) !important; }
 .dashboard-launcher-icon {
   width: 31px !important;
   height: 31px !important;
