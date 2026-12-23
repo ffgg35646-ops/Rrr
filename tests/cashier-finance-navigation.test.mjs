@@ -129,3 +129,9 @@ test("general income and expense operations use matching detailed revenue or exp
   assert.match(shopData, /حساب إيراد تفصيليًا نشطًا من شجرة الإيرادات/);
   assert.match(shopData, /debit: kind === "إيراد" \? total : 0, credit: kind === "مصروف" \? total : 0/);
 });
+ 
+test("customer debt WhatsApp reminders are removed from treasury and finance navigation", () => {
+  assert.doesNotMatch(app, /تذكير العملاء عبر واتساب/);
+  assert.doesNotMatch(catalogue, /تذكير العملاء عبر واتساب/);
+  assert.doesNotMatch(workspace, /CustomerDebtWhatsAppScreen/);
+});
