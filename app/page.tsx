@@ -25,7 +25,7 @@ const PAGE_ICONS: Record<string, string> = {
   "السداد": "💳", "إضافة عملية دفع عميل": "💰", "نقاط البيع": "🧮",
   "العملاء": "👤", "الموردون": "🏭",
   "المخزون": "📦", "المنتجات": "🏷️", "تحويلات بين الفروع": "🔄", "الجرد": "📋", "الشركاء": "🤝",
-  "الخزينة": "🏦", "البنوك": "🏛️", "المحافظ": "👛", "المصروفات والإيرادات": "💵",
+  "الخزينة والمالية": "💰", "الخزينة": "🏦", "البنوك": "🏛️", "المحافظ": "👛", "المصروفات والإيرادات": "💵",
   "الحسابات": "🧮", "كشف حساب تفصيلي": "📃", "مركز التقارير": "📊", "مركز التنبيهات": "🔔", "سجل العمليات": "🧾",
   "مركز الاستعلامات": "🔎", "تقارير المبيعات": "📈", "تقارير المخزون": "📦",
   "المستخدمين": "👥", "المزامنة": "🔄", "استيراد وتصدير البيانات": "⇅", "الفروع": "🏢", "الإعدادات": "⚙️", "النسخ الاحتياطي": "💾",
@@ -130,7 +130,7 @@ const MENU: Record<string, string[]> = {
   "المبيعات": ["المبيعات", "مرتجع مبيعات", "عروض الأسعار", "العملاء", "إضافة عملية دفع عميل", "نقاط البيع"],
   "المشتريات": ["المشتريات", "مرتجع مشتريات", "إضافة طلب شراء", "الموردون", "السداد"],
   "المخزون والمنتجات": ["المخزون", "المنتجات", "تحويلات بين الفروع", "مخزون أول المدة", "الجرد", "تسوية سريعة", "التوالف والهالك", "ملصقات الباركود"],
-  "الخزينة والمالية": ["المالية والمحاسبة", "الورديات", "الخزينة", "المصروفات والإيرادات", "الحسابات", "كشف حساب تفصيلي", "البنوك", "الرصيد الافتتاحي", "الشيكات", "تقارير البنوك", "المطابقة البنكية", "المحافظ", "التحويلات المالية", "الشركاء"],
+  "الخزينة والمالية": ["الخزينة والمالية"],
   "التقارير": ["مركز التقارير", "مركز التنبيهات", "تقارير المبيعات", "التقارير المالية والموارد البشرية", "مركز الاستعلامات", "تقارير المخزون", "تقارير الحسابات", "الحسابات الختامية"],
   "الموارد البشرية": ["نظام إدارة الموارد البشرية (HRMS)"],
   "إدارة النظام": ["المستخدمين", "سجل العمليات", "المزامنة", "استيراد وتصدير البيانات", "النسخ الاحتياطي", "الفروع", "البائعين", "العمولات", "الإعدادات", "ملاحظاتي"],
@@ -2106,7 +2106,7 @@ export default function HomePage() {
     "إضافة طلب شراء":"المشتريات","المشتريات":"المشتريات","مرتجع مشتريات":"المشتريات",
     "السداد":"الخزينة والبنوك","إضافة عملية دفع عميل":"العملاء","نقاط البيع":"نقاط البيع","الورديات":"نقاط البيع",
     "المخزون":"المخزون","المنتجات":"المخزون","تحويلات بين الفروع":"المخزون","مخزون أول المدة":"المخزون","الجرد":"المخزون","تسوية سريعة":"المخزون","التوالف والهالك":"المخزون","ملصقات الباركود":"المخزون",
-    "المالية والمحاسبة":"المحاسبة","الحسابات":"المحاسبة","الحسابات الختامية":"المحاسبة",
+    "الخزينة والمالية":"الخزينة والبنوك","المالية والمحاسبة":"المحاسبة","الحسابات":"المحاسبة","الحسابات الختامية":"المحاسبة",
     "الخزينة":"الخزينة والبنوك","الشركاء":"الشركاء","البنوك":"الخزينة والبنوك","تقارير البنوك":"الخزينة والبنوك","المطابقة البنكية":"الخزينة والبنوك","الشيكات":"الخزينة والبنوك","المحافظ":"الخزينة والبنوك","التحويلات المالية":"الخزينة والبنوك","الرصيد الافتتاحي":"الخزينة والبنوك",
     "المصروفات والإيرادات":"المصروفات والإيرادات","كشف حساب تفصيلي":"العملاء","العملاء":"العملاء","الموردون":"المشتريات","العملاء والموردون":"العملاء","إضافة عميل":"العملاء","إضافة مورد":"المشتريات",
     "مركز التقارير":"التقارير","تقارير المبيعات":"التقارير","تقارير المخزون":"التقارير","تقارير الحسابات":"التقارير","مركز الاستعلامات":"التقارير","التقارير المالية والموارد البشرية":"التقارير",
@@ -2141,7 +2141,8 @@ export default function HomePage() {
     "إضافة مورد": ["الموردون", "الموردين", "المشتريات"],
     "نقاط البيع": ["نظام الكاشير", "الكاشير"],
     "نظام الكاشير": ["نقاط البيع", "الكاشير"],
-    "الكاشير": ["نقاط البيع", "نظام الكاشير"]
+    "الكاشير": ["نقاط البيع", "نظام الكاشير"],
+    "الخزينة والمالية": ["المالية والمحاسبة", "الخزينة", "البنوك", "المحافظ", "المصروفات والإيرادات", "السداد", "إضافة عملية دفع عميل", "الحسابات", "تقارير الحسابات", "كشف حساب تفصيلي", "الرصيد الافتتاحي", "الشيكات", "تقارير البنوك", "المطابقة البنكية", "التحويلات المالية", "الشركاء", "الورديات"]
   };
   const domainPageIds = new Set([
     ...rawDomainPageIds,
@@ -2160,6 +2161,18 @@ export default function HomePage() {
   const roleDefinition = pageRoleAccess ? snapshot.systemSettings.roles.find(role => role.name === pageRoleAccess.roleName) : undefined;
   const roleAllowsPage = (page: string) => {
     if (page === "سجل العمليات" && !isPrivilegedPageUser) return false;
+    if (page === "الخزينة والمالية") {
+      if (auth.user.pages) {
+        if (typeof auth.user.pages[page] === "boolean") return auth.user.pages[page] === true;
+        return (pageAliases[page] || []).some(alias => auth.user.pages?.[alias] === true);
+      }
+      if (!pageRoleAccess) return true;
+      const hubPermission = roleDefinition?.pages?.[page];
+      if (typeof hubPermission === "boolean") return hubPermission;
+      const legacyFinancePermissions = (pageAliases[page] || []).map(alias => roleDefinition?.pages?.[alias]).filter((value): value is boolean => typeof value === "boolean");
+      if (legacyFinancePermissions.length) return legacyFinancePermissions.some(Boolean);
+      return ["الخزينة والبنوك", "المحاسبة", "المصروفات والإيرادات", "الشركاء", "العملاء"].some(module => hasModulePermission(snapshot, pageRoleAccess, module, "view"));
+    }
     if (auth.user.pages) return auth.user.pages[page] === true || (pageAliases[page] || []).some(alias => auth.user.pages?.[alias] === true);
     if (!pageRoleAccess) return true;
     if (page === "ملاحظاتي") return true;
@@ -2475,7 +2488,7 @@ export default function HomePage() {
               <ErpWorkspace key={activePage + ":" + (selectedBranch?.id || "")} selectedBranchId={selectedBranch?.id || ""} page={activePage} pageLabel={activePageLabel} textOverrides={{
                 ...getBusinessTerminologyOverrides(auth.user.businessDomainKey || "other-business"),
                 ...(platformCatalog.pages.find(entry => entry.targetPage === activePage)?.contentLabels || {}),
-              }} snapshot={{ ...snapshot, businessStoreName: snapshot.businessStoreName || auth.user.businessStoreName, businessSpecialization: snapshot.businessSpecialization || auth.user.businessSpecialization }} onCommit={commitOperation} allowedSystemKeys={allowedBusinessSystemKeys} allowedPages={platformCatalog.pages.filter(page => page.enabled && (domainPageIds.has(page.id) || page.targetPage === "ملاحظاتي")  && !page.targetPage.startsWith("external:")).map(page => page.targetPage)} userRole={auth.user.role} username={auth.user.username} authSession={auth} onAuthSessionUpdate={(next) => { setAuth(next); void refreshSyncMode(next); }} onNavigate={(nextPage) => setActivePage(nextPage)} onLoadAudit={loadAuditEvents} />
+              }} snapshot={{ ...snapshot, businessStoreName: snapshot.businessStoreName || auth.user.businessStoreName, businessSpecialization: snapshot.businessSpecialization || auth.user.businessSpecialization }} onCommit={commitOperation} allowedSystemKeys={allowedBusinessSystemKeys} allowedPages={platformCatalog.pages.filter(page => page.enabled && (domainPageIds.has(page.id) || page.targetPage === "ملاحظاتي")  && !page.targetPage.startsWith("external:")).map(page => page.targetPage)} financeAllowedPages={domainPages.filter(entry => roleAllowsPage(entry.targetPage) && ["المالية والمحاسبة","الخزينة","البنوك","المحافظ","المصروفات والإيرادات","السداد","إضافة عملية دفع عميل","الحسابات","تقارير الحسابات","كشف حساب تفصيلي","الرصيد الافتتاحي","الشيكات","تقارير البنوك","المطابقة البنكية","التحويلات المالية","الشركاء","الورديات"].includes(entry.targetPage)).map(entry => entry.targetPage)} userRole={auth.user.role} username={auth.user.username} authSession={auth} onAuthSessionUpdate={(next) => { setAuth(next); void refreshSyncMode(next); }} onNavigate={(nextPage) => setActivePage(nextPage)} onLoadAudit={loadAuditEvents} />
             )}
           </main>
         </div>
