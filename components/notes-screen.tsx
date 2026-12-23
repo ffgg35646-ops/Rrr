@@ -178,10 +178,6 @@ export default function NotesScreen({ snapshot, ownerId, onCommit }: Props) {
         wide
       >
         <section style={{ display: "grid", gap: 13 }}>
-          <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 8 }}>
-            <h3 style={{ margin: 0, display: "none" }}>{notes.some(note => note.id === editing.id) ? "تعديل الملاحظة" : "ملاحظة جديدة"}</h3>
-            <button type="button" onClick={() => setEditing(null)} disabled={busy} style={{ ...actionStyle, background: "#64748b" }}>إغلاق</button>
-          </div>
           <label style={{ display: "grid", gap: 6 }}>
             <span>عنوان الملاحظة</span>
             <input style={inputStyle} maxLength={140} value={editing.title} onChange={e => setField("title", e.target.value)} placeholder="اكتب عنوانًا..." />
