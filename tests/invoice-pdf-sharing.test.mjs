@@ -40,6 +40,7 @@ test("shared invoice URL serves the stored bytes as a PDF and hides them from th
   assert.match(pdfRoute, /Content-Type": "application\/pdf"/);
   assert.match(pdfRoute, /Content-Disposition": "inline; filename=/);
   assert.match(pdfRoute, /expiresAt: \{ \$gt: new Date\(\) \}/);
-  assert.match(publicJsonRoute, /storeName: 1, code: 1, date: 1, total: 1, discount: 1, customer: 1, lines: 1/);
+  assert.match(publicJsonRoute, /storeId: 1, storeName: 1, code: 1, date: 1, total: 1, discount: 1, customer: 1, currencyCode: 1, lines: 1/);
+  assert.match(publicJsonRoute, /snapshot\?\.systemSettings\?\.preferences\?\.baseCurrency/);
   assert.doesNotMatch(publicJsonRoute, /pdf: 1/);
 });
