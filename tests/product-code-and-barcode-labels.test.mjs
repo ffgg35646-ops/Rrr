@@ -40,6 +40,6 @@ test("product form starts with equally sized name, description, categories and i
 test("product form no longer exposes the sizes, colors and models editor and leaves barcode optional", () => {
   assert.doesNotMatch(workspace, /المقاسات والألوان والموديلات/);
   assert.doesNotMatch(workspace, /const addVariant =/);
-  assert.match(workspace, /باركود المصنع \\(اختياري\\)/);
-  assert.doesNotMatch(workspace, /form\\.kind !== "service" && !\\(form\\.variants \\|\\| \\[\\]\\)\\.length/);
+  assert.ok(workspace.includes("باركود المصنع (اختياري)"));
+  assert.ok(!workspace.includes("أدخل اسم المنتج والكود، وأدخل باركودًا رقميًا"));
 });
