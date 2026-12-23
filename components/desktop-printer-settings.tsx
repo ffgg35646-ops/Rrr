@@ -211,6 +211,9 @@ export default function DesktopPrinterSettings({ posDevices = [] }: { posDevices
       }
     }).catch(() => undefined);
 
+    // Windows should populate its native printer list as soon as this screen mounts.
+    void refresh();
+
     return () => {
       active = false;
       unsubscribeLog?.();
