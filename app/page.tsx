@@ -274,8 +274,6 @@ export default function HomePage() {
   }, [activePage, activePageStorageKey, restoredActivePageKey]);
   const [expandedMenu, setExpandedMenu] = useState("");
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [renameMode, setRenameMode] = useState(false);
-  const [renameValue, setRenameValue] = useState("");
   const [navSearch, setNavSearch] = useState("");
   const syncInProgressRef = useRef(false);
   const [manualSyncBusy, setManualSyncBusy] = useState(false);
@@ -1849,58 +1847,12 @@ export default function HomePage() {
           if (transferError) setSyncMessage(transferError);
         }
       } else {
-        setSyncMessage("تم الحفظ محليًا. الجهاز المسؤول عن التحديث سيرسل بياناته إلى هذا الجهاز؛ لن نرسل تعديلاتك عكس الاتجاه تلقائيًا.");
+        setSyncMessage("");
       }
     } else if (syncMode === "manual") {
-      setSyncMessage("تم الحفظ محليًا. اضغط زر تحديث الطرف الآخر عندما تريد إرسال التغييرات.");
+      setSyncMessage("");
     } else {
-      setSyncMessage("تم الحفظ محليًا. ستنتقل العملية عند عودة الاتصال.");
-    }
-  }
-
-  async function saveName(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (licenseStatus !== "trial" && licenseStatus !== "active") {
-      setLicenseMessage("لا يمكن تنفيذ العمليات قبل تسجيل الجهاز أو تفعيل الترخيص.");
-      return;
-    }
-    const name = renameValue.trim();
-    if (!name) return;
-    const op: LocalOperation = {
-      id: makeId(),
-      type: "rename",
-      name,
-      baseVersion: snapshot.version,
-      createdAt: new Date().toISOString()
-    };
-    const nextSnapshot = { ...snapshot, name };
-    const desktopOffline = Boolean((window as Window & { rrrDesktop?: { offlineOnly?: boolean } }).rrrDesktop?.offlineOnly);
-    if (desktopOffline) {
-      await localDb().kv.put({ key: "snapshot", value: nextSnapshot });
-    } else {
-      await localDb().transaction("rw", localDb().kv, localDb().pending, async () => {
-        await localDb().pending.put(op);
-        await localDb().kv.put({ key: "snapshot", value: nextSnapshot });
-      });
-    }
-    await recordLocalAudit(op.id, op.type, op.createdAt || new Date().toISOString(), { name });
-    setSnapshot(nextSnapshot);
-    setRenameMode(false);
-    await refreshPendingCount();
-    if (auth && syncMode !== "manual" && navigator.onLine && (auth.token || auth.deviceToken)) {
-      if (syncIsOwner) {
-        const sent = await uploadPendingOnly(auth, "automatic");
-        if (sent) {
-          const transferError = await requestCounterpartTransfer(auth);
-          if (transferError) setSyncMessage(transferError);
-        }
-      } else {
-        setSyncMessage("تم حفظ الاسم محليًا. الجهاز المسؤول عن التحديث سيرسل بياناته إلى هذا الجهاز.");
-      }
-    } else if (syncMode === "manual") {
-      setSyncMessage("تم حفظ الاسم محليًا. اضغط زر تحديث الطرف الآخر عند الرغبة في الإرسال.");
-    } else {
-      setSyncMessage("تم حفظ الاسم محليًا وسيتم إرساله عند عودة الاتصال.");
+      setSyncMessage("");
     }
   }
 
@@ -2311,7 +2263,6 @@ export default function HomePage() {
               <button className="top-menu-button" onClick={() => setMobileNavOpen(!mobileNavOpen)} aria-label="القائمة">☰</button>
             </div>
             <div className="topbar-left">
-              <span className="trial-chip">✦ تشغيل السيستم</span>
               <span className="database-chip">⌄　البيانات الرئيسية</span>
               <span className={"connection-chip " + (isDesktopApp ? "offline" : isOnline ? "online" : "offline")}>
                 <i /> {isDesktopApp ? "محلي دون إنترنت" : isOnline ? "متصل" : "أوفلاين"}
@@ -2364,21 +2315,11 @@ export default function HomePage() {
                       <b>لوحة التحكم الرئيسية</b>
                       <span>{isOnline ? "كل بياناتك متزامنة" : "أنت تعمل دون اتصال"}</span>
                     </div>
-                    {renameMode ? (
-                      <form className="rename-form" onSubmit={saveName}>
-                        <input value={renameValue} onChange={(event) => setRenameValue(event.target.value)} aria-label="اسم المحل" autoFocus maxLength={80} />
-                        <button className="rename-save" type="submit">حفظ</button>
-                        <button className="rename-cancel" type="button" onClick={() => setRenameMode(false)}>إلغاء</button>
-                      </form>
-                    ) : (
-                      <button className="rename-toggle" onClick={() => { setRenameValue(snapshot.name); setRenameMode(true); }}>تغيير اسم المحل</button>
-                    )}
                   </div>
                 </section>
                 {(auth.user.businessStoreName || snapshot.businessStoreName) && (
-                  <section className="business-identity-home-card" aria-label="بيانات النشاط" style={{display:"flex",gap:16,flexWrap:"wrap",alignItems:"center",padding:"0 2px",margin:"-8px 0 8px",border:0,borderRadius:0,background:"transparent"}}>
-                    <div style={{display:"grid",gap:4}}><small style={{color:"#77718a",fontSize:11}}>{platformCatalog.systems.find(system=>system.key===auth.user.businessDomainKey)?.businessNameLabel || platformCatalog.customDomains.find(domain=>domain.name===auth.user.businessDomainName)?.businessNameLabel || "اسم النشاط"}</small><strong style={{fontSize:17,color:"#39246f"}}>{auth.user.businessStoreName || snapshot.businessStoreName}</strong></div>
-                    {(auth.user.businessSpecialization || snapshot.businessSpecialization) && <div style={{display:"grid",gap:4}}><small style={{color:"#77718a",fontSize:11}}>{platformCatalog.systems.find(system=>system.key===auth.user.businessDomainKey)?.businessSpecializationLabel || platformCatalog.customDomains.find(domain=>domain.name===auth.user.businessDomainName)?.businessSpecializationLabel || "التخصص"}</small><strong style={{fontSize:15,color:"#39246f"}}>{auth.user.businessSpecialization || snapshot.businessSpecialization}</strong></div>}
+                  <section className="business-identity-home-card" aria-label="اسم المنشأة">
+                    <strong>{auth.user.businessStoreName || snapshot.businessStoreName}</strong>
                   </section>
                 )}
 
@@ -2391,14 +2332,19 @@ export default function HomePage() {
                       { label: "مشتريات", tag: "المشتريات", value: snapshot.buy, icon: "🛒", color: "amber", note: "إجمالي قيمة المشتريات" },
                       { label: "مصروفات", tag: "المصروفات", value: snapshot.exp, icon: "↶", color: "rose", note: "إجمالي المصروفات" },
                       { label: "إجمالي السيولة", tag: "الرصيد الحالي", value: total, icon: "▣", color: "cyan", note: "كل الأرصدة المتاحة" }
-                    ].map((item) => (
-                      <article className={"metric-card " + item.color} key={item.label}>
-                        <div className="metric-top"><span className="metric-tag">{item.tag}</span><span className="metric-icon">{item.icon}</span></div>
-                        <div className="metric-label">{item.label}</div>
-                        <b className="metric-value">{money(item.value)}</b>
-                        <small>{item.note}</small>
-                      </article>
-                    ))}
+                    ].map((item) => {
+                      const metricMaximum = Math.max(1, Number(snapshot.week[6] || 0), Number(weekTotal || 0), Number(snapshot.buy || 0), Number(snapshot.exp || 0), Number(total || 0));
+                      const metricRatio = Math.max(0, Math.min(100, Number(item.value || 0) / metricMaximum * 100));
+                      return (
+                        <article className={"metric-card " + item.color} key={item.label}>
+                          <div className="metric-top"><span className="metric-tag">{item.tag}</span><span className="metric-icon">{item.icon}</span></div>
+                          <div className="metric-label">{item.label}</div>
+                          <b className="metric-value">{money(item.value)}</b>
+                          <div className="metric-visual" aria-label="مقارنة نسبية بين مؤشرات الملخص"><i style={{width: metricRatio + "%"}} /></div>
+                          <small>{item.note}</small>
+                        </article>
+                      );
+                    })}
                   </div>
                 </section>
 

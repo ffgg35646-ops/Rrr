@@ -42,3 +42,25 @@ test("specialized dashboard includes period, collection, tax, product ranking an
   assert.match(dashboard, /domainReturns\.forEach\(\(doc\) => doc\.cart\.forEach/);
   assert.match(dashboard, /recentDomainDocuments = \[\.\.\.domainSales, \.\.\.domainReturns, \.\.\.domainPurchases, \.\.\.domainPurchaseReturns\]/);
 });
+
+
+const homePage = readFileSync(new URL("../app/page.tsx", import.meta.url), "utf8");
+const globalStyles = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+
+test("home dashboard removes the duplicate system label and local-save instruction from the top-level UI", () => {
+  assert.doesNotMatch(homePage, /تشغيل السيستم/);
+  assert.doesNotMatch(homePage, /تم الحفظ محليًا\. اضغط زر تحديث الطرف الآخر/);
+  assert.doesNotMatch(homePage, /تغيير اسم المحل/);
+});
+
+test("home business identity shows only the configured business name", () => {
+  assert.match(homePage, /className="business-identity-home-card" aria-label="اسم المنشأة">\s*<strong>\{auth\.user\.businessStoreName \|\| snapshot\.businessStoreName\}<\/strong>/);
+  assert.doesNotMatch(homePage, /businessSpecialization\) && <div/);
+});
+
+test("home KPI cards include readable typography and a data-derived comparison bar", () => {
+  assert.match(homePage, /className="metric-visual"/);
+  assert.match(homePage, /metricRatio/);
+  assert.match(globalStyles, /dashboard-top-metrics \.metric-label[\s\S]*font-size:16px/);
+  assert.match(globalStyles, /dashboard-top-metrics \.metric-value[\s\S]*font-size:clamp\(21px/);
+});
