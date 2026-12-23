@@ -28,7 +28,7 @@ test("stock product receives an internal barcode when the barcode field is left 
   const state = addStockItem(createDefaultSnapshot(), "auto-barcode-stock", "AUTO-BAR-1", 0, 5, "");
   const saved = state.items.find((item) => item.id === "auto-barcode-stock");
   assert.ok(saved);
-  assert.match(saved.bar, /^\\d{13}$/);
+  assert.match(saved.bar, /^\d{13}$/);
 });
 
 test("product description, image and tax settings persist on the saved item", () => {
