@@ -7,7 +7,7 @@ import { generateWindowsIcon } from "./icon-generator.mjs";
 const root = path.resolve(import.meta.dirname, "..");
 const appDir = path.join(root, "app");
 const backupDir = path.join(root, ".desktop-app-build-backup");
-const essentialFiles = ["page.tsx", "layout.tsx", "globals.css"];
+const essentialFiles = ["page.tsx", "layout.tsx", "globals.css", "layout-fixes.css"];
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 
 // Generate a conventional 32-bit BGRA DIB ICO before Electron Builder packages

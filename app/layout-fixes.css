@@ -1853,9 +1853,9 @@ html, body {
   width:min(1160px,100%);
   max-width:100%;
   min-width:0;
-  max-height:calc(100dvh - 2 * clamp(7px,2vw,18px));
+  max-height:calc(100vh - 2 * clamp(7px,2vw,18px));
 }
-@supports not (height: 100dvh) {
+@supports not (height: 100vh) {
   .rrr-invoice-modal,
   .rrr-invoice-modal.wide { max-height:calc(100vh - 28px); }
 }
@@ -1889,7 +1889,7 @@ html, body {
     width:min(327px,86vw) !important;
     max-width:86vw;
     height:100vh;
-    height:100dvh;
+    height:100vh;
     overflow-y:auto;
     box-shadow:-15px 0 35px rgba(20,10,38,.28);
   }
@@ -2021,4 +2021,99 @@ html, body {
 @media (min-width:1101px) {
   .app-shell .sidebar { width:280px !important; }
   .app-shell .main-area { margin-right:280px !important; }
+}
+
+
+/* Shared invoice-style dialogs for all create/edit forms. */
+.erp-standard-modal {
+  display: flex;
+  flex-direction: column;
+  max-height: min(92vh, 100%);
+  min-height: 0;
+}
+.erp-standard-modal-body {
+  min-height: 0;
+  max-height: calc(92vh - 78px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 18px 22px 22px;
+}
+.erp-standard-modal-body > form,
+.erp-standard-modal-body > .erp-form-grid,
+.erp-standard-modal-body > .supplier-form {
+  width: 100%;
+  min-width: 0;
+}
+.erp-standard-modal-body .erp-panel {
+  margin-bottom: 12px;
+}
+.erp-standard-modal-body .erp-form-actions {
+  position: sticky;
+  bottom: -22px;
+  z-index: 2;
+  padding: 13px 0 6px;
+  background: #fff;
+}
+@media (max-width: 680px) {
+  .erp-standard-modal-overlay { padding: 9px !important; }
+  .erp-standard-modal { border-radius: 13px; max-height: calc(100vh - 18px); }
+  .erp-standard-modal-body { max-height: calc(100vh - 90px); padding: 14px 12px 18px; }
+}
+
+
+/* Bring legacy ERP dialogs (including HRMS forms) in line with invoice windows. */
+.erp-modal-backdrop {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 1100 !important;
+  display: flex !important;
+  align-items: flex-start !important;
+  justify-content: center !important;
+  overflow-y: auto !important;
+  padding: 18px !important;
+  background: rgba(24,16,48,.48) !important;
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+}
+.erp-modal-backdrop > .erp-modal,
+.erp-modal-backdrop > section.erp-modal,
+.erp-modal-backdrop .erp-modal {
+  width: min(100%, 960px) !important;
+  max-width: 100% !important;
+  max-height: calc(100vh - 36px) !important;
+  min-width: 0 !important;
+  overflow: auto !important;
+  margin: auto !important;
+  padding: 18px 20px !important;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 16px !important;
+  background: #fff !important;
+  color: #293d49 !important;
+  box-shadow: 0 24px 70px rgba(15,23,42,.22) !important;
+}
+.erp-modal-backdrop .erp-modal-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: -18px -20px 16px;
+  padding: 15px 20px;
+  border-bottom: 1px solid #e8edf3;
+  background: #fff;
+}
+.erp-modal-backdrop .erp-modal-heading h2,
+.erp-modal-backdrop .erp-modal-heading h3 {
+  margin: 0;
+  color: #1e293b !important;
+}
+@media (max-width: 680px) {
+  .erp-modal-backdrop { padding: 9px !important; }
+  .erp-modal-backdrop > .erp-modal,
+  .erp-modal-backdrop > section.erp-modal,
+  .erp-modal-backdrop .erp-modal {
+    max-height: calc(100vh - 18px) !important;
+    padding: 14px 12px !important;
+    border-radius: 13px !important;
+  }
+  .erp-modal-backdrop .erp-modal-heading { margin: -14px -12px 12px; padding: 12px; }
 }

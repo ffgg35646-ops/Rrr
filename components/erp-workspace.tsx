@@ -1,6 +1,7 @@
 "use client";
 
 import SystemAdminScreen from "@/components/system-admin-screen";
+import ErpModal from "@/components/erp-modal";
 import { getUserFacingError } from "@/lib/user-facing-error";
 import { getPrintProfile, printDocument, saveDocumentPdf, setPrintAuthToken } from "@/lib/desktop-print";
 import { parseScaleBarcode } from "@/lib/barcode";
@@ -549,6 +550,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     });
     const [form, setForm] = useState<ShopItem | Omit<ShopItem, "id">>(blank());
     const [editing, setEditing] = useState<string | null>(null);
+    const [productFormOpen, setProductFormOpen] = useState(false);
     const itemSearchIndex = useMemo(() => snapshot.items.map((item) => ({
       item,
       searchText: (item.code + item.n + item.bar + item.cat + Object.values(item.customData || {}).join(" ") + (item.units || []).map((unit) => [unit.name, unit.barcode].join(" ")).join(" ") + (item.variants || []).map((variant) => [variant.code, variant.bar, variant.color, variant.size, variant.model, variant.season].join(" ")).join(" ")).toLowerCase()
@@ -621,10 +623,12 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       if (!(await run("item.save", { item }))) return;
       setForm(blank([...snapshot.items.filter((entry) => entry.id !== item.id), item]));
       setEditing(null);
+      setProductFormOpen(false);
     };
     const edit = (item: ShopItem) => {
       setEditing(item.id);
       setForm({ ...item, stock: { ...item.stock } });
+      setProductFormOpen(true);
     };
     const remove = async (item: ShopItem) => {
       if (!window.confirm("حذف نهائي للمنتج " + item.n + "؟ لن يُسمح بالحذف إذا كان له رصيد أو حركة أو فاتورة محفوظة.")) return;
@@ -632,7 +636,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       if (editing === item.id) { setForm(blank()); setEditing(null); }
     };
     return <>
-      <Panel title="بيانات المنتج" hint="إضافة منتج جديد أو تعديل بيانات منتج موجود">
+      {productFormOpen && <ErpModal title={editing ? "تعديل المنتج" : "إضافة منتج"} description="أدخل بيانات المنتج وأسعاره ووحداته ومخزونه." onClose={() => { setProductFormOpen(false); setForm(blank()); setEditing(null); }} wide>
         <form className="erp-form-grid erp-product-form" onSubmit={save}>
           <Field label="كود المنتج (تلقائي ويمكن تعديله)"><TextInput value={form.code} onChange={(e) => set("code", e.target.value)} required /></Field>
           <Field label="اسم المنتج"><TextInput value={form.n} onChange={(e) => set("n", e.target.value)} required /></Field>
@@ -645,15 +649,10 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
                 <Field label="القسم الرئيسي"><SelectInput value={snapshot.categoryParents?.[String(form.cat || "")] || (form.cat && !snapshot.categoryParents?.[String(form.cat)] ? String(form.cat) : "")} onChange={(event) => set("cat", event.target.value)}><option value="">بدون قسم رئيسي</option>{categories.filter((category) => !snapshot.categoryParents?.[category]).map((category) => <option key={category} value={category}>{category}</option>)}</SelectInput></Field>
                 <Field label="القسم الفرعي (اختياري)"><SelectInput value={snapshot.categoryParents?.[String(form.cat || "")] ? String(form.cat) : ""} onChange={(event) => set("cat", event.target.value || (snapshot.categoryParents?.[String(form.cat || "")] || String(form.cat || "")))}><option value="">المنتج داخل القسم الرئيسي</option>{categories.filter((category) => snapshot.categoryParents?.[category] === (snapshot.categoryParents?.[String(form.cat || "")] || String(form.cat || ""))).map((category) => <option key={category} value={category}>{category}</option>)}</SelectInput></Field>
               </div>
-              <Action kind="secondary" type="button" onClick={() => setShowCategoryCreator((value) => !value)}>＋ إضافة قسم</Action>
+              <Action kind="secondary" type="button" onClick={() => setShowCategoryCreator(true)}>＋ إضافة قسم</Action>
             </div>
           </Field>
-          {showCategoryCreator && <div className="item-category-create">
-            <Field label="نوع القسم"><SelectInput value={newCategoryParent} onChange={(event) => setNewCategoryParent(event.target.value)}><option value="">قسم رئيسي</option>{categories.filter((category) => !snapshot.categoryParents?.[category]).map((category) => <option key={category} value={category}>فرعي تحت: {category}</option>)}</SelectInput></Field>
-            <Field label={newCategoryParent ? "اسم القسم الفرعي" : "اسم القسم الرئيسي"}><TextInput value={newCategoryName} onChange={(event) => setNewCategoryName(event.target.value)} placeholder={newCategoryParent ? "مثال: رجالي أو حريمي" : "مثال: بنطلون"} /></Field>
-            <Action type="button" onClick={() => void addCategory()}>حفظ القسم</Action>
-            <Action kind="secondary" type="button" onClick={() => { setShowCategoryCreator(false); setNewCategoryName(""); setNewCategoryParent(""); }}>إلغاء</Action>
-          </div>}
+
           <Field label="الوحدة الأساسية"><TextInput value={form.unit} onChange={(e) => set("unit", e.target.value)} required /></Field>
           <section className="erp-panel" style={{gridColumn:"1 / -1"}}>
             <div className="erp-page-title"><div><h3>وحدات البيع والتحويل</h3><small>المخزون يُحفظ بالوحدة الأساسية. معامل التحويل يحدد عدد الوحدات الأساسية داخل كل وحدة بيع.</small></div><Action type="button" onClick={addUnit}>＋ إضافة وحدة</Action></div>
@@ -712,9 +711,16 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           </section>)}
           {!variants.length && <p className="erp-muted">لم تتم إضافة متغيرات. يظل المنتج يعمل بطريقة المخزون التقليدية.</p>}
         </div>}
-      </Panel>
+      </ErpModal>}
+      {showCategoryCreator && <ErpModal title="إضافة قسم" description="أنشئ قسمًا رئيسيًا أو قسمًا فرعيًا للمنتجات." onClose={() => { setShowCategoryCreator(false); setNewCategoryName(""); setNewCategoryParent(""); }}>
+        <div className="erp-form-grid">
+          <Field label="نوع القسم"><SelectInput value={newCategoryParent} onChange={(event) => setNewCategoryParent(event.target.value)}><option value="">قسم رئيسي</option>{categories.filter((category) => !snapshot.categoryParents?.[category]).map((category) => <option key={category} value={category}>فرعي تحت: {category}</option>)}</SelectInput></Field>
+          <Field label={newCategoryParent ? "اسم القسم الفرعي" : "اسم القسم الرئيسي"}><TextInput value={newCategoryName} onChange={(event) => setNewCategoryName(event.target.value)} placeholder={newCategoryParent ? "مثال: رجالي أو حريمي" : "مثال: بنطلون"} /></Field>
+          <div className="erp-form-actions"><Action type="button" kind="secondary" onClick={() => { setShowCategoryCreator(false); setNewCategoryName(""); setNewCategoryParent(""); }}>إلغاء</Action><Action type="button" onClick={() => void addCategory()}>حفظ القسم</Action></div>
+        </div>
+      </ErpModal>}
       <Panel title="قائمة المنتجات" hint={visible.length + " منتج"}>
-        <div className="erp-toolbar"><Field label="الفرع"><SelectInput value={branchId} onChange={(event) => setBranchId(event.target.value)}>{activeBranches.map((branch)=><option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field><Field label="بحث بالاسم أو الكود أو الباركود"><TextInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder="اكتب كلمة البحث..." /></Field></div>
+        <div className="erp-toolbar"><div className="erp-form-actions"><Action type="button" onClick={() => { setForm(blank()); setEditing(null); setShowCategoryCreator(false); setProductFormOpen(true); }}>＋ إضافة منتج</Action></div><Field label="الفرع"><SelectInput value={branchId} onChange={(event) => setBranchId(event.target.value)}>{activeBranches.map((branch)=><option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field><Field label="بحث بالاسم أو الكود أو الباركود"><TextInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder="اكتب كلمة البحث..." /></Field></div>
         <DataTable headers={["الكود", "المنتج", "النوع", "القسم", "المتغيرات", ...(canViewPurchaseCost?["سعر الشراء"]:[]), "سعر البيع", "المخزون", "الإجراءات"]}>
           {visible.map((item) => <tr key={item.id}>
             <td>{item.code}</td><td>{item.n}</td><td>{item.kind === "service" ? "خدمة" : item.kind === "composite" ? "منتج مجمع" : "مخزني"}</td><td>{item.cat ? categoryDisplay(snapshot, item.cat) : "—"}</td>
@@ -876,7 +882,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           {!filteredSuppliers.length && <Empty />}
         </DataTable>
       </Panel>
-      {supplierFormOpen && <Panel title="إضافة مورد" hint="إدخال بيانات المورد وحفظها محليًا">
+      {supplierFormOpen && <ErpModal title="إضافة مورد" description="إدخال بيانات المورد وحفظها محليًا." onClose={reset} wide>
       <form className="supplier-form" onSubmit={save}>
         <div className="supplier-columns">
           <div className="supplier-column">
@@ -949,7 +955,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           <Action type="submit" disabled={saving}>{saving ? "جارٍ الحفظ..." : "حفظ المورد"}</Action>
         </div>
       </form>
-      </Panel>}
+      </ErpModal>}
     </>;
   }
 
@@ -1041,7 +1047,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     <Panel title="العملاء" hint={filteredCustomers.length.toLocaleString("ar-EG") + " سجل"}>
       <div className="erp-form-actions"><Action type="button" onClick={() => { reset(); setCustomerFormOpen(true); }}>+ إضافة {customerNoun}</Action></div>
     </Panel>
-    {customerFormOpen && <Panel title="إضافة عميل" hint="إدخال بيانات العميل وحفظها محليًا">
+    {customerFormOpen && <ErpModal title="إضافة عميل" description="إدخال بيانات العميل وحفظها محليًا." onClose={reset} wide>
       <form className="supplier-form" onSubmit={save}>
         <div className="supplier-columns">
           <div className="supplier-column">
@@ -1114,7 +1120,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           <Action type="submit" disabled={saving}>{saving ? "جارٍ الحفظ..." : "حفظ العميل"}</Action>
         </div>
       </form>
-    </Panel>}
+    </ErpModal>}
     <Panel title="قائمة العملاء" hint={filteredCustomers.length.toLocaleString("ar-EG") + " " + usePageText("العملاء")}>
       <div className="erp-toolbar">
         <Field label="بحث عن عميل"><TextInput value={customerSearch} onChange={(event) => { setCustomerSearch(event.target.value); setCustomerPage(1); }} placeholder="الاسم أو الكود أو الهاتف أو البريد أو العنوان..." /></Field>
@@ -3458,6 +3464,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
   }
 
   function VoucherScreen() {
+    const [createOpen, setCreateOpen] = useState(false);
     const [type, setType] = useState("صرف لمورد");
     const [partyId, setPartyId] = useState("");
     const [methodId, setMethodId] = useState(
@@ -3524,7 +3531,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         if (saved) {
           setSelectedId(voucherId);
           setPartyId(""); setAmount(""); setNote(""); setDate(today());
-          setTreasuryId(selectedMethod.treasuryId || "");
+          setTreasuryId(selectedMethod.treasuryId || ""); setCreateOpen(false);
         }
       } finally {
         setSaving(false);
@@ -3541,7 +3548,8 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         ["إجمالي سندات القبض", formatMoney(sum(vouchers.filter((voucher) => !voucher.off && !voucher.cancelledAt && (voucher.type === "قبض من عميل" || voucher.type === "قبض من مورد")).map((voucher) => sum(voucher.parts.map(Number)))))],
         ["إجمالي سندات الصرف", formatMoney(sum(vouchers.filter((voucher) => !voucher.off && !voucher.cancelledAt && (voucher.type === "صرف لمورد" || voucher.type === "رد لعميل")).map((voucher) => sum(voucher.parts.map(Number)))))],
       ]} />
-      <Panel title="إنشاء سند قبض أو صرف">
+      <Panel title="سندات القبض والصرف"><div className="erp-form-actions"><Action type="button" onClick={() => { setPartyId(""); setAmount(""); setNote(""); setDate(today()); setCreateOpen(true); }}>＋ إنشاء سند قبض أو صرف</Action></div></Panel>
+      {createOpen && <ErpModal title="إنشاء سند قبض أو صرف" description="اختر الطرف وطريقة الدفع والخزينة ثم أدخل المبلغ والبيان." onClose={() => setCreateOpen(false)} wide>
         <form className="erp-form-grid" onSubmit={(event) => void save(event)}>
           <Field label="نوع السند"><SelectInput value={type} onChange={(event) => { setType(event.target.value); setPartyId(""); setTreasuryId(""); }}><option value="قبض من عميل">قبض من عميل</option><option value="رد لعميل">رد مبلغ لعميل</option><option value="صرف لمورد">صرف لمورد</option><option value="قبض من مورد">قبض من مورد</option></SelectInput></Field>
           <Field label={partyKind === 0 ? "المورد" : "العميل"}><SelectInput value={partyId} onChange={(event) => setPartyId(event.target.value)} required><option value="">اختر الحساب</option>{parties.map((party) => <option key={party.id} value={party.id}>{party.n} · الرصيد {formatMoney(party.bal)}</option>)}</SelectInput></Field>
@@ -3550,9 +3558,9 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           <Field label="الخزينة / الحساب البنكي"><SelectInput value={selectedTreasury?.id || ""} onChange={(event) => setTreasuryId(event.target.value)} required><option value="">اختر الخزينة أو البنك</option>{treasuryOptions.map((treasury) => <option key={treasury.id} value={treasury.id}>{treasury.name} · {treasury.code}</option>)}</SelectInput></Field>
           <Field label="المبلغ"><TextInput type="number" min="0.01" step="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} required /></Field>
           <Field label="البيان"><TextInput value={note} onChange={(event) => setNote(event.target.value)} /></Field>
-          <div className="erp-form-actions"><Action type="submit" disabled={saving}>حفظ السند</Action></div>
+          <div className="erp-form-actions"><Action type="button" kind="secondary" onClick={() => setCreateOpen(false)}>إلغاء</Action><Action type="submit" disabled={saving}>حفظ السند</Action></div>
         </form>
-      </Panel>
+      </ErpModal>}
       <Panel title="سجل سندات القبض والصرف">
         <DataTable headers={["رقم السند", "النوع", "الحساب", "التاريخ", "طريقة الدفع", "الخزينة / البنك", "المبلغ", "الحالة", "الإجراءات"]}>
           {vouchers.map((voucher) => <tr key={voucher.id}>
@@ -3601,20 +3609,24 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const [categoryName, setCategoryName] = useState("");
     const [categoryParentName, setCategoryParentName] = useState("");
     const [editingCategory, setEditingCategory] = useState("");
+    const [categoryFormOpen, setCategoryFormOpen] = useState(false);
     const [branchName, setBranchName] = useState("");
     const [branchAddress, setBranchAddress] = useState("");
     const [branchPhone, setBranchPhone] = useState("");
+    const [warehouseFormOpen, setWarehouseFormOpen] = useState(false);
     const [branchId, setBranchId] = useState(selectedBranchId || activeBranches[0]?.id || "");
     const [countValues, setCountValues] = useState<Record<string, string>>({});
     const [movementType, setMovementType] = useState<"استلام" | "صرف">("استلام");
     const [source, setSource] = useState("");
     const [note, setNote] = useState("");
     const [movementLines, setMovementLines] = useState<Array<{ itemId: string; quantity: string }>>([{ itemId: activeItems.find((item) => item.kind !== "service")?.id || "", quantity: "1" }]);
+    const [movementFormOpen, setMovementFormOpen] = useState(false);
     const [manualStockType, setManualStockType] = useState<"استلام" | "صرف">("استلام");
     const [manualStockDate, setManualStockDate] = useState(today());
     const [manualStockAccount, setManualStockAccount] = useState("5201");
     const [manualStockNote, setManualStockNote] = useState("");
     const [manualStockLines, setManualStockLines] = useState<Array<{ itemId: string; variantId: string; unitId: string; quantity: string; unitCost: string }>>([{ itemId: activeItems.find((item) => item.kind !== "service")?.id || "", variantId: "", unitId: "base", quantity: "1", unitCost: "" }]);
+    const [manualStockFormOpen, setManualStockFormOpen] = useState(false);
     const [selectedStockDocumentId, setSelectedStockDocumentId] = useState("");
     const [stockTemplateOpen, setStockTemplateOpen] = useState(false);
     const [stockTemplateId, setStockTemplateId] = useState("builtin-general-ar");
@@ -3666,14 +3678,14 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       const name = categoryName.trim();
       if (!name) return feedback("اكتب اسم القسم.", "error");
       if (await run("category.save", { name, previous: editingCategory, parentName: categoryParentName })) {
-        setCategoryName(""); setEditingCategory(""); setCategoryParentName("");
+        setCategoryName(""); setEditingCategory(""); setCategoryParentName(""); setCategoryFormOpen(false);
       }
     };
     const saveBranch = async (event: FormEvent) => {
       event.preventDefault();
       if (!branchName.trim()) return feedback("اسم المستودع مطلوب.", "error");
       if (await run("branch.save", { branch: { id: "", key: makeId(), n: branchName.trim(), address: branchAddress, phone: branchPhone, primary: false } })) {
-        setBranchName(""); setBranchAddress(""); setBranchPhone("");
+        setBranchName(""); setBranchAddress(""); setBranchPhone(""); setWarehouseFormOpen(false);
       }
     };
     const submitMovement = async (event: FormEvent) => {
@@ -3682,7 +3694,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       if (!branchId || !source.trim() || !lines.length || lines.some((line) => !Number.isFinite(line.quantity) || line.quantity <= 0)) return feedback("راجع المستودع والبيان وكميات المنتجات.", "error");
       if (movementType === "صرف" && lines.some((line) => Number(activeItems.find((item) => item.id === line.itemId)?.stock[branchId] || 0) < line.quantity)) return feedback("يوجد منتج رصيده أقل من الكمية المطلوبة.", "error");
       if (await run("stock.request", { id: makeId(), branchId, type: movementType, source, note, lines, requestedBy: username || "" })) {
-        setSource(""); setNote(""); setMovementLines([{ itemId: trackedItems[0]?.id || "", quantity: "1" }]);
+        setSource(""); setNote(""); setMovementLines([{ itemId: trackedItems[0]?.id || "", quantity: "1" }]); setMovementFormOpen(false);
       }
     };
     const approveStockRequest = async (request: ShopSnapshot["stockRequests"][number], acceptAll: boolean) => {
@@ -3704,6 +3716,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       if (await run("stock.manual.create", { id: makeId(), code: nextManualStockCode(manualStockDate), branchId, type: manualStockType, date: manualStockDate, counterpartAccountCode: manualStockAccount, note: manualStockNote, lines, createdBy: username || "" })) {
         setManualStockNote("");
         setManualStockLines([{ itemId: trackedItems[0]?.id || "", variantId: "", unitId: "base", quantity: "1", unitCost: "" }]);
+        setManualStockFormOpen(false);
         setTab((snapshot.branches.find(branch => branch.id === branchId)?.[manualStockType === "استلام" ? "receiveApproval" : "issueApproval"]) ? "requisitions" : "transactions");
       }
     };
@@ -3721,11 +3734,13 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           </DataTable>
         </>}
         {tab === "categories" && <>
+          <div className="erp-form-actions"><Action type="button" onClick={() => { setEditingCategory(""); setCategoryName(""); setCategoryParentName(""); setCategoryFormOpen(true); }}>＋ إضافة قسم</Action></div>
+          {categoryFormOpen && <ErpModal title={editingCategory ? "تعديل القسم" : "إضافة قسم"} onClose={() => setCategoryFormOpen(false)}>
           <form className="erp-form-grid" onSubmit={submitCategory}>
             <Field label="نوع القسم"><SelectInput value={categoryParentName} onChange={(event) => setCategoryParentName(event.target.value)}><option value="">قسم رئيسي</option>{categories.filter((category) => !snapshot.categoryParents?.[category] && category !== editingCategory).map((category) => <option key={category} value={category}>فرعي تحت: {category}</option>)}</SelectInput></Field>
             <Field label={editingCategory ? "اسم القسم" : categoryParentName ? "اسم القسم الفرعي" : "اسم القسم الرئيسي"}><TextInput value={categoryName} onChange={(event) => setCategoryName(event.target.value)} required /></Field>
-            <div className="erp-form-actions"><Action type="submit">{editingCategory ? "حفظ التعديل" : "إضافة قسم"}</Action><Action kind="secondary" type="button" onClick={() => { setEditingCategory(""); setCategoryName(""); setCategoryParentName(""); }}>إلغاء</Action></div></form>
-          <DataTable headers={["القسم","المستوى","عدد المنتجات","الإجراءات"]}>{categories.map((name) => <tr key={name}><td>{snapshot.categoryParents?.[name] ? "↳ " + name : name}</td><td>{snapshot.categoryParents?.[name] ? "فرعي تحت " + snapshot.categoryParents[name] : "رئيسي"}</td><td>{snapshot.items.filter((item) => item.cat === name && !item.off).length}</td><td className="erp-actions"><Action kind="secondary" onClick={() => { setEditingCategory(name); setCategoryName(name); setCategoryParentName(snapshot.categoryParents?.[name] || ""); }}>تعديل</Action><Action kind="danger" onClick={() => run("category.delete", { name })}>حذف</Action></td></tr>)}{!categories.length && <Empty />}</DataTable>
+            <div className="erp-form-actions"><Action type="button" kind="secondary" onClick={() => setCategoryFormOpen(false)}>إلغاء</Action><Action type="submit">{editingCategory ? "حفظ التعديل" : "حفظ القسم"}</Action></div></form></ErpModal>}
+          <DataTable headers={["القسم","المستوى","عدد المنتجات","الإجراءات"]}>{categories.map((name) => <tr key={name}><td>{snapshot.categoryParents?.[name] ? "↳ " + name : name}</td><td>{snapshot.categoryParents?.[name] ? "فرعي تحت " + snapshot.categoryParents[name] : "رئيسي"}</td><td>{snapshot.items.filter((item) => item.cat === name && !item.off).length}</td><td className="erp-actions"><Action kind="secondary" onClick={() => { setEditingCategory(name); setCategoryName(name); setCategoryParentName(snapshot.categoryParents?.[name] || ""); setCategoryFormOpen(true); }}>تعديل</Action><Action kind="danger" onClick={() => run("category.delete", { name })}>حذف</Action></td></tr>)}{!categories.length && <Empty />}</DataTable>
         </>}
         {tab === "transactions" && <><DataTable headers={["التاريخ","نوع الحركة","المنتج","المستودع / الفرع","الكمية","البيان"]}>{snapshot.stockLog.map((entry) => <tr key={entry.id}><td>{dateText(entry.date)}</td><td>{entry.type}</td><td>{snapshot.items.find((item) => item.id === entry.itemId)?.n || "منتج محذوف"}</td><td>{snapshot.branches.find((branch) => branch.id === entry.branchId)?.n || "—"}</td><td className={entry.quantity < 0 ? "erp-danger-text" : "erp-success-text"}>{entry.quantity > 0 ? "+" : ""}{entry.quantity}</td><td>{entry.note || "—"}</td></tr>)}{!snapshot.stockLog.length && <Empty />}</DataTable>
                     <Panel title="سندات الصرف والاستلام المرتبطة بالفواتير" hint="كل حركة مخزنية ناتجة عن فاتورة مرتبطة بمصدرها؛ السند لا يُعدّل أو يُحذف مستقلًا عن الفاتورة.">
@@ -3784,7 +3799,8 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           </div>}
         </>}
         {tab === "manual" && <>
-          <Panel title="إنشاء سند مخزني يدوي" hint="تُرحّل الحركة فور الحفظ إلى رصيد المستودع وقيد اليومية.">
+          <div className="erp-form-actions"><Action type="button" onClick={() => setManualStockFormOpen(true)}>＋ إنشاء سند مخزني يدوي</Action></div>
+          {manualStockFormOpen && <ErpModal title="إنشاء سند مخزني يدوي" description="تُرحّل الحركة فور الحفظ إلى رصيد المستودع وقيد اليومية." onClose={() => setManualStockFormOpen(false)} wide>
             <form className="erp-form-grid" onSubmit={submitManualStockDocument}>
               <Field label="نوع السند"><SelectInput value={manualStockType} onChange={(event) => setManualStockType(event.target.value as "استلام" | "صرف")}><option value="استلام">إضافة مخزون</option><option value="صرف">صرف مخزون</option></SelectInput></Field>
               <Field label="التاريخ"><TextInput type="date" value={manualStockDate} onChange={(event) => setManualStockDate(event.target.value)} required /></Field>
@@ -3805,23 +3821,28 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
                   <Action kind="danger" type="button" onClick={() => setManualStockLines((rows) => rows.filter((_,i) => i !== index))}>حذف الصنف</Action>
                 </div>;
               })}
-              <div className="erp-form-actions"><Action type="button" kind="secondary" onClick={() => setManualStockLines((rows) => [...rows,{itemId:trackedItems[0]?.id || "",variantId:"",unitId:"base",quantity:"1",unitCost:""}])}>＋ إضافة صنف</Action><Action type="submit">حفظ السند وترحيله</Action></div>
+              <div className="erp-form-actions"><Action type="button" kind="secondary" onClick={() => setManualStockLines((rows) => [...rows,{itemId:trackedItems[0]?.id || "",variantId:"",unitId:"base",quantity:"1",unitCost:""}])}>＋ إضافة صنف</Action><Action type="button" kind="secondary" onClick={() => setManualStockFormOpen(false)}>إلغاء</Action><Action type="submit">حفظ السند وترحيله</Action></div>
             </form>
-          </Panel>
+          </ErpModal>}
         </>}
         {tab === "requisitions" && <>
+          <div className="erp-form-actions"><Action type="button" onClick={() => setMovementFormOpen(true)}>＋ إنشاء إذن استلام / صرف</Action></div>
+          {movementFormOpen && <ErpModal title="إنشاء إذن مخزني" description="أرسل طلب استلام أو صرف للمراجعة وفق صلاحيات المستودع." onClose={() => setMovementFormOpen(false)} wide>
           <form className="erp-form-grid" onSubmit={submitMovement}>
             <Field label="نوع الإذن"><SelectInput value={movementType} onChange={(event) => setMovementType(event.target.value as "استلام" | "صرف")}><option>استلام</option><option>صرف</option></SelectInput></Field>
             <Field label="المستودع"><SelectInput value={branchId} onChange={(event) => setBranchId(event.target.value)}>{activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field>
             <Field label="المصدر / المرجع"><TextInput value={source} onChange={(event) => setSource(event.target.value)} required /></Field>
             <Field label="ملاحظات"><TextInput value={note} onChange={(event) => setNote(event.target.value)} /></Field>
             {movementLines.map((line, index) => <div className="erp-form-grid" key={index}><Field label="المنتج"><SelectInput value={line.itemId} onChange={(event) => setMovementLines((old) => old.map((entry, i) => i === index ? { ...entry, itemId: event.target.value } : entry))}>{trackedItems.map((item) => <option key={item.id} value={item.id}>{item.n} · المتاح {getItemStock(item, branchId)}</option>)}</SelectInput></Field><Field label="الكمية"><TextInput type="number" min="0.01" step="0.01" value={line.quantity} onChange={(event) => setMovementLines((old) => old.map((entry, i) => i === index ? { ...entry, quantity: event.target.value } : entry))} required /></Field><Action kind="danger" type="button" onClick={() => setMovementLines((old) => old.filter((_, i) => i !== index))}>حذف البند</Action></div>)}
-            <div className="erp-form-actions"><Action kind="secondary" type="button" onClick={() => setMovementLines((old) => [...old, { itemId: trackedItems[0]?.id || "", quantity: "1" }])}>＋ إضافة منتج</Action><Action type="submit">إرسال الإذن للمراجعة</Action></div>
+            <div className="erp-form-actions"><Action kind="secondary" type="button" onClick={() => setMovementLines((old) => [...old, { itemId: trackedItems[0]?.id || "", quantity: "1" }])}>＋ إضافة منتج</Action><Action type="button" kind="secondary" onClick={() => setMovementFormOpen(false)}>إلغاء</Action><Action type="submit">إرسال الإذن للمراجعة</Action></div>
           </form>
+          </ErpModal>}
           <DataTable headers={["التاريخ","النوع","المصدر","المستودع","الحالة","الإجراءات"]}>{snapshot.stockRequests.map((request) => <tr key={request.id}><td>{dateText(request.date)}</td><td>{request.type}</td><td>{request.source}</td><td>{snapshot.branches.find((branch) => branch.id === request.branchId)?.n || "—"}</td><td>{request.status}{request.transferId && <div className="erp-muted">موافقة مرتبطة بمستند التحويل {snapshot.moves.find((move) => move.id === request.transferId)?.code || request.transferId}</div>}{request.lines.map((line,index) => <div key={line.itemId + ":" + index}><span>{snapshot.items.find(item => item.id === line.itemId)?.n || "صنف"}: {Number(line.approvedQuantity || 0)} / {line.quantity}</span>{!request.transferId && ["في انتظار الإذن","تمت الموافقة جزئياً"].includes(request.status) && canApproveStockRequest(request) && <TextInput type="number" min="0" max={Math.max(0,Number(line.quantity)-Number(line.approvedQuantity || 0))} step="0.01" placeholder="الكمية الجديدة" value={approvalQuantities[request.id + ":" + index] || ""} onChange={event => setApprovalQuantities(old => ({...old,[request.id + ":" + index]:event.target.value}))}/>}</div>)}{request.transferId && <small className="erp-muted">اعتماد كامل الكميات مطلوب، ولا يتغير رصيد أي مستودع إلا بعد موافقة جميع الأطراف المطلوبة.</small>}</td><td className="erp-actions">{["في انتظار الإذن","تمت الموافقة جزئياً"].includes(request.status) && canApproveStockRequest(request) && <>{request.transferId ? <Action onClick={() => void approveStockRequest(request,true)}>اعتماد طرف التحويل بالكامل</Action> : <><Action onClick={() => void approveStockRequest(request,true)}>قبول الكل</Action><Action kind="secondary" onClick={() => void approveStockRequest(request,false)}>اعتماد الكميات المحددة</Action></>}<Action kind="danger" onClick={() => run("stock.request.reject", { requestId: request.id, decidedBy: username || "", note: window.prompt("سبب الرفض (اختياري):") || "" })}>رفض {request.transferId ? "التحويل" : "المتبقي"}</Action></>}</td></tr>)}{!snapshot.stockRequests.length && <Empty />}</DataTable>
         </>}
         {tab === "stores" && <>
-          <form className="erp-form-grid" onSubmit={saveBranch}><Field label="اسم المستودع / الفرع"><TextInput value={branchName} onChange={(event) => setBranchName(event.target.value)} required /></Field><Field label="العنوان"><TextInput value={branchAddress} onChange={(event) => setBranchAddress(event.target.value)} /></Field><Field label="الهاتف"><TextInput value={branchPhone} onChange={(event) => setBranchPhone(event.target.value)} /></Field><div className="erp-form-actions"><Action type="submit">إضافة مستودع</Action></div></form>
+          <div className="erp-form-actions"><Action type="button" onClick={() => { setBranchName(""); setBranchAddress(""); setBranchPhone(""); setWarehouseFormOpen(true); }}>＋ إضافة مستودع</Action></div>
+          {warehouseFormOpen && <ErpModal title="إضافة مستودع" description="أضف مستودعًا أو فرعًا تشغيليًا جديدًا." onClose={() => setWarehouseFormOpen(false)}>
+          <form className="erp-form-grid" onSubmit={saveBranch}><Field label="اسم المستودع / الفرع"><TextInput value={branchName} onChange={(event) => setBranchName(event.target.value)} required /></Field><Field label="العنوان"><TextInput value={branchAddress} onChange={(event) => setBranchAddress(event.target.value)} /></Field><Field label="الهاتف"><TextInput value={branchPhone} onChange={(event) => setBranchPhone(event.target.value)} /></Field><div className="erp-form-actions"><Action type="button" kind="secondary" onClick={() => setWarehouseFormOpen(false)}>إلغاء</Action><Action type="submit">حفظ المستودع</Action></div></form></ErpModal>}
           <DataTable headers={["المستودع","العنوان","الهاتف","عدد المنتجات ذات الرصيد","أذونات الاستلام","أذونات الصرف","أمناء المستودع"]}>{activeBranches.map((branch) => <tr key={branch.id}><td>{branch.n}</td><td>{branch.address || "—"}</td><td>{branch.phone || "—"}</td><td>{activeItems.filter((item) => Number(item.stock[branch.id] || 0) > 0).length}</td><td><label><input type="checkbox" checked={Boolean(branch.receiveApproval)} onChange={event => void updateWarehouseApproval(branch,{receiveApproval:event.target.checked})}/> تفعيل</label></td><td><label><input type="checkbox" checked={Boolean(branch.issueApproval)} onChange={event => void updateWarehouseApproval(branch,{issueApproval:event.target.checked})}/> تفعيل</label></td><td><div className="erp-toolbar">{snapshot.users.filter(user => !user.off && user.type !== "موظف").map(user => <label key={user.id}><input type="checkbox" checked={(branch.storekeeperIds || []).includes(user.id)} onChange={event => void updateWarehouseApproval(branch,{storekeeperIds:event.target.checked ? [...(branch.storekeeperIds || []),user.id] : (branch.storekeeperIds || []).filter(id => id !== user.id)})}/> {user.n || user.user}</label>)}</div></td></tr>)}{!activeBranches.length && <Empty />}</DataTable>
           <p className="erp-muted">فعّل أذونات الاستلام أو الصرف لكل مستودع، ثم حدّد أمناء المستودع المسؤولين عن الاعتماد. لا تُرحّل الكميات قبل موافقة الأمين.</p>
         </>}
@@ -3927,6 +3948,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
   }
 
   function TransferScreen() {
+    const [createOpen, setCreateOpen] = useState(false);
     const [from, setFrom] = useState(selectedBranchId || activeBranches[0]?.id || "");
     const [to, setTo] = useState(activeBranches[1]?.id || "");
     const [date, setDate] = useState(today());
@@ -3956,16 +3978,19 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       if (lines.some((line) => activeItems.find((item) => item.id === line.itemId)?.variants?.length && !line.variantId)) return feedback("اختر المقاس واللون لكل صنف له متغيرات.", "error");
       setSaving(true);
       try {
-        await run("transfer.create", {
+        if (await run("transfer.create", {
           from, to, date, note, requestedBy: username || "",
           lines: lines.map((line) => ({ itemId: line.itemId, ...(line.variantId ? { variantId: line.variantId } : {}), quantity: Number(line.quantity) })),
           attachments
-        });
+        })) { setCreateOpen(false); setLines([{ itemId: activeItems[0]?.id || "", variantId: "", quantity: "1" }]); setAttachments([]); setNote(""); setDate(today()); }
       } finally { setSaving(false); }
     };
     const transferMoves = snapshot.moves.filter((move) => move.name === "تحويلات بين الفروع");
     return <>
-      <Panel title="مستند تحويل مخزني بين المستودعات">
+      <Panel title="تحويلات بين المستودعات">
+        <div className="erp-form-actions"><Action type="button" onClick={() => { setLines([{ itemId: activeItems[0]?.id || "", variantId: "", quantity: "1" }]); setAttachments([]); setNote(""); setDate(today()); setCreateOpen(true); }}>＋ إنشاء مستند تحويل</Action></div>
+      </Panel>
+      {createOpen && <ErpModal title="مستند تحويل مخزني بين المستودعات" description="حدد المستودع المصدر والوجهة وأصناف التحويل قبل الإرسال." onClose={() => setCreateOpen(false)} wide>
         <form className="erp-form-grid" onSubmit={save}>
           <Field label="رقم المستند"><TextInput value="يُنشأ تلقائياً عند الحفظ" readOnly /></Field>
           <Field label="التاريخ"><TextInput type="date" value={date} onChange={(event) => setDate(event.target.value)} required /></Field>
@@ -3990,9 +4015,9 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           </div>
           <Field label="الوصف / ملاحظات"><TextInput value={note} onChange={(event) => setNote(event.target.value)} /></Field>
           <Field label="المرفقات"><input type="file" multiple accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt" onChange={(event) => { if (event.target.files?.length) void addAttachments(event.target.files); event.target.value = ""; }} /><small className="erp-muted">حتى 2 ميجابايت للملف و5 ميجابايت إجماليًا.</small>{attachments.map((file, index) => <div key={file.name + index}>{file.name} <button type="button" onClick={() => setAttachments((current) => current.filter((_, i) => i !== index))}>إزالة</button></div>)}</Field>
-          <div className="erp-form-actions"><Action type="submit" disabled={saving}>{saving ? "جارٍ الحفظ..." : "حفظ مستند التحويل"}</Action></div>
+          <div className="erp-form-actions"><Action type="button" kind="secondary" onClick={() => setCreateOpen(false)}>إلغاء</Action><Action type="submit" disabled={saving}>{saving ? "جارٍ الحفظ..." : "حفظ مستند التحويل"}</Action></div>
         </form>
-      </Panel>
+      </ErpModal>}
       <Panel title="سجل مستندات التحويل">
         <DataTable headers={["رقم المستند", "التاريخ", "من المستودع", "إلى المستودع", "حالة التحويل", "الأصناف والتفاصيل", "الملاحظات", "المرفقات"]}>
           {transferMoves.map((move) => <tr key={move.id}>
@@ -4013,24 +4038,28 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
 
   function AccountScreen({ account, name }: { account: number; name: string }) {
     const [direction, setDirection] = useState("1");
+    const [movementFormOpen, setMovementFormOpen] = useState(false);
     const [amount, setAmount] = useState("");
     const [note, setNote] = useState("");
     const currentLedger = snapshot.ledger.filter((entry) => entry.a === account);
     const save = async (event: FormEvent) => {
       event.preventDefault();
       if (!(await run("account.adjust", { account, amount: Number(amount), direction: Number(direction), note }))) return;
-      setAmount(""); setNote("");
+      setAmount(""); setNote(""); setMovementFormOpen(false);
     };
     return <>
       <SummaryCards items={[["الرصيد الحالي", formatMoney(snapshot.balances[account])], ["عدد الحركات", currentLedger.length], ["إجمالي الوارد", formatMoney(sum(currentLedger.filter((x) => x.amount > 0).map((x) => x.amount)))], ["إجمالي الصادر", formatMoney(sum(currentLedger.filter((x) => x.amount < 0).map((x) => -x.amount)))]]} />
-      <Panel title={name + " · حركة جديدة"}>
+      <Panel title={name + " · الحركات"}>
+        <div className="erp-form-actions"><Action type="button" onClick={() => setMovementFormOpen(true)}>＋ تسجيل حركة جديدة</Action></div>
+      </Panel>
+      {movementFormOpen && <ErpModal title={"تسجيل حركة جديدة · " + name} onClose={() => setMovementFormOpen(false)}>
         <form className="erp-form-grid" onSubmit={save}>
           <Field label="نوع العملية"><SelectInput value={direction} onChange={(e) => setDirection(e.target.value)}><option value="1">إيداع</option><option value="-1">سحب / دفع</option></SelectInput></Field>
           <Field label="المبلغ"><TextInput type="number" min="0.01" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} required /></Field>
           <Field label="البيان"><TextInput value={note} onChange={(e) => setNote(e.target.value)} /></Field>
-          <div className="erp-form-actions"><Action type="submit">تنفيذ الحركة</Action></div>
+          <div className="erp-form-actions"><Action type="button" kind="secondary" onClick={() => setMovementFormOpen(false)}>إلغاء</Action><Action type="submit">تنفيذ الحركة</Action></div>
         </form>
-      </Panel>
+      </ErpModal>}
       <Panel title={"كشف حركة " + name}><DataTable headers={["التاريخ", "البيان", "وارد", "صادر", "الرصيد بعد الحركة"]}>
         {currentLedger.map((entry, index) => <tr key={entry.id}><td>{dateText(entry.date)}</td><td>{entry.text}</td><td>{entry.amount > 0 ? formatMoney(entry.amount) : "—"}</td><td>{entry.amount < 0 ? formatMoney(-entry.amount) : "—"}</td><td>{formatMoney(snapshot.balances[account] - sum(currentLedger.slice(0, index).map((x) => x.amount)))}</td></tr>)}
         {!currentLedger.length && <Empty />}
@@ -4041,6 +4070,8 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
 
   function ExpensesScreen() {
     const [section, setSection] = useState<"expenses" | "supplierPayments">("expenses");
+    const [expenseFormOpen, setExpenseFormOpen] = useState(false);
+    const [supplierPaymentFormOpen, setSupplierPaymentFormOpen] = useState(false);
     const [searchText, setSearchText] = useState("");
     const [kind, setKind] = useState("مصروف");
     const [expenseBranchId, setExpenseBranchId] = useState(selectedBranchId || activeBranches[0]?.id || "");
@@ -4164,7 +4195,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         accountCode: expenseAccountCode, generalAccountSelection: true,
         treasuryId, branchId: expenseBranchId, taxRate: kind === "مصروف" ? Number(taxRate) : 0, costCenterAllocations: selectedCostCenters, attachments
       }))) return;
-      setAmount(""); setNote(""); setPayer(""); setCategory(""); setDate(today()); setExpenseFiles([]); setTaxRate("0"); setCostCenterAllocations([{ costCenterId: "", percentage: "100" }]);
+      setAmount(""); setNote(""); setPayer(""); setCategory(""); setDate(today()); setExpenseFiles([]); setTaxRate("0"); setCostCenterAllocations([{ costCenterId: "", percentage: "100" }]); setExpenseFormOpen(false);
     };
     const requestApproval = async () => {
       const value = Number(amount);
@@ -4228,7 +4259,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         }
       };
       if (!(await run("approval.submit", { approval }))) return;
-      setAmount(""); setNote(""); setPayer(""); setExpenseFiles([]);
+      setAmount(""); setNote(""); setPayer(""); setExpenseFiles([]); setExpenseFormOpen(false);
     };
     const saveSupplierPayment = async (event: FormEvent) => {
       event.preventDefault();
@@ -4262,7 +4293,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           createdBy: username || "", createdAt: new Date().toISOString()
         } });
         if (!saved) return;
-        setSupplierId(""); setSupplierAmount(""); setSupplierNote(""); setSupplierDate(today());
+        setSupplierId(""); setSupplierAmount(""); setSupplierNote(""); setSupplierDate(today()); setSupplierPaymentFormOpen(false);
         feedback(supplierVoucherKind === "قبض" ? "تم تسجيل سند قبض المورد وتحديث رصيد المورد والخزينة أو البنك والقيد المحاسبي." : "تم تسجيل سند صرف المورد وتحديث رصيد المورد والخزينة أو البنك والقيد المحاسبي.");
       } finally {
         setBusy(false);
@@ -4286,7 +4317,8 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           ["الصافي", formatMoney(incomeTotal - expensesTotal)],
           ["عدد الحركات", entries.length]
         ]} />
-        <Panel title="تسجيل عملية قبض أو صرف مالية عامة" hint="اختر الحساب المقابل من شجرة الحسابات؛ تُرحّل العملية إلى الخزينة أو البنك والقيد المحاسبي تلقائيًا.">
+        <div className="erp-form-actions"><Action type="button" onClick={() => setExpenseFormOpen(true)}>＋ تسجيل عملية قبض / صرف</Action></div>
+        {expenseFormOpen && <ErpModal title="تسجيل عملية قبض أو صرف مالية عامة" description="اختر الحساب المقابل؛ تُرحّل العملية إلى الخزينة أو البنك والقيد المحاسبي تلقائيًا." onClose={() => setExpenseFormOpen(false)} wide>
           <form className="erp-form-grid" onSubmit={save}>
             <Field label="الفرع"><SelectInput value={expenseBranchId} onChange={(event)=>{setExpenseBranchId(event.target.value);const next=snapshot.treasuries.find(entry=>entry.active&&treasuryAvailableInBranch(entry,event.target.value)&&(kind==="إيراد"?entry.receive:entry.issue));setTreasuryId(next?.id||"");}}>{activeBranches.map((branch)=><option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field>
             <Field label="نوع العملية"><SelectInput value={kind} onChange={(event) => { const nextKind = event.target.value; setKind(nextKind); const nextAccount = snapshot.financeAccounts.find((entry) => entry.active && entry.code === (nextKind === "مصروف" ? "5101" : "4103") && !snapshot.financeAccounts.some((child) => child.parent === entry.code && child.active)) || snapshot.financeAccounts.find((entry) => entry.active && entry.code.startsWith(nextKind === "مصروف" ? "5" : "4") && !snapshot.financeAccounts.some((child) => child.parent === entry.code && child.active)); setExpenseAccountCode(nextAccount?.code || ""); setTaxRate("0"); }}><option value="مصروف">صرف مالي</option><option value="إيراد">قبض مالي</option></SelectInput></Field>
@@ -4300,9 +4332,9 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
             {enableCostCenters && <div className="erp-field" style={{display:"grid",gap:8}}><b>مراكز التكلفة وتوزيع النسب</b>{costCenterAllocations.map((row,index)=><div key={index} style={{display:"grid",gridTemplateColumns:"minmax(0,1fr) 110px auto",gap:8,alignItems:"end"}}><Field label={"المركز " + (index+1)}><SelectInput value={row.costCenterId} onChange={(event) => setCostCenterAllocations(old=>old.map((item,at)=>at===index?{...item,costCenterId:event.target.value}:item))}><option value="">بدون مركز</option>{snapshot.costCenters.filter((entry) => entry.active).map((entry) => <option key={entry.id} value={entry.id}>{entry.code} · {entry.name}</option>)}</SelectInput></Field><Field label="النسبة %"><TextInput type="number" min="0.01" max="100" step="0.01" value={row.percentage} onChange={(event)=>setCostCenterAllocations(old=>old.map((item,at)=>at===index?{...item,percentage:event.target.value}:item))}/></Field><Action type="button" kind="danger" onClick={()=>setCostCenterAllocations(old=>old.length>1?old.filter((_,at)=>at!==index):[{costCenterId:"",percentage:"100"}])}>×</Action></div>)}<div className="erp-form-actions"><Action type="button" kind="secondary" onClick={()=>setCostCenterAllocations(old=>[...old,{costCenterId:"",percentage:"0"}])}>+ إضافة مركز</Action><span>إجمالي النسب: {costCenterAllocations.filter(row=>row.costCenterId).reduce((sum,row)=>sum+(Number(row.percentage)||0),0).toFixed(2)}%</span></div></div>}
             <Field label="الوصف"><TextInput value={note} onChange={(event) => setNote(event.target.value)} /></Field>
             <Field label="المرفقات"><div className="erp-upload"><label>إرفاق فاتورة أو إيصال<input type="file" multiple onChange={(event) => { setExpenseFiles((old) => [...old, ...Array.from(event.target.files || [])]); event.currentTarget.value = ""; }} /></label>{expenseFiles.map((file, index) => <div key={file.name + index}>{file.name}<Action type="button" kind="danger" onClick={() => setExpenseFiles((old) => old.filter((_, at) => at !== index))}>حذف</Action></div>)}</div></Field>
-            <div className="erp-form-actions"><Action type="submit">تسجيل الحركة</Action>{kind === "مصروف" && <Action kind="secondary" type="button" onClick={() => void requestApproval()}>إرسال للموافقة</Action>}</div>
+            <div className="erp-form-actions"><Action type="button" kind="secondary" onClick={() => setExpenseFormOpen(false)}>إلغاء</Action><Action type="submit">تسجيل الحركة</Action>{kind === "مصروف" && <Action kind="secondary" type="button" onClick={() => void requestApproval()}>إرسال للموافقة</Action>}</div>
           </form>
-        </Panel>
+        </ErpModal>}
         <Panel title="سجل المصروفات والإيرادات">
           <div className="erp-form-grid">
             <Field label="من تاريخ"><TextInput type="date" value={from} onChange={(event) => setFrom(event.target.value)} /></Field>
@@ -4326,7 +4358,8 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           ["إجمالي حركات الموردين", formatMoney(sum(vouchers.filter((voucher) => !voucher.off && !voucher.cancelledAt).map((voucher) => sum(voucher.parts.map(Number)))))],
           ["موردون لديهم حركة", new Set(vouchers.filter((voucher) => !voucher.off && !voucher.cancelledAt).map((voucher) => voucher.partyId)).size]
         ]} />
-        <Panel title="تسجيل سند مورد" hint="يمكن تسجيل سند صرف للمورد أو سند قبض منه، مع تحديث رصيد المورد والخزينة أو البنك والقيد المحاسبي.">
+        <div className="erp-form-actions"><Action type="button" onClick={() => setSupplierPaymentFormOpen(true)}>＋ إضافة سند مورد</Action></div>
+        {supplierPaymentFormOpen && <ErpModal title="تسجيل سند مورد" description="سند صرف أو قبض مع تحديث رصيد المورد والخزينة أو البنك والقيد المحاسبي." onClose={() => setSupplierPaymentFormOpen(false)} wide>
           <form className="erp-form-grid" onSubmit={saveSupplierPayment}>
             <Field label="الفرع"><SelectInput value={supplierBranchId} onChange={(event)=>{setSupplierBranchId(event.target.value);setSupplierId("");setSupplierTreasuryId("");}}>{activeBranches.map((branch)=><option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field>
             <Field label="المورد"><SelectInput value={supplierId} onChange={(event) => setSupplierId(event.target.value)} required><option value="">اختر المورد</option>{suppliers.map((party) => <option key={party.id} value={party.id}>{party.n} · الرصيد {formatMoney(getPartyBranchBalance(snapshot, party, supplierBranchId))}</option>)}</SelectInput></Field>
@@ -4336,9 +4369,9 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
             <Field label="الخزينة / الحساب البنكي"><SelectInput value={supplierTreasuryId} onChange={(event) => setSupplierTreasuryId(event.target.value)} required disabled={supplierTreasuryOptions.length === 1}><option value="">اختر الحساب الذي سيخرج منه / يستقبل المبلغ</option>{supplierTreasuryOptions.map((treasury) => <option key={treasury.id} value={treasury.id}>{treasury.name} · {treasury.code}</option>)}</SelectInput><small>{supplierTreasuryOptions.length === 1 ? "تم اختيار الحساب تلقائيًا لأنه الحساب الوحيد المتاح." : supplierVoucherKind === "صرف" ? "اختر الحساب الذي سيُخصم منه المبلغ." : "اختر الحساب الذي سيُضاف إليه المبلغ."}</small></Field>
             <Field label="المبلغ"><TextInput type="number" min="0.01" step="0.01" value={supplierAmount} onChange={(event) => setSupplierAmount(event.target.value)} required /></Field>
             <Field label="البيان"><TextInput value={supplierNote} onChange={(event) => setSupplierNote(event.target.value)} /></Field>
-            <div className="erp-form-actions"><Action type="submit" disabled={busy}>حفظ سند {supplierVoucherKind === "قبض" ? "القبض" : "الصرف"}</Action></div>
+            <div className="erp-form-actions"><Action type="button" kind="secondary" onClick={() => setSupplierPaymentFormOpen(false)}>إلغاء</Action><Action type="submit" disabled={busy}>حفظ سند {supplierVoucherKind === "قبض" ? "القبض" : "الصرف"}</Action></div>
           </form>
-        </Panel>
+        </ErpModal>}
         <Panel title="سندات الموردين المسجلة">
           <div className="erp-form-grid">
             <Field label="من تاريخ"><TextInput type="date" value={from} onChange={(event) => setFrom(event.target.value)} /></Field>
@@ -4410,6 +4443,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
   }
 
   function ChecksScreen() {
+    const [createOpen, setCreateOpen] = useState(false);
     const bankAccounts = snapshot.treasuries.filter((entry) => entry.type === "bank" && entry.active);
     const [number, setNumber] = useState("");
     const [partyId, setPartyId] = useState("");
@@ -4433,7 +4467,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         return feedback("أدخل مبلغًا صحيحًا أكبر من صفر، مثل 100 أو 200 أو 1,000.01.", "error");
       }
       if (!(await run("check.create", { check: { id: makeId(), no: number, partyId, amount: checkAmount, due, direction, treasuryId, status: direction === "in" ? "منتظر" : "قيد التجهيز" } }))) return;
-      setNumber(""); setAmount("");
+      setNumber(""); setAmount(""); setCreateOpen(false);
     };
     const pending = snapshot.checks.filter((c) => !["تم التحصيل", "تم الصرف", "مرتد", "ملغي"].includes(c.status));
     const status = async (checkId: string, value: string) => run("check.status", { checkId, status: value, treasuryId: legacyBankSelections[checkId] });
@@ -4450,7 +4484,8 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         ["تستحق اليوم", pending.filter((c) => c.due === today()).length],
         ["إجمالي الشيكات", snapshot.checks.length]
       ]} />
-      <Panel title="تسجيل شيك">
+      <Panel title="الشيكات"><div className="erp-form-actions"><Action type="button" onClick={() => { setNumber(""); setAmount(""); setDue(today()); setCreateOpen(true); }}>＋ تسجيل شيك</Action></div></Panel>
+      {createOpen && <ErpModal title="تسجيل شيك" description="أدخل بيانات الشيك والطرف والحساب البنكي وتاريخ الاستحقاق." onClose={() => setCreateOpen(false)}>
         <form className="erp-form-grid" onSubmit={save}>
           <Field label="اتجاه الشيك"><SelectInput value={direction} onChange={(e) => { setDirection(e.target.value); setPartyId(""); const first = bankAccounts.find((bank) => e.target.value === "in" ? bank.receive : bank.issue); setTreasuryId(first?.id || ""); }}><option value="in">وارد من عميل</option><option value="out">صادر لمورد</option></SelectInput></Field>
           <Field label="رقم الشيك"><TextInput value={number} onChange={(e) => setNumber(e.target.value)} required /></Field>
@@ -4458,10 +4493,10 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           <Field label="الحساب البنكي"><SelectInput value={treasuryId} onChange={(e) => setTreasuryId(e.target.value)} required><option value="">اختر الحساب البنكي</option>{availableBanks.map((bank) => <option key={bank.id} value={bank.id}>{bank.name} · {bank.code}</option>)}</SelectInput></Field>
           <Field label="المبلغ"><TextInput type="text" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="مثال: 100 أو 200 أو 1,000.01" required /></Field>
           <Field label="تاريخ الاستحقاق"><TextInput type="date" value={due} onChange={(e) => setDue(e.target.value)} required /></Field>
-          <div className="erp-form-actions"><Action type="submit" disabled={!availableBanks.length}>تسجيل الشيك</Action></div>
+          <div className="erp-form-actions"><Action type="button" kind="secondary" onClick={() => setCreateOpen(false)}>إلغاء</Action><Action type="submit" disabled={!availableBanks.length}>تسجيل الشيك</Action></div>
           {!availableBanks.length && <p className="erp-muted">لا يوجد حساب بنكي نشط يسمح {direction === "in" ? "بالاستلام" : "بالصرف"}. أضف حسابًا بنكيًا وفعّل الصلاحية المطلوبة أولًا.</p>}
         </form>
-      </Panel>
+      </ErpModal>}
       <Panel title="الشيكات المسجلة">
         <DataTable headers={["رقم الشيك", "الطرف", "الاتجاه", "الحساب البنكي", "المبلغ", "الاستحقاق", "الحالة", "إجراءات"]}>
           {snapshot.checks.map((c) => <tr key={c.id}>
@@ -4478,6 +4513,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
   }
 
   function BankMatchScreen() {
+    const [matchFormOpen, setMatchFormOpen] = useState(false);
     const bankAccounts = snapshot.treasuries.filter((entry) => entry.type === "bank" && entry.active);
     const [date, setDate] = useState(today());
     const [statement, setStatement] = useState("");
@@ -4492,7 +4528,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       event.preventDefault();
       if (!treasuryId) return feedback("اختر الحساب البنكي المراد مطابقته.");
       if (!(await run("bank.match", { date, statement: Number(statement), treasuryId }))) return;
-      setStatement("");
+      setStatement(""); setMatchFormOpen(false);
     };
     return <>
       <SummaryCards items={[
@@ -4501,16 +4537,17 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         ["عدد المطابقات", sorted.length],
         ["آخر مطابقة", sorted[0] ? dateText(sorted[0].date) : "—"]
       ]} />
-      <Panel title="مطابقة كشف البنك">
+      <Panel title="مطابقة كشف البنك"><div className="erp-form-actions"><Action type="button" onClick={() => { setStatement(""); setDate(today()); setMatchFormOpen(true); }}>＋ مطابقة كشف جديد</Action></div></Panel>
+      {matchFormOpen && <ErpModal title="مطابقة كشف البنك" description="قارن رصيد كشف البنك برصيد الدفاتر في التاريخ المحدد." onClose={() => setMatchFormOpen(false)}>
         <form className="erp-form-grid" onSubmit={save}>
           <Field label="الحساب البنكي"><SelectInput value={treasuryId} onChange={(e) => setTreasuryId(e.target.value)} required><option value="">اختر الحساب البنكي</option>{bankAccounts.map((bank) => <option key={bank.id} value={bank.id}>{bank.name} · {bank.code}</option>)}</SelectInput></Field>
           <Field label="تاريخ المطابقة"><TextInput type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
           <Field label="رصيد كشف البنك"><TextInput type="number" step="0.01" value={statement} onChange={(e) => setStatement(e.target.value)} required /></Field>
           <Field label="رصيد الدفاتر في التاريخ المحدد"><TextInput value={formatMoney(bookBalance)} readOnly /></Field>
-          <div className="erp-form-actions"><Action type="submit" disabled={!selectedTreasury}>طابق واحفظ</Action></div>
+          <div className="erp-form-actions"><Action type="button" kind="secondary" onClick={() => setMatchFormOpen(false)}>إلغاء</Action><Action type="submit" disabled={!selectedTreasury}>طابق واحفظ</Action></div>
           {!bankAccounts.length && <p className="erp-muted">لا توجد حسابات بنكية نشطة. أضف حسابًا بنكيًا من إعدادات الخزائن والبنوك أولًا.</p>}
         </form>
-      </Panel>
+      </ErpModal>}
       <Panel title="نتائج المطابقة للحساب المحدد"><DataTable headers={["التاريخ", "الحساب البنكي", "كشف البنك", "رصيد الدفاتر", "الفرق", "الحالة"]}>
         {sorted.map((m) => <tr key={m.id}><td>{dateText(m.date)}</td><td>{m.treasuryName || selectedTreasury?.name || "—"}</td><td>{formatMoney(m.statement)}</td><td>{formatMoney(m.book)}</td><td>{formatMoney(m.statement - m.book)}</td><td><span className="erp-tag">{Math.abs(m.statement - m.book) < 0.01 ? "مطابق" : "يوجد فرق"}</span></td></tr>)}
         {!sorted.length && <Empty />}
@@ -4526,6 +4563,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
   }
 
   function MoneyTransferScreen() {
+    const [transferFormOpen, setTransferFormOpen] = useState(false);
     const [from, setFrom] = useState("0");
     const [to, setTo] = useState("1");
     const [amount, setAmount] = useState("");
@@ -4533,19 +4571,20 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const save = async (event: FormEvent) => {
       event.preventDefault();
       if (!(await run("money.transfer", { from: Number(from), to: Number(to), amount: Number(amount), note }))) return;
-      setAmount(""); setNote("");
+      setAmount(""); setNote(""); setTransferFormOpen(false);
     };
     return <>
       <SummaryCards items={ACCOUNTS.map((name, i): [string, string] => [name, formatMoney(snapshot.balances[i])])} />
-      <Panel title="تحويل بين الحسابات">
+      <Panel title="تحويل بين الحسابات"><div className="erp-form-actions"><Action type="button" onClick={() => { setAmount(""); setNote(""); setTransferFormOpen(true); }}>＋ تحويل جديد</Action></div></Panel>
+      {transferFormOpen && <ErpModal title="تحويل بين الحسابات" description="حدد الحساب المصدر والوجهة والمبلغ المطلوب تحويله." onClose={() => setTransferFormOpen(false)}>
         <form className="erp-form-grid" onSubmit={save}>
           <Field label="من حساب"><SelectInput value={from} onChange={(e) => setFrom(e.target.value)}>{ACCOUNTS.map((n, i) => <option key={n} value={i}>{n}</option>)}</SelectInput></Field>
           <Field label="إلى حساب"><SelectInput value={to} onChange={(e) => setTo(e.target.value)}>{ACCOUNTS.map((n, i) => <option key={n} value={i}>{n}</option>)}</SelectInput></Field>
           <Field label="المبلغ"><TextInput type="number" min="0.01" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} required /></Field>
           <Field label="ملاحظات"><TextInput value={note} onChange={(e) => setNote(e.target.value)} /></Field>
-          <div className="erp-form-actions"><Action type="submit">تنفيذ التحويل</Action></div>
+          <div className="erp-form-actions"><Action type="button" kind="secondary" onClick={() => setTransferFormOpen(false)}>إلغاء</Action><Action type="submit">تنفيذ التحويل</Action></div>
         </form>
-      </Panel>
+      </ErpModal>}
       <Panel title="حركات التحويل المالي"><DataTable headers={["التاريخ", "البيان"]}>{snapshot.moves.filter((m) => m.name === "التحويلات المالية").map((m) => <tr key={m.id}><td>{dateText(m.date)}</td><td>{m.text}</td></tr>)}{!snapshot.moves.some((m) => m.name === "التحويلات المالية") && <Empty />}</DataTable></Panel>
       {messageBox()}
     </>;
@@ -4559,15 +4598,23 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     });
     const [form, setForm] = useState<Branch | Omit<Branch, "id" | "key">>(blank());
     const [editing, setEditing] = useState<string | null>(null);
+    const [formOpen, setFormOpen] = useState(false);
     const set = (key: string, value: string) => setForm((old) => ({ ...old, [key]: value }));
     const save = async (event: FormEvent) => {
       event.preventDefault();
       if (!form.n.trim()) return feedback("اسم الفرع مطلوب.");
       if (!(await run("branch.save", { branch: { ...form, id: editing || makeId(), key: editing ? (form as Branch).key : makeId() } }))) return;
-      setForm(blank()); setEditing(null);
+      setForm(blank()); setEditing(null); setFormOpen(false);
     };
+    const startCreate = () => { setForm(blank()); setEditing(null); setFormOpen(true); };
     return <>
-      <Panel title="بيانات الفرع">
+      <Panel title="الفروع">
+        <div className="erp-form-actions"><Action type="button" onClick={startCreate}>＋ إضافة فرع</Action></div>
+        <DataTable headers={["الفرع", "الدولة / المدينة", "قائمة الشركاء", "قائمة المنتجات", "الحالة", "الإجراءات"]}>
+          {snapshot.branches.map((branch) => <tr key={branch.id}><td>{branch.n}{branch.primary ? " · رئيسي" : ""}</td><td>{[branch.country,branch.city].filter(Boolean).join(" · ") || "—"}</td><td>{branch.partnerList || "الافتراضية"}</td><td>{branch.productList || "الافتراضية"}</td><td>{branch.off ? "موقوف" : "نشط"}</td><td className="erp-actions"><Action kind="secondary" onClick={() => { setEditing(branch.id); setForm({ ...branch }); setFormOpen(true); }}>تعديل</Action>{!branch.primary && <Action kind="danger" onClick={() => run("branch.toggle", { branchId: branch.id, off: !branch.off })}>{branch.off ? "تفعيل" : "إيقاف"}</Action>}</td></tr>)}
+        </DataTable>
+      </Panel>
+      {formOpen && <ErpModal title={editing ? "تعديل الفرع" : "إضافة فرع"} onClose={() => setFormOpen(false)} wide>
         <form className="erp-form-grid" onSubmit={save}>
           <Field label="اسم الفرع"><TextInput value={form.n} onChange={(e) => set("n", e.target.value)} required /></Field>
           <Field label="الهاتف"><TextInput value={form.phone || ""} onChange={(e) => set("phone", e.target.value)} /></Field>
@@ -4582,10 +4629,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           <Field label="البريد"><TextInput type="email" value={form.email || ""} onChange={(e) => set("email", e.target.value)} /></Field>
           <div className="erp-form-actions"><Action type="submit">{editing ? "حفظ التعديلات" : "إضافة فرع"}</Action><Action kind="secondary" type="button" onClick={() => { setForm(blank()); setEditing(null); }}>جديد</Action></div>
         </form>
-      </Panel>
-      <Panel title="الفروع"><DataTable headers={["الفرع", "الدولة / المدينة", "قائمة الشركاء", "قائمة المنتجات", "الحالة", "الإجراءات"]}>
-        {snapshot.branches.map((branch) => <tr key={branch.id}><td>{branch.n}{branch.primary ? " · رئيسي" : ""}</td><td>{[branch.country,branch.city].filter(Boolean).join(" · ") || "—"}</td><td>{branch.partnerList || "الافتراضية"}</td><td>{branch.productList || "الافتراضية"}</td><td>{branch.off ? "موقوف" : "نشط"}</td><td className="erp-actions"><Action kind="secondary" onClick={() => { setEditing(branch.id); setForm({ ...branch }); }}>تعديل</Action>{!branch.primary && <Action kind="danger" onClick={() => run("branch.toggle", { branchId: branch.id, off: !branch.off })}>{branch.off ? "تفعيل" : "إيقاف"}</Action>}</td></tr>)}
-      </DataTable></Panel>
+      </ErpModal>}
       {messageBox()}
     </>;
   }
@@ -4604,6 +4648,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const [role, setRole] = useState("كاشير");
     const [rate, setRate] = useState("0");
     const [searchText, setSearchText] = useState("");
+    const [formOpen, setFormOpen] = useState(false);
     const list = isUser ? snapshot.users : snapshot.sellers;
     const visible = list.filter((x) => (x.n + ("role" in x ? x.user : x.code)).toLowerCase().includes(searchText.toLowerCase()));
     const save = async (event: FormEvent) => {
@@ -4615,11 +4660,13 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         if (!n.trim() || Number(rate) < 0 || Number(rate) > 100) return feedback("أدخل اسم البائع ونسبة عمولة من 0 إلى 100.");
         if (!(await run("seller.save", { seller: { id: editing || makeId(), n, code, branchId, user, employeeId: employeeId || undefined, payrollToEmployee: Boolean(employeeId && payrollToEmployee), rate: Number(rate) } }))) return;
       }
-      setEditing(null); setN(""); setUser(""); setEmployeeId(""); setPayrollToEmployee(false); setCode(""); setPhone(""); setEmail(""); setRate("0");
+      setEditing(null); setN(""); setUser(""); setEmployeeId(""); setPayrollToEmployee(false); setCode(""); setPhone(""); setEmail(""); setRate("0"); setFormOpen(false);
     };
+    const startCreate = () => { setEditing(null); setN(""); setUser(""); setEmployeeId(""); setPayrollToEmployee(false); setCode(""); setPhone(""); setEmail(""); setRate("0"); setFormOpen(true); };
     return <>
       {isUser && <div className="erp-message warning">هذه الشاشة لإدارة بيانات المستخدمين وصلاحياتهم داخل النظام. إنشاء حسابات دخول فعلية لكل مستخدم وربط أدوارها بتسجيل الدخول يحتاج استكمال طبقة المصادقة.</div>}
-      <Panel title={isUser ? "إضافة مستخدم" : "إضافة بائع"}>
+      <div className="erp-form-actions"><Action type="button" onClick={startCreate}>{isUser ? "＋ إضافة مستخدم" : "＋ إضافة بائع"}</Action></div>
+      {formOpen && <ErpModal title={editing ? (isUser ? "تعديل مستخدم" : "تعديل بائع") : (isUser ? "إضافة مستخدم" : "إضافة بائع")} onClose={() => setFormOpen(false)}>
         <form className="erp-form-grid" onSubmit={save}>
           <Field label="الاسم الكامل"><TextInput value={n} onChange={(e) => setN(e.target.value)} required /></Field>
           <Field label={isUser ? "اسم المستخدم" : "الكود"}><TextInput value={isUser ? user : code} onChange={(e) => isUser ? setUser(e.target.value) : setCode(e.target.value)} /></Field>
@@ -4628,8 +4675,9 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           <Field label="الهاتف"><TextInput value={phone} onChange={(e) => setPhone(e.target.value)} /></Field>
           {isUser ? <><Field label="البريد"><TextInput type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></Field><Field label="الصلاحية"><SelectInput value={role} onChange={(e) => setRole(e.target.value)}><option>كاشير</option><option>مدير</option><option>مالك</option></SelectInput></Field></> : <Field label="نسبة العمولة %"><TextInput type="number" min="0" max="100" value={rate} onChange={(e) => setRate(e.target.value)} /></Field>}
           <div className="erp-form-actions"><Action type="submit">{editing ? "حفظ التعديل" : "حفظ"}</Action><Action kind="secondary" type="button" onClick={() => { setEditing(null); setN(""); setUser(""); setCode(""); }}>جديد</Action></div>
+          <div className="erp-form-actions"><Action type="button" kind="secondary" onClick={() => setFormOpen(false)}>إلغاء</Action><Action type="submit">{editing ? "حفظ التعديل" : "حفظ"}</Action></div>
         </form>
-      </Panel>
+      </ErpModal>}
       <Panel title={isUser ? "المستخدمون" : "البائعون"}>
         <Field label="بحث"><TextInput value={searchText} onChange={(e) => setSearchText(e.target.value)} /></Field>
         <DataTable headers={isUser ? ["الاسم", "اسم المستخدم", "الفرع", "الهاتف", "الصلاحية", "الحالة", "إجراءات"] : ["الاسم", "الكود", "الفرع", "الموظف المرتبط", "المستخدم القديم", "العمولة", "الحالة", "إجراءات"]}>
@@ -4651,6 +4699,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
                     } else {
                       setCode(row.code); setUser(row.user); setEmployeeId(row.employeeId || ""); setPayrollToEmployee(row.payrollToEmployee === true); setRate(String(row.rate));
                     }
+                    setFormOpen(true);
                   }}>تعديل</Action>
                   <Action kind="danger" onClick={() => run(isUserRow ? "user.toggle" : "seller.toggle", isUserRow ? { userId: row.id, off: !row.off } : { sellerId: row.id, off: !row.off })}>
                     {row.off ? "تفعيل" : "إيقاف"}
@@ -7205,6 +7254,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
   }
 
   function ShiftScreen() {
+    const [openShiftFormOpen, setOpenShiftFormOpen] = useState(false);
     const posDevices = Array.isArray(posSettings.devices) ? posSettings.devices as Array<{id:string;name:string;branchId:string;treasuryId:string;sessionMode?:"custody"|"drawer";active?:boolean}> : [];
     const activePosDevices = posDevices.filter((device) => device.active !== false);
     const [cashier, setCashier] = useState(username || "");
@@ -7354,6 +7404,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         } : {})
       })) {
         setOpeningCash("0");
+        setOpenShiftFormOpen(false);
         feedback("تم فتح الوردية وربطها بالكاشير والفرع" + (selectedDevice ? " وجهاز " + selectedDevice.name : "") + ".");
       }
     };
@@ -7407,7 +7458,10 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         ["أجهزة نقاط البيع النشطة", activePosDevices.length]
       ]} />
       {!activePosDevices.length && <div className="erp-message">لم يتم إعداد أجهزة نقاط البيع بعد. أضف جهازًا من الإعدادات ← نقاط البيع، واربطه بصندوق نقاط بيع نقديًا.</div>}
-      {canAddPosSessions && <Panel title="فتح وردية كاشير" hint="تسجيل الكاشير والفرع والجهاز وعهدة البداية">
+      {canAddPosSessions && <Panel title="الورديات">
+        <div className="erp-form-actions"><Action type="button" onClick={() => setOpenShiftFormOpen(true)}>＋ فتح وردية كاشير</Action></div>
+      </Panel>}
+      {canAddPosSessions && openShiftFormOpen && <ErpModal title="فتح وردية كاشير" description="سجّل الكاشير والفرع والجهاز وعهدة البداية قبل بدء البيع." onClose={() => setOpenShiftFormOpen(false)}>
         <form className="erp-form-grid" onSubmit={openShift}>
           <Field label="اسم الكاشير"><TextInput value={cashier} onChange={(event) => setCashier(event.target.value)} required /></Field>
           <Field label="الفرع"><SelectInput value={branchId} onChange={(event) => {setBranchId(event.target.value);setDeviceId("");setOpeningTreasuryId("");}} required>{activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field>
@@ -7416,9 +7470,9 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           {previousDrawerShift && <div className="erp-message">وضع Drawer: رصيد الدرج المتبقي بعد التسليم من الجلسة السابقة هو {formatMoney(previousDrawerShift.drawerCarryForward ?? previousDrawerShift.closingCash ?? 0)}، وسيُستخدم تلقائيًا دون سحب عهدة جديدة.</div>}
           {selectedPosTill && Number(openingCash) > 0 && !previousDrawerShift && <Field label="الخزينة مصدر عهدة البداية"><SelectInput value={openingTreasuryId} onChange={(event) => setOpeningTreasuryId(event.target.value)} required><option value="">اختر خزينة الصرف</option>{openingTreasuries.map((treasury) => <option key={treasury.id} value={treasury.id}>{treasury.name} · {treasury.code}</option>)}</SelectInput></Field>}
           {selectedPosTill && <div className="erp-message">صندوق الجهاز: {selectedPosTill.name}. {previousDrawerShift ? "سيبدأ الدرج برصيده المرحّل من الجلسة السابقة دون إنشاء تحويل عهدة جديد." : "ستُسجل عهدة البداية كتحويل داخلي إلى صندوق الجهاز."}</div>}
-          <div className="erp-form-actions"><Action type="submit">فتح الوردية</Action></div>
+          <div className="erp-form-actions"><Action type="button" kind="secondary" onClick={() => setOpenShiftFormOpen(false)}>إلغاء</Action><Action type="submit">فتح الوردية</Action></div>
         </form>
-      </Panel>}
+      </ErpModal>}
       <Panel title="الورديات المفتوحة" hint="كل فاتورة بيع تُربط بالوردية والجهاز والكاشير">
         <DataTable headers={["رقم الجلسة","الكاشير","الفرع","الجهاز","وقت الفتح","عهدة البداية","مبيعات نقدية","النقدية المتوقعة","الإجراء"]}>
           {openShifts.map((shift) => <tr key={shift.id}>
@@ -7429,7 +7483,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           </tr>)}
           {!openShifts.length && <Empty>لا توجد ورديات مفتوحة.</Empty>}
         </DataTable>
-        {selectedClosingShift && canEditPosSessions && <form className="erp-form-grid" onSubmit={closeShift}>
+        {selectedClosingShift && canEditPosSessions && <ErpModal title={"إغلاق وتسوية الوردية " + (selectedClosingShift.code || selectedClosingShift.id.slice(-8))} description="راجع النقدية الفعلية ووزّع عهدة الإغلاق على الوجهات قبل التأكيد." onClose={() => setClosingShiftId("")} wide><form className="erp-form-grid" onSubmit={closeShift}>
           <h3>إغلاق الجلسة {selectedClosingShift.code || selectedClosingShift.id.slice(-8)}</h3>
           <Field label="الكاشير"><TextInput value={selectedClosingShift.cashier} readOnly /></Field>
           <Field label="الجهاز"><TextInput value={selectedClosingShift.deviceName || "غير محدد"} readOnly /></Field>
@@ -7452,8 +7506,8 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
             {selectedClosingShift.deviceMode==="drawer" && <small className="erp-muted">سيُرحّل هذا المبلغ تلقائيًا إلى الجلسة التالية على الجهاز نفسه.</small>}
           </section>}
           <Field label="ملاحظات التسوية"><TextInput value={closingNotes} onChange={(event) => setClosingNotes(event.target.value)} /></Field>
-          <div className="erp-form-actions"><Action type="submit">تأكيد الإغلاق وترحيل العهدة</Action><Action kind="secondary" type="button" onClick={() => setClosingShiftId("")}>إلغاء</Action></div>
-        </form>}
+          <div className="erp-form-actions"><Action type="button" kind="secondary" onClick={() => setClosingShiftId("")}>إلغاء</Action><Action type="submit">تأكيد الإغلاق وترحيل العهدة</Action></div>
+        </form></ErpModal>}
       </Panel>
       <Panel title="سجل الجلسات المغلقة">
         <DataTable headers={["رقم الجلسة","الكاشير","الفرع","الجهاز","وقت الفتح","وقت الإغلاق","المتوقع","الفعلي","الفرق","وجهات التسليم","ملاحظات","التفاصيل"]}>
@@ -7558,8 +7612,10 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const [accountName, setAccountName] = useState("");
     const [accountParent, setAccountParent] = useState("");
     const [editingAccount, setEditingAccount] = useState("");
+    const [accountFormOpen, setAccountFormOpen] = useState(false);
     const [treasuryName, setTreasuryName] = useState("");
     const [editingTreasuryId, setEditingTreasuryId] = useState("");
+    const [treasuryFormOpen, setTreasuryFormOpen] = useState(false);
     const [treasuryCode, setTreasuryCode] = useState("1101");
     const [treasuryType, setTreasuryType] = useState<"cash" | "bank" | "wallet">("cash");
     const [treasuryCategory, setTreasuryCategory] = useState<"cash" | "bank" | "wallet" | "employee" | "pos">("cash");
@@ -7573,6 +7629,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const [centerName, setCenterName] = useState("");
     const [centerParentId, setCenterParentId] = useState("");
     const [editingCenterId, setEditingCenterId] = useState("");
+    const [centerFormOpen, setCenterFormOpen] = useState(false);
     const [centerActive, setCenterActive] = useState(true);
     const [journalBranchId, setJournalBranchId] = useState(selectedBranchId || activeBranches[0]?.id || "");
     const [periodName, setPeriodName] = useState("");
@@ -7697,36 +7754,39 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const saveAccount = async (event: FormEvent) => {
       event.preventDefault();
       if (!(await run("finance.account.save", { originalCode: editingAccount, account: { code: accountCode, name: accountName, parent: accountParent, active: true } }))) return;
-      setAccountCode(""); setAccountName(""); setAccountParent(""); setEditingAccount("");
+      setAccountCode(""); setAccountName(""); setAccountParent(""); setEditingAccount(""); setAccountFormOpen(false);
     };
+    const startAccountCreate = () => { setAccountCode(""); setAccountName(""); setAccountParent(""); setEditingAccount(""); setAccountFormOpen(true); };
     const saveTreasury = async (event: FormEvent) => {
       event.preventDefault();
       const assignedBranches = treasuryType === "bank" ? treasuryBranches : [treasuryBranch];
       if (!assignedBranches.length) return feedback("حدد فرعًا واحدًا على الأقل لإتاحة الحساب البنكي.", "error");
       if (!(await run("finance.treasury.save", { treasury: { id: editingTreasuryId || makeId(), name: treasuryName, code: treasuryCode, type: treasuryType, category: treasuryCategory, branchId: assignedBranches[0], branchIds: assignedBranches, receive: treasuryReceive, issue: treasuryIssue, active: editingTreasuryId ? snapshot.treasuries.find((entry) => entry.id === editingTreasuryId)?.active !== false : true } }))) return;
-      setTreasuryName(""); setEditingTreasuryId("");
+      setTreasuryName(""); setEditingTreasuryId(""); setTreasuryFormOpen(false);
     };
     const editTreasury = (treasury: ShopSnapshot["treasuries"][number]) => {
       const category = (treasury.category || (treasury.type === "bank" ? "bank" : treasury.type === "wallet" ? "wallet" : "cash")) as "cash" | "bank" | "wallet" | "employee" | "pos";
       setEditingTreasuryId(treasury.id); setTreasuryName(treasury.name); setTreasuryCode(treasury.code);
       setTreasuryType(treasury.type); setTreasuryCategory(category); setTreasuryTab(category);
       setTreasuryBranch(treasury.branchId); setTreasuryBranches(treasury.branchIds?.length ? treasury.branchIds : [treasury.branchId]);
-      setTreasuryReceive(treasury.receive); setTreasuryIssue(treasury.issue);
+      setTreasuryReceive(treasury.receive); setTreasuryIssue(treasury.issue); setTreasuryFormOpen(true);
     };
+    const startTreasuryCreate = () => { clearTreasuryForm(); setTreasuryCategory(treasuryTab); setTreasuryType(treasuryTab === "bank" ? "bank" : treasuryTab === "wallet" ? "wallet" : "cash"); setTreasuryCode(treasuryTab === "wallet" ? "1103" : treasuryTab === "bank" ? "1102" : "1101"); setTreasuryFormOpen(true); };
     const clearTreasuryForm = () => {
       setEditingTreasuryId(""); setTreasuryName(""); setTreasuryCode(treasuryCategory === "wallet" ? "1103" : treasuryCategory === "bank" ? "1102" : "1101");
-      setTreasuryReceive(true); setTreasuryIssue(true);
+      setTreasuryReceive(true); setTreasuryIssue(true); setTreasuryFormOpen(false);
     };
     const saveCenter = async (event: FormEvent) => {
       event.preventDefault();
       if (!(await run("finance.center.save", { center: { id: editingCenterId || makeId(), code: centerCode, name: centerName, parentId: centerParentId || undefined, active: centerActive } }))) return;
-      setCenterCode(""); setCenterName(""); setCenterParentId(""); setEditingCenterId(""); setCenterActive(true);
+      setCenterCode(""); setCenterName(""); setCenterParentId(""); setEditingCenterId(""); setCenterActive(true); setCenterFormOpen(false);
     };
+    const startCenterCreate = () => { setCenterCode(""); setCenterName(""); setCenterParentId(""); setEditingCenterId(""); setCenterActive(true); setCenterFormOpen(true); };
     const editCenter = (center: ShopSnapshot["costCenters"][number]) => {
-      setEditingCenterId(center.id); setCenterCode(center.code); setCenterName(center.name); setCenterParentId(center.parentId || ""); setCenterActive(center.active);
+      setEditingCenterId(center.id); setCenterCode(center.code); setCenterName(center.name); setCenterParentId(center.parentId || ""); setCenterActive(center.active); setCenterFormOpen(true);
     };
     const beginSubCenter = (parent: ShopSnapshot["costCenters"][number]) => {
-      setEditingCenterId(""); setCenterCode(""); setCenterName(""); setCenterParentId(parent.id); setCenterActive(true);
+      setEditingCenterId(""); setCenterCode(""); setCenterName(""); setCenterParentId(parent.id); setCenterActive(true); setCenterFormOpen(true);
     };
     const centerRows = (parentId?: string, depth = 0): ReactNode[] => (snapshot.costCenters || []).filter((center) => (center.parentId || "") === (parentId || "")).map((center) => <Fragment key={center.id}>
       <tr><td>{center.code}</td><td><span style={{paddingInlineStart:depth*18}}>{depth ? "↳ " : ""}{center.name}</span></td><td>{center.active ? "نشط" : "موقوف"}</td><td><Action kind="secondary" onClick={() => editCenter(center)}>تعديل</Action> <Action kind="secondary" onClick={() => beginSubCenter(center)}>+ فرعي</Action> <Action kind="secondary" onClick={() => void run("finance.center.save", { center: { ...center, active: !center.active } })}>{center.active ? "إيقاف" : "تفعيل"}</Action> <Action kind="danger" onClick={() => void run("finance.center.delete", { centerId: center.id })}>حذف</Action></td></tr>
@@ -7751,7 +7811,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       return own + sum(accounts.filter((a) => a.parent === code).map((a) => accountBalance(a.code)));
     };
     const treeRows = (parent: string, depth = 0): ReactNode[] => accounts.filter((a) => a.parent === parent).map((a) => <Fragment key={a.code}>
-      <tr><td><span style={{ paddingInlineStart: depth * 18 }}>{a.code} · {a.name}</span></td><td>{fmt(accountBalance(a.code))}</td><td>{a.active ? "نشط" : "موقوف"}</td><td><Action kind="secondary" onClick={() => setStatementCode(a.code)}>كشف</Action> <Action kind="secondary" onClick={() => { setEditingAccount(a.code); setAccountCode(a.code); setAccountName(a.name); setAccountParent(a.parent); setTab("accounts"); }}>تعديل</Action> <Action kind="danger" onClick={() => run("finance.account.delete", { code: a.code })}>حذف</Action></td></tr>
+      <tr><td><span style={{ paddingInlineStart: depth * 18 }}>{a.code} · {a.name}</span></td><td>{fmt(accountBalance(a.code))}</td><td>{a.active ? "نشط" : "موقوف"}</td><td><Action kind="secondary" onClick={() => setStatementCode(a.code)}>كشف</Action> <Action kind="secondary" onClick={() => { setEditingAccount(a.code); setAccountCode(a.code); setAccountName(a.name); setAccountParent(a.parent); setAccountFormOpen(true); setTab("accounts"); }}>تعديل</Action> <Action kind="danger" onClick={() => run("finance.account.delete", { code: a.code })}>حذف</Action></td></tr>
       {treeRows(a.code, depth + 1)}
     </Fragment>);
     const nav = [["transactions", "المعاملات المالية"], ["requisitions", "الأذونات المالية"], ["treasuries", "الخزائن"], ["journal", "قيود اليومية"], ["accounts", "شجرة الحسابات"], ["centers", "مراكز التكلفة"], ["periods", "الفترات المغلقة"]];
@@ -7857,13 +7917,13 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           </div>
         </>}
         {tab === "journal" && <>
-          <div className="erp-finance-toolbar"><Field label="بحث في القيود"><TextInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder="رقم القيد أو البيان أو المصدر" /></Field><Action onClick={() => setShowEntry((v) => !v)}>{showEntry ? "إغلاق نموذج القيد" : "+ إضافة قيد يومية"}</Action></div>
+          <div className="erp-finance-toolbar"><Field label="بحث في القيود"><TextInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder="رقم القيد أو البيان أو المصدر" /></Field><Action onClick={() => { setLines([emptyJournalLine(), emptyJournalLine()]); setDate(today()); setDescription(""); setApprovalRequired(false); setShowEntry(true); }}>＋ إضافة قيد يومية</Action></div>
           <div className="erp-form-grid">
             <Field label="من تاريخ"><TextInput type="date" value={journalFrom} onChange={(event) => setJournalFrom(event.target.value)} /></Field>
             <Field label="إلى تاريخ"><TextInput type="date" value={journalTo} onChange={(event) => setJournalTo(event.target.value)} /></Field>
             <Field label="الحالة"><SelectInput value={journalStatus} onChange={(event) => setJournalStatus(event.target.value)}><option value="all">كل الحالات</option><option value="تمت">مرحلة</option><option value="معلق">معلقة</option><option value="مرفوض">مرفوضة</option></SelectInput></Field>
           </div>
-          {showEntry && <form className="erp-finance-entry" onSubmit={saveEntry}>
+          {showEntry && <ErpModal title="إضافة قيد يومية" description="أدخل أطراف القيد بحيث يتساوى إجمالي المدين مع إجمالي الدائن." onClose={() => setShowEntry(false)} wide><form className="erp-finance-entry" onSubmit={saveEntry}>
             <div className="erp-form-grid"><Field label="التاريخ"><TextInput type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></Field><Field label="الفرع"><SelectInput value={journalBranchId} onChange={(e)=>setJournalBranchId(e.target.value)}><option value="">بدون تحديد فرع</option>{activeBranches.map((branch)=><option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field><Field label="البيان"><TextInput value={description} onChange={(e) => setDescription(e.target.value)} /></Field><label className="erp-finance-check"><input type="checkbox" checked={approvalRequired} onChange={(e) => setApprovalRequired(e.target.checked)} /> يتطلب اعتمادًا قبل الترحيل</label></div>
             <DataTable headers={enableCostCenters ? ["الحساب", "مراكز التكلفة / النسب", "البيان", "مدين", "دائن", ""] : ["الحساب", "البيان", "مدين", "دائن", ""]}>
               {lines.map((line, index) => <tr key={index}>
@@ -7876,33 +7936,37 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
               </tr>)}
             </DataTable>
             <div className="erp-finance-total"><span>المدين: {fmt(debitTotal)}</span><span>الدائن: {fmt(creditTotal)}</span><b>{Math.abs(debitTotal-creditTotal)<0.001 && debitTotal>0 ? "القيد متزن" : "القيد غير متزن"}</b></div>
-            <div className="erp-form-actions"><Action type="button" kind="secondary" onClick={() => setLines((old) => [...old, emptyJournalLine()])}>+ إضافة سطر</Action><Action type="submit">حفظ وترحيل القيد</Action></div>
-          </form>}
+            <div className="erp-form-actions"><Action type="button" kind="secondary" onClick={() => setLines((old) => [...old, emptyJournalLine()])}>+ إضافة سطر</Action><Action type="button" kind="secondary" onClick={clearEntry}>إلغاء</Action><Action type="submit">حفظ وترحيل القيد</Action></div>
+          </form></ErpModal>}
           <DataTable headers={["رقم القيد اليومي", "المصدر / البيان", "المرجع", "التاريخ", "المبلغ", "الحالة"]}>
             {journals.map((entry) => <tr key={entry.id}><td>{entry.no}</td><td>{entry.description || entry.source}</td><td>{journalReference(entry)}</td><td>{dateText(entry.date)}</td><td>{fmt(entry.total)}</td><td>{entry.status}</td></tr>)}
             {!journals.length && <Empty>لا توجد قيود يومية تطابق البحث والفترة والحالة المحددة.</Empty>}
           </DataTable>
         </>}
         {tab === "accounts" && <>
+          <div className="erp-form-actions"><Action type="button" onClick={startAccountCreate}>＋ إضافة حساب</Action></div>
+          {accountFormOpen && <ErpModal title={editingAccount ? "تعديل الحساب" : "إضافة حساب"} onClose={() => setAccountFormOpen(false)}>
           <form className="erp-form-grid" onSubmit={saveAccount}>
             <Field label="كود الحساب"><TextInput value={accountCode} onChange={(e) => setAccountCode(e.target.value)} required disabled={!!editingAccount} /></Field>
             <Field label="اسم الحساب"><TextInput value={accountName} onChange={(e) => setAccountName(e.target.value)} required /></Field>
             <Field label="الحساب الرئيسي"><SelectInput value={accountParent} onChange={(e) => setAccountParent(e.target.value)}><option value="">حساب رئيسي</option>{accounts.filter((a) => a.active && a.code !== editingAccount).map((a) => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</SelectInput></Field>
-            <div className="erp-form-actions"><Action type="submit">{editingAccount ? "حفظ التعديل" : "إضافة حساب"}</Action>{editingAccount && <Action type="button" kind="secondary" onClick={() => { setEditingAccount(""); setAccountCode(""); setAccountName(""); setAccountParent(""); }}>إلغاء التعديل</Action>}</div>
-          </form>
+            <div className="erp-form-actions"><Action type="button" kind="secondary" onClick={() => setAccountFormOpen(false)}>إلغاء</Action><Action type="submit">{editingAccount ? "حفظ التعديل" : "حفظ الحساب"}</Action></div>
+          </form></ErpModal>}
           <DataTable headers={["الحساب", "الرصيد", "الحالة", "الإجراءات"]}>{treeRows("")}{!accounts.length && <Empty />}</DataTable>
           {statementCode && <Panel title={"كشف حساب · " + (accounts.find((a) => a.code === statementCode)?.name || statementCode)}><Action kind="secondary" onClick={() => setStatementCode("")}>إغلاق الكشف</Action><DataTable headers={["القيد", "التاريخ", "البيان", "مدين", "دائن"]}>{(snapshot.journalEntries || []).filter((entry) => entry.status === "تمت").flatMap((entry) => entry.lines.filter((line) => line.account === statementCode).map((line) => <tr key={entry.id + statementCode}><td>{entry.no}</td><td>{dateText(entry.date)}</td><td>{line.note || entry.description}</td><td>{fmt(line.debit)}</td><td>{fmt(line.credit)}</td></tr>))}</DataTable></Panel>}
         </>}
         {tab === "treasuries" && <>
           <div className="erp-finance-tabs">{[["cash", "الخزائن النقدية"], ["bank", "الحسابات البنكية"], ["wallet", "المحافظ الإلكترونية"], ["employee", "عهد الموظفين"], ["pos", "صناديق نقاط البيع"]].map(([key, label]) => <button type="button" key={key} className={treasuryTab === key ? "active" : ""} onClick={() => { const category = key as "cash" | "bank" | "wallet" | "employee" | "pos"; setTreasuryTab(category); setSelectedTreasuryLedgerId(""); setTreasuryCategory(category); setTreasuryType(category === "bank" ? "bank" : category === "wallet" ? "wallet" : "cash"); setTreasuryCode(category === "wallet" ? "1103" : category === "bank" ? "1102" : "1101"); setTreasuryReceive(true); setTreasuryIssue(true); }}>{label}</button>)}</div>
-          <form className="erp-form-grid" onSubmit={saveTreasury}>
+          <div className="erp-form-actions"><Action type="button" onClick={startTreasuryCreate}>＋ إضافة خزينة / بنك</Action></div>
+          {treasuryFormOpen && <ErpModal title={editingTreasuryId ? "تعديل الخزينة / الحساب" : "إضافة خزينة / بنك"} description="حدد الحساب المحاسبي والفرع وأذونات الاستلام والصرف." onClose={clearTreasuryForm} wide>
+          <form id="finance-treasury-form" className="erp-form-grid" onSubmit={saveTreasury}>
             <div className="erp-message" style={{gridColumn:"1 / -1"}}>أنت الآن تضيف إلى قسم: {treasuryTab === "pos" ? "صناديق نقاط البيع" : treasuryTab === "employee" ? "عهد الموظفين" : treasuryTab === "bank" ? "الحسابات البنكية" : treasuryTab === "wallet" ? "المحافظ الإلكترونية" : "الخزائن النقدية"}. اختر الحساب المحاسبي والفرع، ثم فعّل أذونات الاستلام والصرف حسب الاستخدام.</div>
             <Field label="اسم الخزنة / الصندوق / العهدة"><TextInput value={treasuryName} onChange={(e) => setTreasuryName(e.target.value)} required /></Field>
             <Field label="قسم الخزينة / الصندوق"><SelectInput value={treasuryCategory} onChange={(e) => { const category = e.target.value as "cash" | "bank" | "wallet" | "employee" | "pos"; setTreasuryTab(category); setTreasuryCategory(category); setTreasuryType(category === "bank" ? "bank" : category === "wallet" ? "wallet" : "cash"); setTreasuryCode(category === "wallet" ? "1103" : category === "bank" ? "1102" : "1101"); }}><option value="cash">خزينة نقدية</option><option value="bank">حساب بنكي</option><option value="wallet">محفظة إلكترونية</option><option value="employee">عهدة موظف</option><option value="pos">صندوق نقطة بيع</option></SelectInput></Field>
             <Field label="الحساب المحاسبي"><SelectInput value={treasuryCode} onChange={(e) => setTreasuryCode(e.target.value)}>{leafAccounts.map((a) => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</SelectInput></Field>
             {treasuryType === "bank" ? <div className="erp-field" style={{gridColumn:"1 / -1",display:"grid",gap:8}}><b>الفروع المسموح لها باستخدام الحساب البنكي</b>{activeBranches.map((branch)=><label key={branch.id} className="erp-finance-check"><input type="checkbox" checked={treasuryBranches.includes(branch.id)} onChange={(event)=>setTreasuryBranches(old=>event.target.checked?Array.from(new Set([...old,branch.id])):old.filter(id=>id!==branch.id))}/>{branch.n}</label>)}</div> : <Field label="الفرع"><SelectInput value={treasuryBranch} onChange={(e) => setTreasuryBranch(e.target.value)}>{activeBranches.map((b) => <option key={b.id} value={b.id}>{b.n}</option>)}</SelectInput></Field>}<label className="erp-finance-check"><input type="checkbox" checked={treasuryReceive} onChange={(e) => setTreasuryReceive(e.target.checked)} /> أذونات الاستلام</label><label className="erp-finance-check"><input type="checkbox" checked={treasuryIssue} onChange={(e) => setTreasuryIssue(e.target.checked)} /> أذونات الصرف</label>
-            <div className="erp-form-actions"><Action type="submit">{editingTreasuryId ? "حفظ تعديل الخزينة" : "إضافة خزنة / بنك"}</Action>{editingTreasuryId && <Action type="button" kind="secondary" onClick={clearTreasuryForm}>إلغاء التعديل</Action>}</div>
-          </form>
+            <div className="erp-form-actions"><Action type="button" kind="secondary" onClick={clearTreasuryForm}>إلغاء</Action><Action type="submit">حفظ الخزينة</Action></div>
+          </form></ErpModal>}
           <DataTable headers={["الاسم", "القسم", "الحساب", "الفروع المتاحة", "الرصيد", "الصلاحيات", "إجراءات"]}>{(snapshot.treasuries || []).filter((t) => (t.category || (t.type === "bank" ? "bank" : t.type === "wallet" ? "wallet" : "cash")) === treasuryTab).map((t) => <tr key={t.id}><td>{t.name}</td><td>{t.category === "employee" ? "عهدة موظف" : t.category === "pos" ? "صندوق نقطة بيع" : t.type === "wallet" ? "محفظة إلكترونية" : t.type === "bank" ? "حساب بنكي" : "خزينة نقدية"}</td><td>{t.code}{snapshot.treasuries.some((other) => other.id !== t.id && other.code === t.code) && <small style={{display:"block",color:"#b42318"}}>تنبيه: كود الحساب مشترك؛ عدّل الخزينة إلى حساب مستقل لفصل الرصيد.</small>}</td><td>{(t.type === "bank" && t.branchIds?.length ? t.branchIds : [t.branchId]).map((id)=>snapshot.branches.find((b)=>b.id===id)?.n).filter(Boolean).join("، ") || "—"}</td><td>{fmt(accountBalance(t.code))}</td><td>{t.receive ? "استلام" : ""} {t.issue ? "صرف" : ""}</td><td><Action type="button" kind="secondary" onClick={() => editTreasury(t)}>تعديل / نقل للقسم الصحيح</Action> <Action type="button" kind="secondary" onClick={() => setSelectedTreasuryLedgerId(t.id)}>سجل الحركات</Action></td></tr>)}{!(snapshot.treasuries || []).some((t) => (t.category || (t.type === "bank" ? "bank" : t.type === "wallet" ? "wallet" : "cash")) === treasuryTab) && <Empty>{treasuryTab === "pos" ? "لا توجد صناديق نقاط بيع بعد. أضف صندوقًا هنا بحساب مستقل، ثم اربطه بجهاز من إعدادات نقاط البيع." : treasuryTab === "employee" ? "لا توجد عهد موظفين بعد. أضف عهدة باسم الموظف واربطها بحساب مستقل وحدد الفرع وأذونات الاستلام والصرف." : "لا توجد سجلات في هذا القسم."}</Empty>}</DataTable>
           {selectedTreasuryLedger && <Panel title={"سجل حركات · " + selectedTreasuryLedger.name} hint={"الحساب المحاسبي " + selectedTreasuryLedger.code + (snapshot.treasuries.some((other) => other.id !== selectedTreasuryLedger.id && other.code === selectedTreasuryLedger.code) ? " · تنبيه: الحساب مشترك ويجب تخصيص حساب مستقل" : " · الرصيد " + fmt(accountBalance(selectedTreasuryLedger.code)))}>
             <div className="erp-form-actions"><Action type="button" kind="secondary" onClick={() => setSelectedTreasuryLedgerId("")}>إغلاق السجل</Action></div>
@@ -7984,14 +8048,16 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         </>}
         {tab === "centers" && <>
           {!enableCostCenters ? <div className="erp-message">مراكز التكلفة غير مفعّلة. فعّلها من الإعدادات ← المحاسبة ثم احفظ الإعدادات قبل إنشاء المراكز أو استخدامها.</div> : <>
+            <div className="erp-form-actions"><Action type="button" onClick={startCenterCreate}>＋ إضافة مركز تكلفة</Action></div>
+            {centerFormOpen && <ErpModal title={editingCenterId ? "تعديل مركز التكلفة" : centerParentId ? "إضافة مركز فرعي" : "إضافة مركز رئيسي"} onClose={() => setCenterFormOpen(false)}>
             <form className="erp-form-grid" onSubmit={saveCenter}>
               <Field label="نوع المركز"><SelectInput value={centerParentId ? "child" : "main"} onChange={(event) => setCenterParentId(event.target.value === "child" ? centerParentId || snapshot.costCenters.find((center) => center.active && !center.parentId)?.id || "" : "")}><option value="main">رئيسي</option><option value="child">فرعي</option></SelectInput></Field>
               <Field label="المركز الرئيسي"><SelectInput value={centerParentId} onChange={(event) => setCenterParentId(event.target.value)}><option value="">بدون · مركز رئيسي</option>{(snapshot.costCenters || []).filter((center) => center.active && center.id !== editingCenterId).map((center) => <option key={center.id} value={center.id}>{center.code} · {center.name}</option>)}</SelectInput></Field>
               <Field label="كود المركز (اختياري)"><TextInput value={centerCode} onChange={(event) => setCenterCode(event.target.value)} placeholder="يُنشأ تلقائيًا عند تركه فارغًا" /></Field>
               <Field label="اسم مركز التكلفة"><TextInput value={centerName} onChange={(event) => setCenterName(event.target.value)} required /></Field>
               <Field label="الحالة"><SelectInput value={centerActive ? "active" : "inactive"} onChange={(event) => setCenterActive(event.target.value === "active")}><option value="active">نشط</option><option value="inactive">موقوف</option></SelectInput></Field>
-              <div className="erp-form-actions"><Action type="submit">{editingCenterId ? "حفظ التعديل" : centerParentId ? "إضافة مركز فرعي" : "إضافة مركز رئيسي"}</Action><Action type="button" kind="secondary" onClick={() => { setEditingCenterId(""); setCenterCode(""); setCenterName(""); setCenterParentId(""); setCenterActive(true); }}>تفريغ النموذج</Action></div>
-            </form>
+              <div className="erp-form-actions"><Action type="button" kind="secondary" onClick={() => setCenterFormOpen(false)}>إلغاء</Action><Action type="submit">{editingCenterId ? "حفظ التعديل" : centerParentId ? "حفظ المركز الفرعي" : "حفظ المركز الرئيسي"}</Action></div>
+            </form></ErpModal>}
             <DataTable headers={["الكود", "مركز التكلفة", "الحالة", "الإجراءات"]}>{centerRows()}{!(snapshot.costCenters || []).length && <Empty>لا توجد مراكز تكلفة. أضف مركزًا رئيسيًا ثم أضف المراكز الفرعية تحته.</Empty>}</DataTable>
           </>}
         </>}
@@ -8123,13 +8189,13 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     if (page === "المالية والمحاسبة") return <Stable.FinanceAccountingScreen />;
     if (page === "عروض الأسعار") return <Stable.QuotesScreen />;
     if (page === "إضافة طلب شراء") return <Stable.PurchaseOrderScreen />;
-    if (page === "إضافة فاتورة") return <Stable.InvoiceScreen key={page} name="المبيعات" initialEditorOpen accessToken={authSession?.localUser ? (authSession.remoteStaff ? authSession.token : authSession.deviceOwner ? authSession.deviceToken || "" : "") : authSession?.token || authSession?.deviceToken || ""} />;
+    if (page === "إضافة فاتورة") return <Stable.InvoiceScreen key="المبيعات" name="المبيعات" accessToken={authSession?.localUser ? (authSession.remoteStaff ? authSession.token : authSession.deviceOwner ? authSession.deviceToken || "" : "") : authSession?.token || authSession?.deviceToken || ""} />;
     if (page === "المبيعات" || page === "المشتريات" || page === "مرتجع مبيعات" || page === "مرتجع مشتريات") return <Stable.InvoiceScreen name={page} accessToken={authSession?.localUser ? (authSession.remoteStaff ? authSession.token : authSession.deviceOwner ? authSession.deviceToken || "" : "") : authSession?.token || authSession?.deviceToken || ""} />;
     if (page === "السداد") return <Stable.VoucherScreen />;
     if (page === "إضافة عملية دفع عميل") return <Stable.CustomerPaymentScreen />;
     if (page === "المنتجات") return <Stable.ItemsScreen />;
     if (page === "الموردون") return <Stable.SupplierAddScreen />;
-    if (page === "إضافة مورد") return <Stable.SupplierAddScreen initialFormOpen />;
+    if (page === "إضافة مورد") return <Stable.SupplierAddScreen />;
     if (page === "العملاء") return <Stable.CustomerAddScreen />;
     if (page === "تحويلات بين الفروع") return <Stable.TransferScreen />;
     if (page === "مخزون أول المدة") return <Stable.StockScreen mode="opening" />;

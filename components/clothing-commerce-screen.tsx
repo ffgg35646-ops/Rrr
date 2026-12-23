@@ -57,9 +57,8 @@ export default function CommerceOperationsScreen({ snapshot, onCommit, onNavigat
   const netProfit = grossProfit - expenses;
   const managementLinks: Array<{ label: string; description: string; targetPage?: string; targetTab?: string }> = [
     { label: "المخزن", description: "أرصدة المخزون وحركات الاستلام والصرف والتحويل والجرد.", targetPage: "المخزون" },
-    { label: "الموردون", description: "إدارة الموردين وأرصدتهم وسجل التعاملات.", targetPage: "العملاء والموردون" },
-    { label: "إضافة مورد", description: "تسجيل مورد جديد وبياناته التجارية والمالية.", targetPage: "إضافة مورد" },
-    { label: "حسابات الآجل", description: "أرصدة العملاء وحدود الائتمان والمتبقي على الحسابات.", targetPage: "العملاء والموردون" },
+    { label: "الموردون", description: "عرض الموردين وإضافة مورد جديد من نفس الصفحة.", targetPage: "الموردون" },
+    { label: "حسابات الآجل", description: "أرصدة العملاء وحدود الائتمان والمتبقي على الحسابات.", targetPage: "العملاء" },
     { label: "تحصيل حسابات الآجل", description: "تسجيل دفعات العملاء وربطها بالفواتير المستحقة.", targetPage: "إضافة عملية دفع عميل" },
     { label: "رأس المال والأرباح", description: "حركة رأس المال وملخص ربحية " + domainLabel + ".", targetTab: "capital" },
     { label: "الأصناف", description: "إضافة وتعديل الأصناف وأسعار البيع والتكلفة.", targetPage: "المنتجات" },

@@ -3,6 +3,7 @@
 import { useMemo, useState, type FormEvent } from "react";
 import type { ShopSnapshot } from "@/lib/shop-data";
 import { formatMoney } from "@/lib/shop-data";
+import ErpModal from "@/components/erp-modal";
 
 type Rule = {
   id: string; name: string; beneficiaryType: "seller" | "employee" | "representative" | "broker";
@@ -136,8 +137,7 @@ export default function CommissionManagementScreen({ snapshot, onCommit, selecte
       <button type="button" className="erp-action primary" onClick={() => { setDraft({ ...emptyRule(), branchId: selectedBranchId }); setTierLimit(""); setTierRate(""); setEditingRuleId(""); setShowForm(true); }}>إضافة عمولة</button>
     </div>
     {message && <div className="erp-message" role="status">{message}</div>}
-    {showForm && <section className="erp-panel">
-      <div className="erp-panel-heading"><h3>{editingRuleId ? "تعديل قاعدة العمولة" : "إضافة عمولة"}</h3><small>تُحفظ نسخة من القاعدة داخل كل استحقاق جديد.</small></div>
+    {showForm && <ErpModal title={editingRuleId ? "تعديل قاعدة العمولة" : "إضافة عمولة"} description="تُحفظ نسخة من القاعدة داخل كل استحقاق جديد." onClose={() => { setShowForm(false); setEditingRuleId(""); }} wide>
       <form className="erp-form-grid" onSubmit={saveRule}>
         <label className="erp-field"><span>اسم القاعدة</span><input value={String(draft.name || "")} onChange={e => set("name", e.target.value)} required placeholder="عمولة البائعين" /></label>
         <label className="erp-field"><span>نوع المستفيد</span><select value={String(draft.beneficiaryType || "seller")} onChange={e => { set("beneficiaryType", e.target.value); set("beneficiaryId", ""); }}><option value="seller">بائع</option><option value="employee">موظف</option><option value="representative">مندوب</option><option value="broker">وسيط</option></select></label>
@@ -152,8 +152,9 @@ export default function CommissionManagementScreen({ snapshot, onCommit, selecte
         <label className="erp-field"><span>الفرع</span><select value={String(draft.branchId || "")} onChange={e => set("branchId", e.target.value)}><option value="">كل الفروع</option>{snapshot.branches.filter(x => !x.off).map(x => <option key={x.id} value={x.id}>{x.n}</option>)}</select></label>
         <div className="erp-form-actions"><button type="submit" className="erp-action primary" disabled={busy}>{editingRuleId ? "حفظ التعديلات" : "حفظ العمولة"}</button><button type="button" className="erp-action secondary" onClick={() => { setShowForm(false); setEditingRuleId(""); }}>إلغاء</button></div>
       </form>
-      <p className="erp-muted">لربط المندوب أو الوسيط تلقائيًا بالفاتورة، اختر سجل الموظف المرتبط به؛ يجب أن يكون اسم المستخدم مرتبطًا بسجل البائع عند استخدام حساب بائع.</p>\n      <p className="erp-muted">الشرائح تُحسب على إجمالي صافي الفاتورة بعد الخصم ومن دون الضريبة؛ النسبة الأولى حتى الحد والثانية على الجزء الزائد فقط.</p>
-    </section>}
+      <p className="erp-muted">لربط المندوب أو الوسيط تلقائيًا بالفاتورة، اختر سجل الموظف المرتبط به؛ يجب أن يكون اسم المستخدم مرتبطًا بسجل البائع عند استخدام حساب بائع.</p>
+      <p className="erp-muted">الشرائح تُحسب على إجمالي صافي الفاتورة بعد الخصم ومن دون الضريبة؛ النسبة الأولى حتى الحد والثانية على الجزء الزائد فقط.</p>
+    </ErpModal>}
     <section className="erp-panel">
       <div className="erp-panel-heading"><h3>قواعد العمولات</h3><small>{rules.length} قاعدة محفوظة</small></div>
       <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>القاعدة</th><th>المستفيد</th><th>النوع</th><th>القيمة</th><th>النطاق</th><th>الأولوية</th><th>الاستحقاق</th><th>الحالة</th><th>إجراء</th></tr></thead><tbody>{rules.map(rule => <tr key={rule.id}><td>{rule.name}</td><td>{rule.beneficiaryName}</td><td>{ruleLabel(rule)}</td><td>{rule.value}{rule.calcType.includes("percent") ? "%" : " ج.م"}</td><td>{scopeLabel(rule)}</td><td>{rule.priority}</td><td>{rule.accrualAt === "sale" ? "عند البيع" : "عند التحصيل"}</td><td>{rule.active ? "نشطة" : "موقوفة"}</td><td><button className="erp-action secondary" onClick={() => startEdit(rule)}>تعديل</button> <button className="erp-action secondary" onClick={() => void commit("commission.rule.toggle", { ruleId: rule.id, active: !rule.active }, rule.active ? "تم إيقاف القاعدة." : "تم تفعيل القاعدة.")}>{rule.active ? "إيقاف" : "تفعيل"}</button></td></tr>)}{!rules.length && <tr><td colSpan={9} className="erp-empty">لا توجد قواعد عمولات. اضغط «إضافة عمولة» لإنشاء أول قاعدة.</td></tr>}</tbody></table></div>
