@@ -2365,9 +2365,8 @@ export default function HomePage() {
                   </section>
                 )}
 
-                <div className={"homepage-utility-cards" + (!isDesktopApp ? " has-download has-two-cards" : "")}>
-                {!isDesktopApp && (
-                  <section className="support-contact-card" aria-label="التواصل مع الدعم">
+                <div className="homepage-utility-cards">
+                <section className="support-contact-card" aria-label="التواصل مع الدعم">
                     <div className="support-contact-copy">
                       <strong>تواصل معنا</strong>
                       <span>نحن هنا لمساعدتك — اختر وسيلة التواصل المناسبة.</span>
@@ -2402,9 +2401,7 @@ export default function HomePage() {
                       <span className="support-contact-unavailable">بيانات التواصل غير متاحة حاليًا.</span>
                     )}
                   </section>
-                )}
 
-                {!isDesktopApp && (
                   <a
                     className="dashboard-download-link"
                     href="https://github.com/ffgg35646-ops/Rrr/releases/latest/download/RRR-Windows-Portable.exe"
@@ -2418,8 +2415,7 @@ export default function HomePage() {
                       <small>نسخة Windows المحمولة — تشغيل مباشر دون تثبيت</small>
                     </span>
                   </a>
-                )}
-                {domainAllowsPage("ملاحظاتي") && roleAllowsPage("ملاحظاتي") && (
+                {domainAllowsPage("ملاحظاتي")} && roleAllowsPage("ملاحظاتي") && (
                   <button
                     type="button"
                     className="dashboard-notes-card"
