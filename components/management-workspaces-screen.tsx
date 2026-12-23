@@ -133,6 +133,7 @@ export default function ManagementWorkspaces({ page, snapshot, onCommit, usernam
     });
     setSelectedLeadId(lead.id);
     setMessage("");
+    setLeadFormOpen(true);
   };
   const addActivity = async (event: FormEvent) => {
     event.preventDefault();
@@ -250,6 +251,7 @@ export default function ManagementWorkspaces({ page, snapshot, onCommit, usernam
       priority: task.priority, status: task.status, startDate: task.startDate,
       dueDate: task.dueDate, estimateHours: String(task.estimateHours)
     });
+    setTaskFormOpen(true);
   };
   const changeTaskStatus = async (task: ERPTask, status: ERPTask["status"]) => {
     setBusy(true); setMessage("");
