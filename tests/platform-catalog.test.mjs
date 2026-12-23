@@ -319,13 +319,13 @@ test("built-in industry domains include teachers, clinic, supermarket, farms and
     assert.ok(byKey.get(key).pageIds.includes("page:ملاحظاتي"));
   }
   assert.ok(byKey.get("teachers").pageIds.includes("page:نظام إدارة المدرسين"));
-  assert.ok(byKey.get("teachers").pageIds.includes("page:نظام إدارة الموارد البشرية (HRMS)"));
+  assert.ok(byKey.get("teachers").pageIds.includes("page:الموظفون"));
   assert.ok(byKey.get("supermarket").pageIds.includes("page:نظام الكاشير"));
   assert.ok(byKey.get("supermarket").pageIds.includes("page:المخزون"));
   assert.ok(byKey.get("farms").pageIds.includes("page:المنتجات"));
   assert.ok(byKey.get("farms").pageIds.includes("page:المشتريات"));
   assert.ok(byKey.get("factories").pageIds.includes("page:الورديات"));
-  assert.ok(byKey.get("factories").pageIds.includes("page:نظام إدارة الموارد البشرية (HRMS)"));
+  assert.ok(byKey.get("factories").pageIds.includes("page:الموظفون"));
   assert.ok(byKey.get("clinic").pageIds.includes("page:العملاء"));
 });
 
