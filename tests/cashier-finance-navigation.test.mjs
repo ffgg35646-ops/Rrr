@@ -23,6 +23,8 @@ test("cashier route opens POS and scanner resolves product, variant, unit and sc
 test("supplier list is the only supplier navigation page and add opens from within it", () => {
   assert.match(app, /"المشتريات": \[[^\]]*"الموردون"[^\]]*"السداد"/);
   assert.doesNotMatch(app, /"المشتريات": \[[^\]]*"إضافة مورد"/);
+  assert.match(app, /"المبيعات": \["إضافة فاتورة", "إضافة فاتورة بيع"\]/);
+  assert.match(app, /"المشتريات": \["إضافة فاتورة شراء"\]/);
   assert.match(app, /"الموردون": \[[^\]]*"المشتريات"/);
   assert.match(app, /"إضافة مورد": \[[^\]]*"الموردون"/);
   assert.match(app, /"الموردون":"المشتريات"/);
