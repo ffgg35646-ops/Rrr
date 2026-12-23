@@ -619,6 +619,7 @@ ipcMain.handle("rrr:print:pdf-file", async (event, payload = {}) => {
 ipcMain.handle("rrr:print:pdf", async (event, options = {}) => {
   try {
     trusted(event);
+    const hasPrintPurpose = Boolean(options.purpose || options.settings?.purpose);
     const settings = queueSafeSettings({
       ...(options.settings || {}),
       purpose: options.purpose || options.settings?.purpose || "a4"
@@ -637,14 +638,14 @@ ipcMain.handle("rrr:print:pdf", async (event, options = {}) => {
     if (choice.canceled || !choice.filePath) return { ok: false, canceled: true };
     let data;
     try {
-      await preparePageForPrinting(event.sender, settings);
+      if (hasPrintPurpose) await preparePageForPrinting(event.sender, settings);
       data = await event.sender.printToPDF({
         printBackground: true,
         preferCSSPageSize: true,
         margins: { top: 0, bottom: 0, left: 0, right: 0 }
       });
     } finally {
-      await removePrintProfile(event.sender);
+      if (hasPrintPurpose) await removePrintProfile(event.sender);
     }
     fs.writeFileSync(choice.filePath, data);
     log("تم حفظ المستند الحالي بصيغة PDF.", { purpose: settings.purpose, filePath: choice.filePath, bytes: data.length });
