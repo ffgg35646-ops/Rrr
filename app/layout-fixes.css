@@ -1666,3 +1666,359 @@ button, input, select, textarea { font-family: inherit; }
   .rrr-invoice-modal { max-height:calc(100vh - 14px); }
   .rrr-invoice-editor { gap:13px; }
 }
+
+
+/* Global responsive guardrails: keep the application inside the viewport at zoom and on phones. */
+html, body {
+  width:100%;
+  max-width:100%;
+  overflow-x:hidden;
+}
+.app-shell,
+.app-shell .main-area,
+.app-shell .main,
+.erp-workspace,
+.erp-workspace > *,
+.erp-panel,
+.erp-panel > *,
+.dashboard-content,
+.dashboard-content > *,
+.rrr-invoice-ui,
+.rrr-invoice-modal,
+.rrr-invoice-editor {
+  min-width:0;
+  max-width:100%;
+}
+.app-shell,
+.app-shell * ,
+.rrr-invoice-ui,
+.rrr-invoice-ui * {
+  box-sizing:border-box;
+}
+.app-shell img,
+.app-shell video,
+.app-shell canvas,
+.erp-workspace img,
+.erp-workspace video {
+  max-width:100%;
+}
+.app-shell input,
+.app-shell select,
+.app-shell textarea,
+.app-shell button,
+.erp-workspace input,
+.erp-workspace select,
+.erp-workspace textarea,
+.erp-workspace button {
+  max-width:100%;
+}
+.app-shell .main-area { min-width:0; }
+.app-shell .main { width:100%; min-width:0; }
+.erp-workspace { width:100%; }
+.erp-workspace .erp-page-title,
+.erp-workspace .erp-toolbar,
+.erp-workspace .erp-panel-heading,
+.erp-workspace .erp-form-actions,
+.erp-workspace .erp-actions {
+  min-width:0;
+  max-width:100%;
+}
+.erp-workspace .erp-panel,
+.erp-workspace .erp-summary,
+.erp-workspace .panel,
+.erp-workspace .modal {
+  min-width:0;
+  max-width:100%;
+}
+.erp-workspace .erp-form-grid,
+.erp-workspace .erp-summary-grid,
+.erp-workspace .erp-two-col,
+.erp-workspace .two-col,
+.erp-workspace .supplier-columns,
+.erp-workspace .supplier-two,
+.erp-workspace .supplier-contact-row,
+.erp-workspace .quote-form-row,
+.erp-workspace .quote-add-line,
+.erp-workspace .payment-form-grid,
+.erp-workspace .payment-form-grid--method,
+.erp-workspace .payment-form-grid--amount,
+.erp-workspace .payment-method-treasury,
+.erp-workspace .payment-notes-section,
+.erp-workspace .quote-convert-grid,
+.erp-workspace .quote-notes-grid {
+  min-width:0;
+}
+.erp-workspace .erp-form-grid > *,
+.erp-workspace .erp-summary-grid > *,
+.erp-workspace .erp-two-col > *,
+.erp-workspace .two-col > *,
+.erp-workspace .supplier-columns > *,
+.erp-workspace .supplier-two > *,
+.erp-workspace .quote-form-row > *,
+.erp-workspace .quote-add-line > *,
+.erp-workspace .payment-form-grid > * {
+  min-width:0;
+  max-width:100%;
+}
+.erp-workspace .erp-form-grid input,
+.erp-workspace .erp-form-grid select,
+.erp-workspace .erp-form-grid textarea,
+.erp-workspace .supplier-form input,
+.erp-workspace .supplier-form select,
+.erp-workspace .supplier-form textarea,
+.erp-workspace .quote-form input,
+.erp-workspace .quote-form select,
+.erp-workspace .quote-form textarea,
+.erp-workspace .payment-form input,
+.erp-workspace .payment-form select,
+.erp-workspace .payment-form textarea {
+  width:100%;
+  min-width:0;
+  max-width:100%;
+}
+.erp-workspace .erp-table-wrap,
+.erp-workspace .erp-purchase-lines,
+.erp-workspace .quote-table-wrap,
+.erp-workspace .quote-items-table-wrap,
+.erp-workspace .payment-table-wrap,
+.erp-workspace .table-wrap,
+.rrr-invoice-table-wrap,
+.rrr-invoice-items-table-wrap,
+.recent-panel .table-wrap {
+  width:100%;
+  min-width:0;
+  max-width:100%;
+  overflow-x:auto !important;
+  overscroll-behavior-x:contain;
+  -webkit-overflow-scrolling:touch;
+}
+.erp-workspace .erp-table-wrap table,
+.erp-workspace .erp-purchase-lines table,
+.erp-workspace .quote-table-wrap table,
+.erp-workspace .quote-items-table-wrap table,
+.erp-workspace .payment-table-wrap table,
+.erp-workspace .table-wrap table,
+.rrr-invoice-table-wrap table,
+.rrr-invoice-items-table-wrap table,
+.recent-panel .table-wrap table {
+  max-width:none;
+}
+.app-shell .topbar,
+.app-shell .topbar-right,
+.app-shell .topbar-left,
+.app-shell .topbar-quick-actions,
+.app-shell .welcome-row,
+.app-shell .welcome-tools,
+.app-shell .dashboard-overview-grid,
+.app-shell .metric-ledger,
+.app-shell .recent-panel {
+  min-width:0;
+  max-width:100%;
+}
+.app-shell .topbar { flex-wrap:wrap; }
+.app-shell .topbar-left { flex:1 1 400px; }
+.app-shell .topbar-quick-actions { flex-wrap:wrap; }
+.app-shell .welcome-row > *,
+.app-shell .welcome-tools > * { min-width:0; max-width:100%; }
+.app-shell .metric-ledger { grid-template-columns:repeat(5,minmax(0,1fr)); }
+.app-shell .dashboard-overview-grid { grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr); }
+.app-shell .recent-panel .table-wrap { overflow-x:auto !important; }
+.app-shell .recent-panel table { min-width:720px; }
+
+/* POS and other fixed two-pane workspaces must stack before their panels get cramped. */
+.erp-workspace .pos-shell {
+  grid-template-columns:minmax(0,1fr) minmax(270px,350px);
+  min-width:0;
+}
+.erp-workspace .pos-main,
+.erp-workspace .pos-side,
+.erp-workspace .pos-content,
+.erp-workspace .pos-toolbar,
+.erp-workspace .pos-products {
+  min-width:0;
+  max-width:100%;
+}
+.erp-workspace .pos-toolbar { grid-template-columns:minmax(0,1fr) minmax(0,190px); }
+.erp-workspace .pos-payment { grid-template-columns:minmax(0,1fr) minmax(110px,160px) minmax(48px,70px); }
+.erp-workspace .pos-actions { grid-template-columns:repeat(4,minmax(0,1fr)); }
+
+/* Invoice dialogs stay within the visible screen; only the line-item table scrolls sideways. */
+.rrr-invoice-overlay {
+  width:100%;
+  max-width:100%;
+  padding:clamp(7px,2vw,18px);
+}
+.rrr-invoice-modal,
+.rrr-invoice-modal.wide {
+  width:min(1160px,100%);
+  max-width:100%;
+  min-width:0;
+  max-height:calc(100dvh - 2 * clamp(7px,2vw,18px));
+}
+@supports not (height: 100dvh) {
+  .rrr-invoice-modal,
+  .rrr-invoice-modal.wide { max-height:calc(100vh - 28px); }
+}
+.rrr-invoice-editor,
+.rrr-invoice-editor > *,
+.rrr-invoice-form-grid,
+.rrr-invoice-bottom,
+.rrr-invoice-notes-files,
+.rrr-invoice-totals,
+.rrr-invoice-bottom-tabs {
+  min-width:0;
+  max-width:100%;
+}
+.rrr-invoice-form-grid { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.rrr-invoice-add-line { grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr)); }
+.rrr-invoice-action-menu > div {
+  width:min(190px,calc(100vw - 24px));
+  max-width:calc(100vw - 24px);
+  overflow-wrap:anywhere;
+}
+.rrr-invoice-modal-footer { flex-wrap:wrap; }
+.rrr-invoice-modal-footer .rrr-invoice-action { max-width:100%; }
+
+/* At laptop zoom levels and tablet widths use the same off-canvas navigation as mobile. */
+@media (max-width:1100px) {
+  .app-shell .sidebar {
+    display:none;
+    position:fixed;
+    inset:0 0 0 auto;
+    z-index:1001;
+    width:min(327px,86vw) !important;
+    max-width:86vw;
+    height:100vh;
+    height:100dvh;
+    overflow-y:auto;
+    box-shadow:-15px 0 35px rgba(20,10,38,.28);
+  }
+  .app-shell .sidebar.open { display:flex; }
+  .app-shell .main-area { margin-right:0 !important; width:100%; }
+  .app-shell .top-menu-button {
+    display:inline-flex !important;
+    align-items:center;
+    justify-content:center;
+    min-width:36px;
+    min-height:36px;
+    border:1px solid #e2e8f0;
+    border-radius:9px;
+    background:#f8fafc;
+    color:#4c3575;
+  }
+  .app-shell .topbar { gap:8px; padding-inline:14px !important; }
+  .app-shell .topbar-right,
+  .app-shell .topbar-left { flex-wrap:wrap; }
+  .app-shell .metric-ledger { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .app-shell .dashboard-overview-grid { grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); }
+  .app-shell .dashboard-overview-grid .chart-panel { grid-column:1/-1; }
+  .erp-workspace .pos-shell { grid-template-columns:minmax(0,1fr); }
+  .erp-workspace .pos-side { min-height:260px; }
+}
+@media (max-width:900px) {
+  .app-shell .main { padding:16px 14px 28px !important; }
+  .app-shell .metric-ledger { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .app-shell .dashboard-overview-grid { grid-template-columns:minmax(0,1fr); }
+  .app-shell .dashboard-overview-grid .chart-panel { grid-column:auto; }
+  .app-shell .dashboard-overview-grid > .panel { min-width:0; }
+  .erp-workspace .pos-products { grid-template-columns:repeat(auto-fill,minmax(min(100%,135px),1fr)); }
+  .erp-workspace .pos-toolbar { grid-template-columns:minmax(0,1fr); }
+  .erp-workspace .pos-payment { grid-template-columns:minmax(0,1fr) minmax(0,140px); }
+  .erp-workspace .pos-payment > :last-child { grid-column:1/-1; }
+}
+@media (max-width:760px) {
+  .app-shell .sidebar { width:min(327px,86vw) !important; }
+  .app-shell .main-area { margin-right:0 !important; }
+  .app-shell .topbar { min-height:0; padding:8px 10px !important; }
+  .app-shell .topbar-left { flex:1 1 100%; justify-content:flex-start; }
+  .app-shell .topbar-quick-actions { gap:5px; }
+  .app-shell .topbar-utility-button { min-height:30px; padding:5px 7px; }
+  .app-shell .main { padding:13px 10px 24px !important; }
+  .app-shell .welcome-row { flex-direction:column; align-items:stretch; padding:15px !important; }
+  .app-shell .welcome-tools { width:100%; flex-wrap:wrap; }
+  .app-shell .dashboard-overview-grid { grid-template-columns:minmax(0,1fr); }
+  .app-shell .metric-ledger { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px !important; }
+  .app-shell .metric-ledger .metric-card { min-height:105px; padding:11px !important; }
+  .erp-workspace .erp-page-title { flex-direction:column; align-items:stretch !important; }
+  .erp-workspace .erp-page-title > div { flex:1 1 auto; width:100%; }
+  .erp-workspace .erp-toolbar { align-items:stretch; }
+  .erp-workspace .erp-toolbar > .erp-field { flex:1 1 100%; width:100%; }
+  .erp-workspace .erp-form-grid,
+  .erp-workspace .supplier-columns,
+  .erp-workspace .supplier-two,
+  .erp-workspace .supplier-contact-row,
+  .erp-workspace .quote-form-row,
+  .erp-workspace .quote-add-line,
+  .erp-workspace .payment-form-grid,
+  .erp-workspace .payment-form-grid--method,
+  .erp-workspace .payment-form-grid--amount,
+  .erp-workspace .payment-method-treasury,
+  .erp-workspace .payment-notes-section,
+  .erp-workspace .quote-convert-grid,
+  .erp-workspace .quote-notes-grid {
+    grid-template-columns:minmax(0,1fr) !important;
+  }
+  .erp-workspace .erp-panel { padding:13px !important; }
+  .erp-workspace .erp-form-actions,
+  .erp-workspace .supplier-actions { justify-content:stretch; }
+  .erp-workspace .erp-form-actions > button,
+  .erp-workspace .supplier-actions > button { flex:1 1 140px; }
+  .erp-workspace .pos-actions { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .erp-workspace .pos-payment { grid-template-columns:minmax(0,1fr); }
+  .erp-workspace .pos-payment > :last-child { grid-column:auto; }
+  .rrr-invoice-form-grid,
+  .rrr-invoice-bottom,
+  .rrr-invoice-notes-files,
+  .rrr-invoice-tab-pane { grid-template-columns:minmax(0,1fr); }
+  .rrr-invoice-editor { padding:13px 12px 0; }
+  .rrr-invoice-items-section { padding:11px; }
+  .rrr-invoice-modal-head { padding:12px 14px; }
+  .rrr-invoice-modal-footer { padding:11px 12px; }
+}
+@media (max-width:480px) {
+  .app-shell .main { padding:10px 8px 20px !important; }
+  .app-shell .topbar-right { gap:6px; }
+  .app-shell .topbar-left { gap:5px; }
+  .app-shell .topbar-quick-actions { width:100%; }
+  .app-shell .topbar-utility-button { flex:0 1 auto; }
+  .app-shell .metric-ledger { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .app-shell .metric-ledger .metric-value { font-size:clamp(12px,4vw,16px) !important; }
+  .app-shell .metric-ledger .metric-card { padding:9px !important; }
+  .app-shell .welcome-row h1 { font-size:19px !important; overflow-wrap:anywhere; }
+  .app-shell .welcome-tools { align-items:stretch; flex-direction:column; }
+  .app-shell .welcome-tools > * { width:100%; }
+  .erp-workspace .erp-panel { padding:10px !important; }
+  .erp-workspace .erp-form-actions > button,
+  .erp-workspace .supplier-actions > button { flex-basis:100%; }
+  .erp-workspace .erp-action,
+  .erp-workspace .quote-btn,
+  .erp-workspace .payment-btn { max-width:100%; }
+  .rrr-invoice-overlay { padding:5px; }
+  .rrr-invoice-modal,
+  .rrr-invoice-modal.wide { max-height:calc(100vh - 10px); border-radius:11px; }
+  .rrr-invoice-modal-head h2 { font-size:14px; }
+  .rrr-invoice-editor { padding:11px 9px 0; }
+  .rrr-invoice-modal-footer { padding:10px 9px; }
+  .rrr-invoice-modal-footer .rrr-invoice-action { flex:1 1 100%; width:100%; }
+  .rrr-invoice-totals { display:grid; grid-template-columns:minmax(0,1fr); }
+}
+@media (max-width:360px) {
+  .app-shell .metric-ledger { grid-template-columns:minmax(0,1fr); }
+  .app-shell .topbar-utility-button span { display:none; }
+  .app-shell .topbar-utility-button { min-width:32px; }
+  .rrr-invoice-section-head { align-items:flex-start; flex-direction:column; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .app-shell *,
+  .erp-workspace *,
+  .rrr-invoice-ui * { scroll-behavior:auto !important; transition:none !important; animation:none !important; }
+}
+
+@media (max-width:680px) { .app-shell .top-menu-button { display:none !important; } }
+
+
+/* Give the desktop navigation a little more room without affecting tablet/mobile drawer sizing. */
+@media (min-width:1101px) {
+  .app-shell .sidebar { width:280px !important; }
+  .app-shell .main-area { margin-right:280px !important; }
+}
