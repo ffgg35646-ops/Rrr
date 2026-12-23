@@ -3714,6 +3714,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       if (await run("stock.manual.create", { id: makeId(), code: nextManualStockCode(manualStockDate), branchId, type: manualStockType, date: manualStockDate, counterpartAccountCode: manualStockAccount, note: manualStockNote, lines, createdBy: username || "" })) {
         setManualStockNote("");
         setManualStockLines([{ itemId: trackedItems[0]?.id || "", variantId: "", unitId: "base", quantity: "1", unitCost: "" }]);
+        setManualStockFormOpen(false);
         setTab((snapshot.branches.find(branch => branch.id === branchId)?.[manualStockType === "استلام" ? "receiveApproval" : "issueApproval"]) ? "requisitions" : "transactions");
       }
     };
