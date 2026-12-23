@@ -405,5 +405,14 @@ export default function ManagementWorkspaces({ page, snapshot, onCommit, usernam
         {projectTasks.some((task) => task.comments.length) && <div className="erp-panel"><h3>سجل تحديثات المهام</h3>{projectTasks.flatMap((task) => task.comments.map((comment) => ({ ...comment, taskTitle: task.title }))).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((comment) => <p key={comment.id}><b>{comment.taskTitle}</b> · {comment.user} · {new Date(comment.createdAt).toLocaleString("ar-EG")}<br/>{comment.text}</p>)}</div>}
       </Panel>}
     </>}
+    {commentTask && <ErpModal title="إضافة تحديث للمهمة" description={"المهمة: " + commentTask.title + " · أضف آخر المستجدات أو العائق الحالي."} onClose={() => { if (!busy) { setCommentTask(null); setCommentDraft(""); } }}>
+      <form className="erp-form-grid" onSubmit={saveTaskComment}>
+        <Field label="نص التحديث"><textarea rows={5} value={commentDraft} onChange={(event) => setCommentDraft(event.target.value)} required autoFocus /></Field>
+        <div className="erp-form-actions">
+          <Action type="button" kind="secondary" disabled={busy} onClick={() => { setCommentTask(null); setCommentDraft(""); }}>إلغاء</Action>
+          <Action type="submit" disabled={busy || !commentDraft.trim()}>{busy ? "جارٍ الحفظ..." : "حفظ التحديث"}</Action>
+        </div>
+      </form>
+    </ErpModal>}
   </div>;
 }
