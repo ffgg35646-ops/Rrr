@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { getUserFacingError } from "@/lib/user-facing-error";
 import { formatMoney } from "@/lib/shop-data";
-import type { ApprovalRequest, ShopSnapshot } from "@/lib/shop-data";
+import { formatMoney, type ApprovalRequest, type ShopSnapshot } from "@/lib/shop-data";
 
 type Props = {
   snapshot: ShopSnapshot;
@@ -27,6 +27,8 @@ type QueueItem = {
 const dateText = (value?: string) => value ? new Date(value).toLocaleString("ar-EG") : "—";
 
 export default function ApprovalsScreen({ snapshot, onCommit, username }: Props) {
+  const currencyCode = String(snapshot.systemSettings.preferences?.baseCurrency || "EGP");
+  const money = (value: number) => formatMoney(value, currencyCode);
   const currencyCode = String(snapshot.systemSettings.preferences?.baseCurrency || "EGP");
   const money = (value: number) => formatMoney(value, currencyCode);
   const [filter, setFilter] = useState("الكل");
