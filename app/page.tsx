@@ -2404,7 +2404,7 @@ export default function HomePage() {
                     rel="noopener noreferrer"
                     aria-label="تحميل نسخة Windows المحمولة من برنامج السيستم"
                   >
-                    <span className="dashboard-download-icon" aria-hidden="true">↓</span>
+                    <span className="dashboard-download-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3v11m0 0 4-4m-4 4-4-4M4 17v3h16v-3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg></span>
                     <span className="dashboard-download-copy">
                       <strong>تحميل البرنامج</strong>
                       <small>نسخة Windows المحمولة — تشغيل مباشر دون تثبيت</small>
@@ -2418,7 +2418,7 @@ export default function HomePage() {
                     onClick={() => setActivePage("ملاحظاتي")}
                     aria-label="فتح ملاحظاتي"
                   >
-                    <span className="dashboard-notes-icon" aria-hidden="true">📝</span>
+                    <span className="dashboard-notes-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M7 3.75h7l4 4V20a.75.75 0 0 1-.75.75h-10.5A.75.75 0 0 1 6 20V4.5a.75.75 0 0 1 .75-.75Z" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"/><path d="M14 4v4h4M9 13h6M9 16.5h6" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"/></svg></span>
                     <span className="dashboard-notes-copy">
                       <strong>ملاحظاتي</strong>
                       <small>افتح ملاحظاتك وسجّل أفكارك ومتابعاتك بسرعة</small>
@@ -2429,8 +2429,10 @@ export default function HomePage() {
 
                 <section className="quick-actions dashboard-page-cards" aria-label="كروت صفحات النظام">
                   {activeDashboardCards.map(card => (
-                    <button key={card.id} type="button" onClick={() => setActivePage(card.targetPage)}>
-                      <span>{card.icon || "▣"}</span>{card.label}
+                    <button key={card.id} type="button" onClick={() => setActivePage(card.targetPage)} aria-label={card.label}>
+                      <span className="dashboard-page-card-icon" aria-hidden="true">{card.icon || "▣"}</span>
+                      <span className="dashboard-page-card-label">{card.label}</span>
+                      <span className="dashboard-page-card-arrow" aria-hidden="true">←</span>
                     </button>
                   ))}
                   {!activeDashboardCards.length && <p className="dashboard-cards-empty">يمكنك فتح ملاحظاتي من الكارت المخصص لها، وإضافة كروت أخرى من إدارة الأنظمة.</p>}
