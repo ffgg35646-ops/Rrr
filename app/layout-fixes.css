@@ -2124,3 +2124,11 @@ html, body {
   }
   .erp-modal-backdrop .erp-modal-heading { margin: -14px -12px 12px; padding: 12px; }
 }
+
+/* Final scoped override: keep the product description aligned with single-line fields. */
+.erp-workspace .erp-product-primary-fields .erp-product-description {
+  height:42px !important;
+  min-height:42px !important;
+  max-height:42px !important;
+  resize:none !important;
+}
