@@ -140,7 +140,7 @@ test("treasury and finance open from one menu page with permission-filtered inte
   assert.match(app, /"الخزينة والمالية": \["الخزينة والمالية"\]/);
   assert.match(catalogue, /"الخزينة والمالية": \["الخزينة والمالية", "المالية والمحاسبة"/);
   assert.match(app, /financeAllowedPages=\{domainPages\.filter\(entry => roleAllowsPage\(entry\.targetPage\)/);
-  assert.match(workspace, /page === "الخزينة والمالية"/);
+  assert.match(workspace, /page\s*===\s*"الخزينة والمالية"/);
   assert.match(workspace, /financeAllowedPages/);
   assert.match(workspace, /FINANCE_WORKSPACE_GROUPS/);
   assert.match(styles, /\.rrr-finance-workspace-group/);
