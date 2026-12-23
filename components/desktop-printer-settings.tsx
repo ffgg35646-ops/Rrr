@@ -227,6 +227,7 @@ export default function DesktopPrinterSettings({ posDevices = [] }: { posDevices
     }).catch(() => undefined);
 
     // Windows should populate its native printer list as soon as this screen mounts.
+    void bridge.getPrintQueue?.().then((queue) => { if (active && queue) setPrintQueue(queue); }).catch(() => undefined);
     void refresh();
 
     return () => {
@@ -279,7 +280,7 @@ export default function DesktopPrinterSettings({ posDevices = [] }: { posDevices
       const windowsDefault = items.find((item) => item.isDefault);
       const detected = preferred || windowsDefault || items[0];
       setSelected(detected?.name || "");
-      if (!saved && detected?.name) savePrinterName(detected.name);
+      if (detected?.name && saved !== detected.name) savePrinterName(detected.name);
       if (!items.length) setMessage("لا توجد طابعات مثبتة على هذا الكمبيوتر.");
       else if (detected) setMessage("تم اكتشاف الطابعة تلقائيًا: " + detected.displayName + (windowsDefault?.name === detected.name ? " · الطابعة الافتراضية في Windows" : ""));
     } catch (error) {
@@ -408,9 +409,9 @@ export default function DesktopPrinterSettings({ posDevices = [] }: { posDevices
         </div>
         <div style={{ display: "grid", gap: 7 }}>
           <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(190px,1fr))",gap:9}}>
-            <div style={{padding:12,borderRadius:10,border:"1px solid #e5eaf1",background:printers.length?"#f0fdf4":"#fff7ed"}}>
+            <div style={{padding:12,borderRadius:10,border:"1px solid #e5eaf1",background:printers.length && printerState(printers.find((item)=>item.name===selected)?.status)==="متصلة"?"#f0fdf4":"#fff7ed"}}>
               <b style={{display:"block",fontSize:13}}>حالة الطابعة</b>
-              <span style={{fontSize:13,color:printers.length?"#166534":"#9a3412"}}>{printers.length ? (printers.find((item)=>item.name===selected)?.displayName || "تم اكتشاف طابعة") + " · متصلة بالنظام" : "لا توجد طابعة مكتشفة"}</span>
+              <span style={{fontSize:13,color:printers.length && printerState(printers.find((item)=>item.name===selected)?.status)==="متصلة"?"#166534":"#9a3412"}}>{printers.length ? (printers.find((item)=>item.name===selected)?.displayName || "تم اكتشاف طابعة") + " · " + printerState(printers.find((item)=>item.name===selected)?.status) : "لا توجد طابعة مكتشفة"}</span>
             </div>
             <div style={{padding:12,borderRadius:10,border:"1px solid #e5eaf1",background:scaleStatus.connected?"#f0fdf4":"#f8fafc"}}>
               <b style={{display:"block",fontSize:13}}>حالة الميزان</b>
