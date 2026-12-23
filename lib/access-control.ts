@@ -150,6 +150,26 @@ export function hasModulePermission(snapshot: ShopSnapshot, access: AccessContex
   return Boolean(permission && permission[action] === true);
 }
 
+export const HRMS_NAVIGATION_PAGE_TABS: Record<string, string> = {
+  "لوحة HRMS": "لوحة HRMS",
+  "الموظفون": "الموظفون",
+  "الحضور والانصراف": "الحضور والانصراف",
+  "الإجازات": "الإجازات",
+  "المرتبات": "المرتبات",
+  "مسيرات الرواتب": "مسيرات الرواتب",
+  "السلف والقروض": "السلف والقروض",
+  "ورديات الموظفين": "الورديات",
+  "الجزاءات والمكافآت": "الجزاءات والمكافآت",
+  "العقود": "العقود",
+  "التوظيف": "التوظيف",
+  "التقييمات": "التقييمات",
+  "تقارير الموارد البشرية": "التقارير"
+};
+export const HRMS_NAVIGATION_PAGES = Object.keys(HRMS_NAVIGATION_PAGE_TABS);
+export function getHRMSTabForNavigationPage(page: string): string {
+  return HRMS_NAVIGATION_PAGE_TABS[page] || page;
+}
+
 export function getAllowedHRMSTabs(
   tabs: string[],
   permissions: { canViewHRMS: boolean; canViewPayroll: boolean; employeeSelfService: boolean }
