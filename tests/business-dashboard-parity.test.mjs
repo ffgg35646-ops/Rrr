@@ -95,7 +95,7 @@ test("home removes the redundant dashboard status caption and gives the business
   assert.match(globalStyles, /justify-content:center/);
   assert.match(globalStyles, /backdrop-filter:blur\(16px\) saturate\(140%\)/);
   assert.match(globalStyles, /business-domain-name-float 4\.2s ease-in-out infinite/);
-  assert.match(globalStyles, /translateY\(-2px\)/);
+  assert.match(globalStyles, /translateY\(-5px\)/);
   assert.match(globalStyles, /@media\(max-width:760px\)[\s\S]*business-identity-home-card \{ width:100%; min-width:0/);
 });
 
