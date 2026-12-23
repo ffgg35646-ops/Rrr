@@ -151,6 +151,36 @@ function Panel({ title, hint, children }: { title?: string; hint?: string; child
     {children}
   </section>;
 }
+function Field({ label, children }: { label: string; children: ReactNode }) {
+  const translatedLabel = usePageText(label);
+  return <label className="erp-field"><span>{translatedLabel}</span>{children}</label>;
+}
+function TextInput(props: InputHTMLAttributes<HTMLInputElement>) {
+  return <input {...props} />;
+}
+function SelectInput(props: SelectHTMLAttributes<HTMLSelectElement>) {
+  return <select {...props} />;
+}
+function DataTable({ headers, children }: { headers: string[]; children: ReactNode }) {
+  const textOverrides = useContext(PageTextOverridesContext);
+  return <div className="erp-table-wrap"><table className="erp-table"><thead><tr>{headers.map((header) => <th key={header}>{textOverrides[header] || header}</th>)}</tr></thead><tbody>{children}</tbody></table></div>;
+}
+function Empty({ children = "لا توجد بيانات مسجلة." }: { children?: ReactNode }) {
+  return <tr><td className="erp-empty" colSpan={12}>{children}</td></tr>;
+}
+function Action({ children, kind = "primary", ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { kind?: "primary" | "secondary" | "danger" }) {
+  return <button {...props} className={"erp-action " + kind + (props.className ? " " + props.className : "")}>{children}</button>;
+}
+function SummaryCards({ items }: { items: Array<[string, string | number]> }) {
+  const textOverrides = useContext(PageTextOverridesContext);
+  return <div className="erp-summary-grid">{items.map(([label, value]) => <article className="erp-summary" key={label}><small>{textOverrides[label] || label}</small><b>{value}</b></article>)}</div>;
+}
+function dateText(value: string) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString("ar-EG");
+}
+
+
 type QueryDataRow = { id: string; group: string; cells: string[]; amount: number };
 type QueryReportData = { headers: string[]; rows: QueryDataRow[]; explanation: string; totalLabel: string };
 type QueryLine = { doc: ShopSnapshot["docs"][number]; line: ShopSnapshot["docs"][number]["cart"][number]; index: number };
