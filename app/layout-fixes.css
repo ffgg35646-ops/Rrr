@@ -640,6 +640,13 @@
 }
 .erp-workspace textarea, .erp-field textarea, .supplier-field textarea,
 .quote-field textarea, .payment-field textarea { min-height: 92px !important; }
+/* Product description is intentionally a single-line-height field, not a notes box. */
+.erp-workspace .erp-product-primary-fields .erp-product-description {
+  height:42px !important;
+  min-height:42px !important;
+  max-height:42px !important;
+  resize:none !important;
+}
 .erp-workspace input:focus, .erp-workspace select:focus, .erp-workspace textarea:focus,
 .erp-field input:focus, .erp-field select:focus, .erp-field textarea:focus,
 .supplier-field input:focus, .supplier-field select:focus, .supplier-field textarea:focus,
@@ -2116,4 +2123,12 @@ html, body {
     border-radius: 13px !important;
   }
   .erp-modal-backdrop .erp-modal-heading { margin: -14px -12px 12px; padding: 12px; }
+}
+
+/* Final scoped override: keep the product description aligned with single-line fields. */
+.erp-workspace .erp-product-primary-fields .erp-product-description {
+  height:42px !important;
+  min-height:42px !important;
+  max-height:42px !important;
+  resize:none !important;
 }

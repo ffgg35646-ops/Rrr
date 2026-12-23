@@ -103,13 +103,33 @@ function businessDomainIconKey(key: string, name = ""): string {
   return "custom";
 }
 
-function BusinessDomainIcon({domainKey, name}: {domainKey: string; name?: string}) {
+const DOMAIN_ICON_PALETTES: Record<string, { background: string; stroke: string; accent: string }> = {
+  restaurant: { background: "#fff0df", stroke: "#b85f28", accent: "#f2a65a" },
+  "clothing-commerce": { background: "#fce8f0", stroke: "#a74470", accent: "#e58bad" },
+  clinic: { background: "#e5f1ff", stroke: "#326da8", accent: "#82b7ed" },
+  pharmacy: { background: "#e5f6ed", stroke: "#287a55", accent: "#83cda6" },
+  teachers: { background: "#f1eaff", stroke: "#7050a5", accent: "#b39add" },
+  supermarket: { background: "#e3f5f1", stroke: "#247d70", accent: "#7bc9ba" },
+  farms: { background: "#edf5df", stroke: "#5d8135", accent: "#a9ca72" },
+  factories: { background: "#e9eef4", stroke: "#52677d", accent: "#9aafc4" },
+  "real-estate": { background: "#e9eefb", stroke: "#4d6398", accent: "#9caddd" },
+  "computer-shop": { background: "#e5effb", stroke: "#3c6796", accent: "#91b8e3" },
+  cashier: { background: "#e7f4f3", stroke: "#367d79", accent: "#8bcac5" },
+  salon: { background: "#f8eafa", stroke: "#96549d", accent: "#d5a0d9" },
+  "law-office": { background: "#f1eee7", stroke: "#776648", accent: "#c7b58d" },
+  "flight-booking": { background: "#e8f3fb", stroke: "#39749b", accent: "#91c6e5" },
+  "driving-school": { background: "#f8f0df", stroke: "#98712f", accent: "#d9b56e" },
+  custom: { background: "#edf0f5", stroke: "#58677d", accent: "#a8b5c7" }
+};
+
+function BusinessDomainIcon({domainKey, name, size = 34}: {domainKey: string; name?: string; size?: number}) {
   const iconKey = businessDomainIconKey(domainKey, name);
+  const palette = DOMAIN_ICON_PALETTES[iconKey] || DOMAIN_ICON_PALETTES.custom;
   return (
-    <svg viewBox="0 0 48 48" width="34" height="34" fill="none" aria-hidden="true" focusable="false">
-      <rect x="1" y="1" width="46" height="46" rx="15" fill="#593ba6" />
-      <path d={DOMAIN_ICON_PATHS[iconKey]} transform="translate(12 12)" stroke="#ffffff" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx="38" cy="10" r="2.2" fill="#c4b5fd" />
+    <svg viewBox="0 0 48 48" width={size} height={size} fill="none" aria-hidden="true" focusable="false">
+      <rect x="1" y="1" width="46" height="46" rx="15" fill={palette.background} stroke={palette.accent} strokeOpacity=".48" />
+      <path d={DOMAIN_ICON_PATHS[iconKey]} transform="translate(12 12)" stroke={palette.stroke} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx="38" cy="10" r="2.2" fill={palette.accent} />
     </svg>
   );
 }
@@ -2353,7 +2373,8 @@ export default function HomePage() {
                   </div>
                 </section>
                 {(auth.user.businessStoreName || snapshot.businessStoreName) && (
-                  <section className="business-identity-home-card" aria-label="اسم المنشأة">
+                  <section className="business-identity-home-card" data-domain-key={auth.user.businessDomainKey || "custom"} aria-label="اسم المنشأة">
+                    <span className="business-domain-home-icon"><BusinessDomainIcon domainKey={auth.user.businessDomainKey || "custom"} name={activeBusinessDomainName || auth.user.businessDomainName || ""} size={40} /></span>
                     <strong>{auth.user.businessStoreName || snapshot.businessStoreName}</strong>
                   </section>
                 )}
