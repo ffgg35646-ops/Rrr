@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { getUserFacingError } from "@/lib/user-facing-error";
 import { printDocument, saveDocumentPdf } from "@/lib/desktop-print";
-import type { ShopSnapshot } from "@/lib/shop-data";
+import { formatMoney, type ShopSnapshot } from "@/lib/shop-data";
 import { buildBusinessSystemReport } from "@/lib/business-system-reports";
 import { getSpecializedWorkflowActions, getSpecializedWorkflowNextStep, type WorkflowAction } from "@/lib/business-workflow-actions";
 import { getBusinessDomainSourceKey } from "@/lib/business-domain";
@@ -255,6 +255,8 @@ const today = () => new Date().toLocaleDateString("en-CA");
 type Props = { page: string; snapshot: ShopSnapshot; onCommit: (type: string, payload: Record<string, unknown>) => Promise<void>; onNavigate: (page: string) => void; allowedSystemKeys?: string[]; textOverrides?: Record<string, string> };
 
 export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavigate, allowedSystemKeys, textOverrides = {} }: Props) {
+  const currencyCode = String(snapshot.systemSettings.preferences?.baseCurrency || "EGP");
+  const currencyLabel = formatMoney(0, currencyCode).replace(/^0\s*/, "");
   const selected = systems.find((system) => system.name === page);
   const selectedSystemKey = selected?.key || "";
   const [activeModule, setActiveModule] = useState(selected?.modules[0]?.key || "");
@@ -737,17 +739,17 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     {activeModuleDef?.key === "module-01" && <section className="erp-panel">
       <h2>ملخص النشاط</h2>
       <div className="erp-summary-grid">
-        <article className="erp-summary"><small>فواتير المبيعات</small><strong>{domainSales.length.toLocaleString("ar-EG")}</strong><span className="erp-muted">صافي المبيعات · {salesRevenue.toLocaleString("en-US",{maximumFractionDigits:2})} ج.م</span></article>
-        <article className="erp-summary"><small>مبيعات الشهر الحالي</small><strong>{domainMonthRevenue.toLocaleString("en-US",{maximumFractionDigits:2})} ج.م</strong><span className="erp-muted">بعد خصم مرتجعات الشهر</span></article>
-        <article className="erp-summary"><small>متوسط فاتورة البيع</small><strong>{domainAverageSale.toLocaleString("en-US",{maximumFractionDigits:2})} ج.م</strong><span className="erp-muted">متوسط قيمة الفاتورة</span></article>
-        <article className="erp-summary"><small>المبالغ المحصلة من المبيعات</small><strong>{domainSalesPaid.toLocaleString("en-US",{maximumFractionDigits:2})} ج.م</strong><span className="erp-muted">التحصيل المسجل على الفواتير</span></article>
-        <article className="erp-summary"><small>ضريبة المبيعات المسجلة</small><strong>{domainSalesTax.toLocaleString("en-US",{maximumFractionDigits:2})} ج.م</strong></article>
-        <article className="erp-summary"><small>مرتجعات المبيعات</small><strong>{domainReturns.length.toLocaleString("ar-EG")}</strong><span className="erp-muted">قيمة المرتجعات · {domainReturns.reduce((sum, doc) => sum + Number(doc.total || 0), 0).toLocaleString("en-US",{maximumFractionDigits:2})} ج.م</span></article>
-        <article className="erp-summary"><small>فواتير المشتريات</small><strong>{domainPurchases.length.toLocaleString("ar-EG")}</strong><span className="erp-muted">صافي المشتريات · {domainPurchaseNet.toLocaleString("en-US",{maximumFractionDigits:2})} ج.م</span></article>
+        <article className="erp-summary"><small>فواتير المبيعات</small><strong>{domainSales.length.toLocaleString("ar-EG")}</strong><span className="erp-muted">صافي المبيعات · {salesRevenue.toLocaleString("en-US",{maximumFractionDigits:2})} {currencyLabel}</span></article>
+        <article className="erp-summary"><small>مبيعات الشهر الحالي</small><strong>{domainMonthRevenue.toLocaleString("en-US",{maximumFractionDigits:2})} {currencyLabel}</strong><span className="erp-muted">بعد خصم مرتجعات الشهر</span></article>
+        <article className="erp-summary"><small>متوسط فاتورة البيع</small><strong>{domainAverageSale.toLocaleString("en-US",{maximumFractionDigits:2})} {currencyLabel}</strong><span className="erp-muted">متوسط قيمة الفاتورة</span></article>
+        <article className="erp-summary"><small>المبالغ المحصلة من المبيعات</small><strong>{domainSalesPaid.toLocaleString("en-US",{maximumFractionDigits:2})} {currencyLabel}</strong><span className="erp-muted">التحصيل المسجل على الفواتير</span></article>
+        <article className="erp-summary"><small>ضريبة المبيعات المسجلة</small><strong>{domainSalesTax.toLocaleString("en-US",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
+        <article className="erp-summary"><small>مرتجعات المبيعات</small><strong>{domainReturns.length.toLocaleString("ar-EG")}</strong><span className="erp-muted">قيمة المرتجعات · {domainReturns.reduce((sum, doc) => sum + Number(doc.total || 0), 0).toLocaleString("en-US",{maximumFractionDigits:2})} {currencyLabel}</span></article>
+        <article className="erp-summary"><small>فواتير المشتريات</small><strong>{domainPurchases.length.toLocaleString("ar-EG")}</strong><span className="erp-muted">صافي المشتريات · {domainPurchaseNet.toLocaleString("en-US",{maximumFractionDigits:2})} {currencyLabel}</span></article>
         <article className="erp-summary"><small>مرتجعات المشتريات</small><strong>{domainPurchaseReturns.length.toLocaleString("ar-EG")}</strong></article>
-        <article className="erp-summary"><small>مستحقات العملاء الآجلة</small><strong>{domainSalesOutstanding.toLocaleString("en-US",{maximumFractionDigits:2})} ج.م</strong><span className="erp-muted">المتبقي من فواتير البيع</span></article>
-        <article className="erp-summary"><small>مستحقات الموردين الآجلة</small><strong>{domainPurchaseOutstanding.toLocaleString("en-US",{maximumFractionDigits:2})} ج.م</strong><span className="erp-muted">المتبقي من فواتير الشراء</span></article>
-        <article className="erp-summary"><small>طلبات الشحن المفتوحة</small><strong>{domainOpenDeliveries.length.toLocaleString("ar-EG")}</strong><span className="erp-muted">قيمة الطلبات · {domainDeliveryTotal.toLocaleString("en-US",{maximumFractionDigits:2})} ج.م</span></article>
+        <article className="erp-summary"><small>مستحقات العملاء الآجلة</small><strong>{domainSalesOutstanding.toLocaleString("en-US",{maximumFractionDigits:2})} {currencyLabel}</strong><span className="erp-muted">المتبقي من فواتير البيع</span></article>
+        <article className="erp-summary"><small>مستحقات الموردين الآجلة</small><strong>{domainPurchaseOutstanding.toLocaleString("en-US",{maximumFractionDigits:2})} {currencyLabel}</strong><span className="erp-muted">المتبقي من فواتير الشراء</span></article>
+        <article className="erp-summary"><small>طلبات الشحن المفتوحة</small><strong>{domainOpenDeliveries.length.toLocaleString("ar-EG")}</strong><span className="erp-muted">قيمة الطلبات · {domainDeliveryTotal.toLocaleString("en-US",{maximumFractionDigits:2})} {currencyLabel}</span></article>
         <article className="erp-summary"><small>طلبات الموافقة المعلقة</small><strong>{pendingApprovalsCount.toLocaleString("ar-EG")}</strong><span className="erp-muted">على مستوى النظام بالكامل</span></article>
         <article className="erp-summary"><small>أصناف وصلت حد إعادة الطلب</small><strong>{snapshot.lowStockCount.toLocaleString("ar-EG")}</strong><span className="erp-muted">مؤشر المخزون العام</span></article>
       </div>
@@ -756,12 +758,12 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       <h3>الأصناف الأكثر مبيعاً</h3>
       <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>الصنف</th><th>صافي الكمية المباعة</th></tr></thead><tbody>{topSellingItems.map((item) => <tr key={item.itemId}><td>{item.name}</td><td>{item.quantity.toLocaleString("en-US",{maximumFractionDigits:3})}</td></tr>)}{!topSellingItems.length && <tr><td colSpan={2} className="erp-empty">لا توجد مبيعات أصناف مسجلة لهذا المجال.</td></tr>}</tbody></table></div>
       <h3>آخر حركة فواتير</h3>
-      <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>رقم المستند</th><th>النوع</th><th>العميل / المورد</th><th>التاريخ</th><th>القيمة</th><th>حالة السداد</th></tr></thead><tbody>{recentDomainDocuments.map((doc) => <tr key={doc.id}><td>{doc.code || doc.id.slice(0,8)}</td><td>{doc.name}</td><td>{snapshot.parties.find((party) => party.id === doc.partyId)?.n || "غير محدد"}</td><td>{doc.date || "—"}</td><td>{Number(doc.total || 0).toLocaleString("en-US",{maximumFractionDigits:2})} ج.م</td><td>{doc.pay === -1 ? "آجل" : Math.max(0, Number(doc.total || 0) - documentPaidAmount(doc)) > 0 ? "مدفوع جزئياً" : "مدفوع"}</td></tr>)}{!recentDomainDocuments.length && <tr><td colSpan={6} className="erp-empty">لا توجد فواتير مسجلة لهذا المجال.</td></tr>}</tbody></table></div>
+      <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>رقم المستند</th><th>النوع</th><th>العميل / المورد</th><th>التاريخ</th><th>القيمة</th><th>حالة السداد</th></tr></thead><tbody>{recentDomainDocuments.map((doc) => <tr key={doc.id}><td>{doc.code || doc.id.slice(0,8)}</td><td>{doc.name}</td><td>{snapshot.parties.find((party) => party.id === doc.partyId)?.n || "غير محدد"}</td><td>{doc.date || "—"}</td><td>{Number(doc.total || 0).toLocaleString("en-US",{maximumFractionDigits:2})} {currencyLabel}</td><td>{doc.pay === -1 ? "آجل" : Math.max(0, Number(doc.total || 0) - documentPaidAmount(doc)) > 0 ? "مدفوع جزئياً" : "مدفوع"}</td></tr>)}{!recentDomainDocuments.length && <tr><td colSpan={6} className="erp-empty">لا توجد فواتير مسجلة لهذا المجال.</td></tr>}</tbody></table></div>
       <h3>الملخص المالي المرتبط بالخزينة</h3>
       <div className="erp-summary-grid">
-        <article className="erp-summary"><small>الإيرادات المحصلة</small><strong>{financeSummary.income.toLocaleString("en-US",{maximumFractionDigits:2})} ج.م</strong></article>
-        <article className="erp-summary"><small>المصروفات المسجلة</small><strong>{financeSummary.expense.toLocaleString("en-US",{maximumFractionDigits:2})} ج.م</strong></article>
-        <article className="erp-summary"><small>{domainProfitLabel}</small><strong>{domainProfit.toLocaleString("en-US",{maximumFractionDigits:2})} ج.م</strong></article>
+        <article className="erp-summary"><small>الإيرادات المحصلة</small><strong>{financeSummary.income.toLocaleString("en-US",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
+        <article className="erp-summary"><small>المصروفات المسجلة</small><strong>{financeSummary.expense.toLocaleString("en-US",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
+        <article className="erp-summary"><small>{domainProfitLabel}</small><strong>{domainProfit.toLocaleString("en-US",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
         <article className="erp-summary"><small>القيود المرحلة</small><strong>{financeSummary.journals}</strong></article>
       </div>
       <p className="erp-muted">تُسجل الحركات المالية في الخزينة والمصروفات والإيرادات والقيود المحاسبية، وتُعرض النتائج وفق سجلات المجال الحالي.</p>
@@ -775,8 +777,8 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       <section className="erp-panel">
         <header className="erp-panel-heading"><h3>رأس المال والأرباح</h3><small>حركات رأس المال معزولة حسب المجال، بينما يظل أثر النقدية والقيود متصلًا بالحسابات المشتركة.</small></header>
         <div className="erp-summary-grid">
-          <article className="erp-summary"><small>رأس المال المضاف</small><strong>{domainCapitalMovements.filter((movement) => movement.kind === "إضافة").reduce((sum, movement) => sum + movement.amount, 0).toLocaleString("en-US",{maximumFractionDigits:2})} ج.م</strong></article>
-          <article className="erp-summary"><small>المسحوبات</small><strong>{domainCapitalMovements.filter((movement) => movement.kind === "سحب").reduce((sum, movement) => sum + movement.amount, 0).toLocaleString("en-US",{maximumFractionDigits:2})} ج.م</strong></article>
+          <article className="erp-summary"><small>رأس المال المضاف</small><strong>{domainCapitalMovements.filter((movement) => movement.kind === "إضافة").reduce((sum, movement) => sum + movement.amount, 0).toLocaleString("en-US",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
+          <article className="erp-summary"><small>المسحوبات</small><strong>{domainCapitalMovements.filter((movement) => movement.kind === "سحب").reduce((sum, movement) => sum + movement.amount, 0).toLocaleString("en-US",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
         </div>
         <div className="erp-form-grid">
           <label className="erp-field"><span>نوع حركة رأس المال</span><select value={capitalKind} onChange={(event) => setCapitalKind(event.target.value as "إضافة" | "سحب")}><option>إضافة</option><option>سحب</option></select></label>
@@ -785,7 +787,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
           <label className="erp-field"><span>البيان</span><input value={capitalNote} onChange={(event) => setCapitalNote(event.target.value)} /></label>
         </div>
         <div className="erp-form-actions"><button type="button" className="erp-action primary" disabled={busy} onClick={() => void saveCapitalMovement()}>تسجيل حركة رأس المال</button></div>
-        <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>التاريخ</th><th>الحركة</th><th>المبلغ</th><th>الحساب</th><th>البيان</th></tr></thead><tbody>{domainCapitalMovements.map((movement) => <tr key={movement.id}><td>{movement.date}</td><td>{movement.kind}</td><td>{movement.amount.toLocaleString("en-US",{maximumFractionDigits:2})} ج.م</td><td>{["الخزينة","البنك","المحفظة"][movement.account]}</td><td>{movement.note || "—"}</td></tr>)}{!domainCapitalMovements.length && <tr><td colSpan={5} className="erp-empty">لا توجد حركات رأس مال مسجلة لهذا المجال.</td></tr>}</tbody></table></div>
+        <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>التاريخ</th><th>الحركة</th><th>المبلغ</th><th>الحساب</th><th>البيان</th></tr></thead><tbody>{domainCapitalMovements.map((movement) => <tr key={movement.id}><td>{movement.date}</td><td>{movement.kind}</td><td>{movement.amount.toLocaleString("en-US",{maximumFractionDigits:2})} {currencyLabel}</td><td>{["الخزينة","البنك","المحفظة"][movement.account]}</td><td>{movement.note || "—"}</td></tr>)}{!domainCapitalMovements.length && <tr><td colSpan={5} className="erp-empty">لا توجد حركات رأس مال مسجلة لهذا المجال.</td></tr>}</tbody></table></div>
       </section>
       <section className="erp-panel">
         <header className="erp-panel-heading"><h3>حد الخصم المسموح للكاشير</h3><small>يُطبق على المبيعات في جميع نقاط البيع، وأي تجاوز يتطلب اعتماد مدير.</small></header>
@@ -820,7 +822,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       </div>
       <div className="erp-summary-grid">
         <article className="erp-summary"><small>عدد السجلات في التقرير</small><strong>{liveReport.count.toLocaleString("ar-EG")}</strong></article>
-        <article className="erp-summary"><small>إجمالي القيم المالية المعروفة</small><strong>{liveReport.total.toLocaleString("ar-EG",{maximumFractionDigits:2})} ج.م</strong></article>
+        <article className="erp-summary"><small>إجمالي القيم المالية المعروفة</small><strong>{liveReport.total.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
         <article className="erp-summary"><small>الأقسام المشمولة</small><strong>{liveReport.sections.length.toLocaleString("ar-EG")}</strong></article>
       </div>
       <h3>ملخص الأقسام</h3>
@@ -828,7 +830,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
         <thead><tr><th>القسم</th><th>عدد السجلات</th><th>إجمالي القيم المسجلة</th><th className="no-print">الإجراء</th></tr></thead>
         <tbody>{liveReport.sections.map((section) => <tr key={section.key}>
           <td>{section.label}</td><td>{section.count.toLocaleString("ar-EG")}</td>
-          <td>{section.total.toLocaleString("ar-EG",{maximumFractionDigits:2})} ج.م</td>
+          <td>{section.total.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</td>
           <td className="no-print"><button type="button" className="erp-action secondary" onClick={() => { setActiveModule(section.key); setQuery(""); setForm({}); setEditing(null); }}>عرض السجلات</button></td>
         </tr>)}{!liveReport.sections.length && <tr><td colSpan={4} className="erp-empty">لا توجد أقسام ضمن التقرير المحدد.</td></tr>}</tbody>
       </table></div>
@@ -837,7 +839,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
         <thead><tr><th>القسم</th><th>السجل / الرقم</th><th>التاريخ</th><th>الحالة</th><th>القيمة المالية</th></tr></thead>
         <tbody>{liveReport.entries.slice(0,500).map((entry) => <tr key={entry.moduleKey + ":" + entry.id}>
           <td>{entry.moduleLabel}</td><td>{entry.label}</td><td>{entry.date || "—"}</td><td>{entry.status}</td>
-          <td>{entry.amount.toLocaleString("ar-EG",{maximumFractionDigits:2})} ج.م</td>
+          <td>{entry.amount.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</td>
         </tr>)}{!liveReport.entries.length && <tr><td colSpan={5} className="erp-empty">لا توجد بيانات مطابقة للفترة المحددة.</td></tr>}</tbody>
       </table></div>
       {liveReport.entries.length > 500 && <p className="erp-muted">يعرض التقرير أول 500 سجل. إجماليات التقرير محسوبة على جميع السجلات المطابقة.</p>}
@@ -856,13 +858,13 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
         {isRestaurantOrder && <section className="erp-panel restaurant-order-lines">
           <div className="erp-panel-heading"><h3>أصناف الطلب</h3><small>{orderLines.length} أصناف</small></div>
           <div className="erp-form-grid">
-            <label className="erp-field"><span>اختيار الوجبة</span><select value={draftItemCode} onChange={(event) => setDraftItemCode(event.target.value)}><option value="">اختر من قائمة الطعام</option>{availableRestaurantMenu.map((item) => <option key={item.id} value={String(item.itemCode || "")}>{String(item.name || item.itemCode)} · {Number(item.unitPrice || 0).toLocaleString("ar-EG")} ج.م</option>)}</select></label>
+            <label className="erp-field"><span>اختيار الوجبة</span><select value={draftItemCode} onChange={(event) => setDraftItemCode(event.target.value)}><option value="">اختر من قائمة الطعام</option>{availableRestaurantMenu.map((item) => <option key={item.id} value={String(item.itemCode || "")}>{String(item.name || item.itemCode)} · {Number(item.unitPrice || 0).toLocaleString("ar-EG")} {currencyLabel}</option>)}</select></label>
             <label className="erp-field"><span>الكمية</span><input type="number" min="0.01" step="0.01" value={draftItemQuantity} onChange={(event) => setDraftItemQuantity(event.target.value)} /></label>
             <div className="erp-form-actions"><button type="button" className="erp-action secondary" onClick={addRestaurantOrderLine}>إضافة الصنف للطلب</button></div>
           </div>
-          <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>الوجبة</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th><th>الإجراء</th></tr></thead><tbody>{orderLines.map((line) => <tr key={line.itemCode}><td>{line.itemName}</td><td>{line.quantity}</td><td>{line.unitPrice.toLocaleString("ar-EG")} ج.م</td><td>{(line.quantity * line.unitPrice).toLocaleString("ar-EG")} ج.م</td><td><button type="button" className="erp-action danger" onClick={() => setOrderLines((current) => current.filter((item) => item.itemCode !== line.itemCode))}>إزالة</button></td></tr>)}{!orderLines.length && <tr><td colSpan={5} className="erp-empty">لم تتم إضافة أي وجبة بعد.</td></tr>}</tbody></table></div>
-          <div className="erp-total-line"><span>إجمالي الأصناف</span><b>{orderSubtotal.toLocaleString("ar-EG")} ج.م</b></div>
-          <div className="erp-total-line"><span>الإجمالي بعد الخصم والتوصيل</span><b>{orderTotal.toLocaleString("ar-EG")} ج.م</b></div>
+          <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>الوجبة</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th><th>الإجراء</th></tr></thead><tbody>{orderLines.map((line) => <tr key={line.itemCode}><td>{line.itemName}</td><td>{line.quantity}</td><td>{line.unitPrice.toLocaleString("ar-EG")} {currencyLabel}</td><td>{(line.quantity * line.unitPrice).toLocaleString("ar-EG")} {currencyLabel}</td><td><button type="button" className="erp-action danger" onClick={() => setOrderLines((current) => current.filter((item) => item.itemCode !== line.itemCode))}>إزالة</button></td></tr>)}{!orderLines.length && <tr><td colSpan={5} className="erp-empty">لم تتم إضافة أي وجبة بعد.</td></tr>}</tbody></table></div>
+          <div className="erp-total-line"><span>إجمالي الأصناف</span><b>{orderSubtotal.toLocaleString("ar-EG")} {currencyLabel}</b></div>
+          <div className="erp-total-line"><span>الإجمالي بعد الخصم والتوصيل</span><b>{orderTotal.toLocaleString("ar-EG")} {currencyLabel}</b></div>
         </section>}
         {snapshot.branches.filter((branch) => !branch.off).length > 1 && <label className="erp-field"><span>الفرع</span><select value={form.branchId || snapshot.branches.find((branch) => !branch.off)?.id || ""} onChange={(event) => setValue("branchId", event.target.value)} required><option value="">اختر الفرع</option>{snapshot.branches.filter((branch) => !branch.off).map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</select></label>}
         {activeFields.filter((field) => !(isRestaurantOrder && ["itemCode","itemName","quantity","unitPrice","total"].includes(field.key))).map((field) => <label className="erp-field" key={field.key}><span>{textOverrides[field.label] || field.label}</span>{field.type === "textarea" ? <textarea rows={4} value={form[field.key] || ""} onChange={(event) => setValue(field.key, event.target.value)} placeholder={field.key === "recipe" ? "مثال:\\nRICE-01:0.20\\nCHICKEN-01:0.15" : undefined} /> : selected.key === "restaurant" && activeModuleDef.key === "module-04" && field.key === "tableNo" ? <select value={form.tableNo || ""} onChange={(event) => setValue(field.key, event.target.value)}><option value="">اختر الطاولة</option>{(allData.restaurant?.["module-02"] || []).filter((table) => String(table.status || "") !== "صيانة").map((table) => <option key={table.id} value={String(table.tableNo || "")}>طاولة {String(table.tableNo || "")} · {String(table.status || "")}</option>)}</select> : field.options ? <select value={form[field.key] || ""} onChange={(event) => setValue(field.key, event.target.value)}><option value="">اختر</option>{field.options.map((option) => <option key={option} value={option}>{option}</option>)}</select> : <input type={field.type || "text"} value={form[field.key] || ""} onChange={(event) => setValue(field.key, event.target.value)} required={field.key === activeFields[0]?.key} />}</label>)}
@@ -895,12 +897,12 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
           {activeModuleDef.key === "module-04" ? <p><b>الطاولة:</b> {String(orderToPrint.tableNo || "—")}</p> : <><p><b>العميل:</b> {String(orderToPrint.customer || "—")}</p><p><b>الهاتف:</b> {String(orderToPrint.phone || "—")}</p><p><b>العنوان:</b> {String(orderToPrint.address || "—")}</p></>}
           <hr />
           <table><thead><tr><th>الصنف</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead><tbody>{(Array.isArray(orderToPrint.lines) ? orderToPrint.lines as Array<{itemName:string;quantity:number;unitPrice:number}> : [{itemName:String(orderToPrint.itemName || "—"),quantity:Number(orderToPrint.quantity || 0),unitPrice:Number(orderToPrint.unitPrice || 0)}]).map((line,index) => <tr key={index}><td>{line.itemName}</td><td>{line.quantity}</td><td>{line.unitPrice.toLocaleString("ar-EG")}</td><td>{(line.quantity * line.unitPrice).toLocaleString("ar-EG")}</td></tr>)}</tbody></table>
-          <p><b>الخصم:</b> {Number(orderToPrint.discount || 0).toLocaleString("ar-EG")} ج.م</p>
-          {activeModuleDef.key === "module-05" && <p><b>التوصيل:</b> {Number(orderToPrint.deliveryFee || 0).toLocaleString("ar-EG")} ج.م</p>}
+          <p><b>الخصم:</b> {Number(orderToPrint.discount || 0).toLocaleString("ar-EG")} {currencyLabel}</p>
+          {activeModuleDef.key === "module-05" && <p><b>التوصيل:</b> {Number(orderToPrint.deliveryFee || 0).toLocaleString("ar-EG")} {currencyLabel}</p>}
           <hr />
-          <h3>الإجمالي: {Number(orderToPrint.total || 0).toLocaleString("ar-EG")} ج.م</h3>
-          <p><b>المدفوع:</b> {Number(orderToPrint.paid || 0).toLocaleString("ar-EG")} ج.م</p>
-          <p><b>المتبقي:</b> {Math.max(0,Number(orderToPrint.total || 0)-Number(orderToPrint.paid || 0)).toLocaleString("ar-EG")} ج.م</p>
+          <h3>الإجمالي: {Number(orderToPrint.total || 0).toLocaleString("ar-EG")} {currencyLabel}</h3>
+          <p><b>المدفوع:</b> {Number(orderToPrint.paid || 0).toLocaleString("ar-EG")} {currencyLabel}</p>
+          <p><b>المتبقي:</b> {Math.max(0,Number(orderToPrint.total || 0)-Number(orderToPrint.paid || 0)).toLocaleString("ar-EG")} {currencyLabel}</p>
           <p><b>الحالة:</b> {String(orderToPrint.status || "جديد")}</p>
           <small>{String(orderToPrint.date || "")}</small>
         </article>
