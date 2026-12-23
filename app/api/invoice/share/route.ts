@@ -77,7 +77,7 @@ export async function POST(request: Request) {
       items?: Array<Record<string, unknown>>;
       parties?: Array<Record<string, unknown>>;
       businessStoreName?: string;
-      systemSettings?: { preferences?: { general?: { companyName?: string } } };
+      systemSettings?: { preferences?: { baseCurrency?: string; general?: { companyName?: string } } };
     } | undefined;
     const invoice = snapshot?.docs?.find((entry) => String(entry.id || "") === invoiceId);
     if (!invoice || invoice.deletedAt || !INVOICE_NAMES.has(String(invoice.name || ""))) {
@@ -108,6 +108,7 @@ export async function POST(request: Request) {
       snapshot?.businessStoreName ||
       "فاتورة"
     ).trim();
+    const currencyCode = String(snapshot?.systemSettings?.preferences?.baseCurrency || "EGP");
     const safeCode = code.replace(/[^\p{L}\p{N}_-]+/gu, "-").slice(0, 64) || "invoice";
     const fileName = "invoice-" + safeCode + ".pdf";
 
@@ -125,6 +126,7 @@ export async function POST(request: Request) {
       total: Number(invoice.total || 0),
       discount: Number(invoice.disc || 0),
       customer: String(party?.n || "عميل نقدي"),
+      currencyCode,
       lines,
       createdAt: new Date(),
       expiresAt

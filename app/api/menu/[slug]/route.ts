@@ -30,6 +30,7 @@ export async function GET(_request: Request, context: { params: Promise<{ slug: 
   const state = await db.collection<{ _id: string; snapshot?: Record<string, unknown> }>("shop_state").findOne({ _id: String(menu.storeId) });
   const snapshot = (state?.snapshot || {}) as {
     items?: PublicItem[]; categories?: string[]; branches?: Array<Record<string, unknown>>;
+    systemSettings?: { preferences?: { baseCurrency?: string } };
   };
   const branch = selectedBranch(snapshot, menu);
   if (!branch) return NextResponse.json({ error: "لا يوجد فرع نشط لاستقبال الطلبات." }, { status: 409 });
@@ -51,7 +52,7 @@ export async function GET(_request: Request, context: { params: Promise<{ slug: 
     stock: Number(item.stock?.[branchId] || 0)
   }));
   return NextResponse.json({
-    menu: { title: menu.title, phone: menu.phone || "", address: menu.address || "", branchId, branchName: String(branch.n || "") },
+    menu: { title: menu.title, phone: menu.phone || "", address: menu.address || "", branchId, branchName: String(branch.n || ""), currencyCode: String(snapshot.systemSettings?.preferences?.baseCurrency || "EGP") },
     categories: snapshot.categories || [],
     items
   }, { headers: { "Cache-Control": "no-store" } });

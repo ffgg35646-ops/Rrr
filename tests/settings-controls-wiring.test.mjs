@@ -3,10 +3,21 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { formatMoney } from "../lib/shop-data.ts";
 
-const [settings, workspace, invoice] = await Promise.all([
+const [settings, workspace, invoice, approvals, partners, hrms, businessSystems, clothing, digitalCommerce, managementWorkspaces, operationsCenter, publicInvoice, invoiceShareRoute, publicInvoiceRoute] = await Promise.all([
   readFile(new URL("../components/system-settings-screen.tsx", import.meta.url), "utf8"),
   readFile(new URL("../components/erp-workspace.tsx", import.meta.url), "utf8"),
   readFile(new URL("../components/invoice-management-screen.tsx", import.meta.url), "utf8"),
+  readFile(new URL("../components/approvals-screen.tsx", import.meta.url), "utf8"),
+  readFile(new URL("../components/partner-management-screen.tsx", import.meta.url), "utf8"),
+  readFile(new URL("../components/hrms-screen.tsx", import.meta.url), "utf8"),
+  readFile(new URL("../components/business-systems-screen.tsx", import.meta.url), "utf8"),
+  readFile(new URL("../components/clothing-commerce-screen.tsx", import.meta.url), "utf8"),
+  readFile(new URL("../components/digital-commerce-screen.tsx", import.meta.url), "utf8"),
+  readFile(new URL("../components/management-workspaces-screen.tsx", import.meta.url), "utf8"),
+  readFile(new URL("../components/operations-center-screen.tsx", import.meta.url), "utf8"),
+  readFile(new URL("../app/invoice/[token]/page.tsx", import.meta.url), "utf8"),
+  readFile(new URL("../app/api/invoice/share/route.ts", import.meta.url), "utf8"),
+  readFile(new URL("../app/api/invoice/[token]/route.ts", import.meta.url), "utf8"),
 ]);
 
 test("POS allowed payment methods are selected in settings and enforced in every POS payment selector", () => {
@@ -74,11 +85,34 @@ test("base currency setting changes ERP and invoice currency labels", async () =
   assert.match(model, /export function formatMoney\(value: number, currencyCode = "EGP"\)/);
   assert.match(workspace, /formatMoneyBase\(value, baseCurrencyCode\)/);
   assert.match(invoice, /money\(value, currencyCode\)/);
-  assert.match(settings, /SUPPORTED_CURRENCIES=\[\{code:"EGP",name:"جنيه مصري"/);
+  assert.match(settings, /FALLBACK_CURRENCIES=\[\{code:"EGP",name:"جنيه مصري"/);
+  assert.match(settings, /code:"SYP",name:"ليرة سورية"/);
+  assert.match(settings, /supportedValuesOf\?\.\("currency"\)/);
+  assert.ok(settings.includes('type:"currency"'));
   for (const code of ["SAR", "JOD", "AED", "KWD", "DZD", "MAD", "IQD"]) assert.match(settings, new RegExp(`code:"${code}"`));
+  assert.match(settings, /التغيير يبدّل اسم ورمز العملة المعروضين فقط/);
   assert.match(settings, /tab==="finance"&&<section/);
   assert.match(settings, /العملة الافتراضية للنظام/);
   assert.doesNotMatch(settings, /financeSubTab|currencyModalOpen|إضافة عملة|إعدادات المالية العامة/);
+});
+
+test("all financial screens and shared invoices use the selected currency label", () => {
+  for (const source of [approvals, partners, hrms, businessSystems, clothing, digitalCommerce, managementWorkspaces, operationsCenter, publicInvoice]) {
+    assert.equal(source.includes("ج.م"), false);
+  }
+  assert.ok(approvals.includes("formatMoney(value, currencyCode)"));
+  assert.ok(partners.includes("formatMoney(value, currencyCode)"));
+  assert.ok(hrms.includes('formatMoneyBase(value,String(snapshot.systemSettings.preferences?.baseCurrency||"EGP"))'));
+  assert.ok(businessSystems.includes("currencyLabel = formatMoney(0, currencyCode)"));
+  assert.ok(clothing.includes("formatMoney(value, currencyCode)"));
+  assert.ok(digitalCommerce.includes("formatMoney(value, currencyCode)"));
+  assert.ok(managementWorkspaces.includes("formatMoney(value, currencyCode)"));
+  assert.ok(operationsCenter.includes("formatMoney(value, currencyCode)"));
+  assert.ok(publicInvoice.includes('formatMoney(value,invoice?.currencyCode||"EGP")'));
+  assert.ok(invoiceShareRoute.includes("currencyCode,"));
+  assert.ok(publicInvoiceRoute.includes("storeId: 1"));
+  assert.ok(publicInvoiceRoute.includes("snapshot?.systemSettings?.preferences?.baseCurrency"));
+  assert.ok(publicInvoiceRoute.includes('savedCurrencyCode || "EGP"'));
 });
 
 test("unsupported locale controls are not presented as working settings", () => {
@@ -87,9 +121,14 @@ test("unsupported locale controls are not presented as working settings", () => 
   assert.match(settings, /التواريخ والأوقات تتبع توقيت الجهاز المحلي/);
 });
 
-test("base currency formatting uses the configured currency symbol", () => {
+test("currency changes only replace the displayed label and never convert the amount", () => {
   assert.equal(formatMoney(1234.5, "SAR"), "1,234.5 ر.س");
   assert.equal(formatMoney(1234.5), "1,234.5 ج.م");
+  assert.equal(formatMoney(1234.5, "SYP"), "1,234.5 ل.س");
+  assert.equal(formatMoney(1234.5, "JPY"), "1,234.5 ين ياباني");
+  for (const code of ["EGP", "SYP", "JPY"]) {
+    assert.equal(formatMoney(9876.5, code).split(" ")[0], "9,876.5");
+  }
 });
 
 test("global success and error feedback automatically closes after 12 seconds and resets on new messages", () => {

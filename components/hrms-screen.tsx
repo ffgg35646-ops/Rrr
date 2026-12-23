@@ -24,7 +24,6 @@ const configs:Record<string,{kind:string;title:string;fields:Array<[string,strin
 };
 const today=()=>new Date().toLocaleDateString("en-CA");
 const makeId=()=>typeof crypto!=="undefined"&&"randomUUID"in crypto?crypto.randomUUID():"hr-"+Date.now()+"-"+Math.random().toString(16).slice(2);
-const money=(n:number)=>Number(n||0).toLocaleString("ar-EG",{maximumFractionDigits:2})+" ج.م";
 export default function HrmsScreen({snapshot,onCommit,userRole,username,authSession}:{snapshot:ShopSnapshot;onCommit:(type:string,payload:Record<string,unknown>)=>Promise<void>;userRole:string;username:string;authSession?:AuthSession}) {
  const money=(value:number)=>formatMoneyBase(value,String(snapshot.systemSettings.preferences?.baseCurrency||"EGP"));
  const hr=(snapshot.hrms||empty) as HRData;
