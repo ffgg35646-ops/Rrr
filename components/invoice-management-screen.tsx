@@ -1301,12 +1301,10 @@ export default function InvoiceManagementScreen(props: Props) {
         .map((field) => <div key={field.id} style={{display:"grid",gridTemplateColumns:"minmax(100px,auto) minmax(0,1fr)",gap:8,padding:"3px 0"}}><b>{field.name}</b><span style={{whiteSpace:"pre-wrap"}}>{doc.customData?.[field.id]}</span></div>);
     return <article className={"rrr-invoice-print-document" + (isThermal ? " thermal" : paperSizeClass) + orientationClass} key={doc.id} style={{borderTop:"4px solid "+accentColor, ...(forceVisible ? {display:"block"} : {})}}>
       <header className="rrr-invoice-paper-head">
-        <div className="rrr-invoice-paper-qr-placeholder" aria-label="مكان رمز QR الخاص بالفاتورة" title="مكان مخصص لرمز QR الحقيقي للفاتورة" style={{width:isThermal?72:88,height:isThermal?72:88,minWidth:isThermal?72:88,border:"1px dashed #8b8b8b",display:"grid",placeItems:"center",textAlign:"center",padding:5,boxSizing:"border-box",color:"#555",fontSize:10,lineHeight:1.35,background:"#fff"}}>
-          <span style={{fontSize:20,lineHeight:1}}>▦</span>
-          <span>مكان باركود<br/>QR الفاتورة</span>
-        </div>
+        {showCompany && companyLogo && <div className="rrr-invoice-paper-logo-slot" aria-label="شعار الشركة" style={{width:isThermal?72:88,height:isThermal?72:88,minWidth:isThermal?72:88,display:"grid",placeItems:"center",boxSizing:"border-box"}}>
+          <img src={companyLogo} alt="شعار الشركة أو المؤسسة" style={{display:"block",width:"auto",maxWidth:isThermal?68:84,height:"auto",maxHeight:isThermal?68:84,objectFit:"contain"}} />
+        </div>}
         {showCompany && (companyLogo || companyName || commercialRegistration || (showTaxNumbers && companyTaxNumber)) && <div className="rrr-invoice-paper-company">
-          {companyLogo && <img src={companyLogo} alt="شعار الشركة" />}
           {companyName && <h1>{companyName}</h1>}
           {showTaxNumbers && commercialRegistration && <p>السجل التجاري: {commercialRegistration}</p>}
           {showTaxNumbers && companyTaxNumber && <p>الرقم الضريبي: {companyTaxNumber}</p>}
