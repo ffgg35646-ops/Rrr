@@ -21,6 +21,7 @@ const moduleNames = (labels: string[]): Module[] => labels.map((label, index) =>
   label
 }));
 
+
 const f = (key: string, label: string, type?: string, options?: string[]): Field => ({ key, label, type, options });
 
 const systems: System[] = [

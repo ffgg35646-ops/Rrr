@@ -4,7 +4,7 @@ import { ObjectId, type Document } from "mongodb";
 import { getDb, getMongoClient } from "@/lib/mongodb";
 import { bearerToken, verifySession } from "@/lib/auth";
 import { getActiveDevice } from "@/lib/device-sync-auth";
-import { getLicenseAccessError } from "@/lib/license-device";
+import { accountLicenseDeviceId, getLicenseAccessError } from "@/lib/license-device";
 import { isAppendOnlyOperation } from "@/lib/sync-policy";
 import { canApplyOperation, canAccessHRMSOperation, canAccessBranchOperation, canApproveInvoiceDiscount, canDecideBusinessReturn, restrictOperationForAccess, restrictSnapshotForAccess, type AccessContext } from "@/lib/access-control";
 import {
@@ -72,7 +72,7 @@ async function authorized(request: Request) {
       username: String(session.username || "").trim().toLowerCase(),
       deviceId: undefined,
       side: "web" as const,
-      clientId: String(session.deviceId || request.headers.get("x-rrr-client-id") || "web-legacy").slice(0, 120)
+      clientId: accountLicenseDeviceId(String(session.accountId || ""), String(session.storeId))
     };
   }
 
@@ -113,7 +113,7 @@ async function enforceSyncPurpose(storeId: string, side: SyncSide, clientId: str
   const mode = record?.mode || "manual";
   const ownerSide = record?.ownerSide || (mode === "auto-web" ? "web" : mode === "auto-windows" ? "windows" : null);
   const ownerClientId = String(record?.ownerClientId || "");
-  const isOwner = side === ownerSide && clientId === ownerClientId;
+  const isOwner = side === ownerSide && (clientId === ownerClientId || (side === "web" && ownerSide === "web"));
 
   if (mode === "manual") {
     // In manual mode the source uploads only after an explicit click.
@@ -133,7 +133,9 @@ async function enforceSyncPurpose(storeId: string, side: SyncSide, clientId: str
 
 async function markAutomaticRun(storeId: string, side: SyncSide, clientId: string) {
   await (await getDb()).collection<SyncModeDbRecord>("sync_modes").updateOne(
-    { _id: storeId, ownerSide: side, ownerClientId: clientId, mode: side === "web" ? "auto-web" : "auto-windows" },
+    side === "web"
+      ? { _id: storeId, ownerSide: "web", mode: "auto-web" }
+      : { _id: storeId, ownerSide: "windows", ownerClientId: clientId, mode: "auto-windows" },
     { $set: { lastRunAt: new Date() } }
   );
 }
