@@ -1052,7 +1052,7 @@ test("login, browser refresh and domain changes return to the dashboard", () => 
   assert.match(app, /const startupCatalog = savedCatalog\?\.value \? normalisePlatformCatalog\(savedCatalog\.value\) : DEFAULT_PLATFORM_CATALOG/);
   assert.match(app, /setAuth\(restoredSession\);\s*\/\/ Always return to the dashboard after a browser refresh\.\s*setActivePage\("الرئيسية"\);/);
   assert.doesNotMatch(app, /if \(landing\) setActivePage\("الرئيسية"\)/);
-  assert.match(app, /setActivePage\(selectedDomain\?\.targetPage \|\| "الرئيسية"\)/);
+  assert.match(app, /setShowDomainChooser\(false\);\s*setActivePage\("الرئيسية"\)/);
 });
 
 test("messages from specialized, management, approvals and settings screens reach the global overlay", () => {
