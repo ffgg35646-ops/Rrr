@@ -129,7 +129,7 @@ function scheduleInstalledSetupUpdate(installerPath, executablePath) {
     "if ($process.ExitCode -ne 0) { exit $process.ExitCode }",
     "if (-not (Test-Path -LiteralPath $target)) { exit 24 }",
     "Start-Process -FilePath $target"
-  ].join("\\r\\n");
+  ].join("\r\n");
   fs.writeFileSync(scriptPath, script, "utf8");
   const child = spawn("powershell.exe", [
     "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", scriptPath
