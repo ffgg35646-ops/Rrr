@@ -717,6 +717,10 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     const firstField = activeFields[0];
     if (firstField && !String(form[firstField.key] || "").trim()) { setMessage("أدخل " + firstField.label + " أولًا."); return; }
     if (selected.key === "custom-bookings") { const price = Number(form.price || 0); const discount = Number(form.discount || 0); const paid = Number(form.paid || 0); if (![price, discount, paid].every(Number.isFinite) || price < 0 || discount < 0 || discount > price || paid < 0 || paid > price - discount) { setMessage("راجع السعر والخصم والمبلغ المدفوع."); return; } }
+    if (selected.key === "custom-bookings" && activeModuleDef.key === "module-03" && !String(form.name || "").trim()) { setMessage("أدخل اسم العميل."); return; }
+    if (selected.key === "custom-bookings" && activeModuleDef.key === "module-04" && !String(form.name || "").trim()) { setMessage("أدخل اسم المورد أو مقدم الخدمة."); return; }
+    if (selected.key === "custom-bookings" && activeModuleDef.key === "module-05" && !String(form.name || "").trim()) { setMessage("أدخل اسم الخدمة."); return; }
+    if (selected.key === "custom-bookings" && activeModuleDef.key === "module-07" && !String(form.name || "").trim()) { setMessage("أدخل اسم الباقة."); return; }
     if (selected.key === "custom-bookings" && activeModuleDef.key === "module-02") {
       const start = String(form.workStart || "00:00"), end = String(form.workEnd || "23:59");
       const toMinutes = (value: string) => { const match = value.match(/^(\d{2}):(\d{2})$/); return match && Number(match[1]) <= 23 && Number(match[2]) <= 59 ? Number(match[1]) * 60 + Number(match[2]) : -1; };
