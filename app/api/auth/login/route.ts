@@ -13,8 +13,8 @@ export async function POST(request: Request) {
     const email = String(body.email || "").trim().toLowerCase();
     const loginType = body.loginType === "user" ? "user" : "admin";
     const password = String(body.password || "");
-    if (!username || !password || username.length > 80 || password.length > 256 || (loginType === "user" && (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)))) {
-      return NextResponse.json({ error: loginType === "user" ? "اكتب البريد الإلكتروني واسم المستخدم وكلمة المرور بشكل صحيح." : "اكتب اسم مستخدم الأدمن وكلمة المرور بشكل صحيح." }, { status: 400 });
+    if (!(username || email) || (username && username.length > 80) || (email && (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) || !password || password.length > 256) {
+      return NextResponse.json({ error: loginType === "user" ? "اكتب اسم المستخدم أو البريد الإلكتروني وكلمة المرور بشكل صحيح." : "اكتب اسم مستخدم الأدمن وكلمة المرور بشكل صحيح." }, { status: 400 });
     }
 
     diagnosticStage = "database_config";
@@ -45,9 +45,10 @@ export async function POST(request: Request) {
 
     diagnosticStage = "user_lookup";
     const users = db.collection("users");
+    const loginIdentifier = String(username || email).trim();
     let user = loginType === "user"
-      ? await users.findOne({ username, email })
-      : await users.findOne({ username });
+      ? await users.findOne({ $or: [{ username: loginIdentifier }, { email: loginIdentifier.toLowerCase() }] })
+      : await users.findOne({ username: loginIdentifier });
 
     if (!user && process.env.ADMIN_USERNAME === username && process.env.ADMIN_PASSWORD) {
       if (password !== process.env.ADMIN_PASSWORD) {
@@ -84,7 +85,7 @@ export async function POST(request: Request) {
       Buffer.from(candidate, "hex").equals(Buffer.from(user.passwordHash, "hex"));
     if (!valid) return NextResponse.json({ error: "اسم المستخدم أو كلمة المرور غير صحيحة." }, { status: 401 });
 
-    if (user.email && user.emailVerified !== true) return NextResponse.json(
+    if (loginType === "user" && (!user.email || user.emailVerified !== true)) return NextResponse.json(
       { error: "يجب تأكيد بريدك الإلكتروني قبل تسجيل الدخول. أعد إرسال رابط التأكيد من صفحة إنشاء الحساب.", verificationRequired: true },
       { status: 403 }
     );
