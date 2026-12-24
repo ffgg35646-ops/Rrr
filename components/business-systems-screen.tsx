@@ -610,7 +610,8 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   const bookingReportCommissionEntries = commissionEntries.filter((entry) => bookingReportInvoiceIds.has(String(entry.invoiceId || "")));
   const bookingCommissionForResource = (resourceName: string) => {
     const resource = (allData["custom-bookings"]?.["module-04"] || []).find((item) => item.name === resourceName);
-    const seller = resource?.seller ? snapshot.sellers.find((entry) => entry.n === String(resource.seller) && (!entry.branchId || String(entry.branchId) === String(resource.branchId || ""))) : undefined;
+    const resourceBranchId = resource ? bookingBranchId(resource) : "";
+    const seller = resource?.seller ? snapshot.sellers.find((entry) => entry.n === String(resource.seller) && (!entry.branchId || String(entry.branchId) === resourceBranchId)) : undefined;
     return seller ? bookingReportCommissionEntries.filter((entry) => entry.sellerId === seller.id).reduce((sum, entry) => sum + Number(entry.accruedAmount ?? entry.amount ?? 0), 0) : 0;
   };
   const bookingReportCommission = bookingReportCommissionEntries.reduce((sum, entry) => sum + Number(entry.accruedAmount ?? entry.amount ?? 0), 0);
