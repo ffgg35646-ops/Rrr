@@ -84,7 +84,8 @@ export async function GET(request: Request) {
       logoUrl: menu.logoUrl || "", coverUrl: menu.coverUrl || "", primaryColor: menu.primaryColor || "#6d28d9",
       language: menu.language || "ar", acceptingOrders: menu.acceptingOrders !== false,
       serviceModes: menu.serviceModes || { dineIn: true, pickup: true, delivery: true },
-      openingHours: menu.openingHours || "", tables: menu.tables || [], deliveryZones: menu.deliveryZones || [],
+      openingHours: menu.openingHours || "", openingTime: menu.openingTime || "", closingTime: menu.closingTime || "",
+      scheduleEnabled: menu.scheduleEnabled === true, timeZone: menu.timeZone || "Africa/Cairo", tables: menu.tables || [], deliveryZones: menu.deliveryZones || [],
       promotions: menu.promotions || [], menuItems: menu.menuItems || {}, categoryOrder: menu.categoryOrder || [],
     } : null,
     orders: orders.map(({ _id, storeId, ...order }) => ({ id: String(_id), ...order }))
@@ -132,6 +133,10 @@ export async function POST(request: Request) {
         delivery: (body.serviceModes as Record<string, unknown> | undefined)?.delivery !== false
       },
       openingHours: String(body.openingHours || "").slice(0, 300),
+      openingTime: /^([01]\\d|2[0-3]):[0-5]\\d$/.test(String(body.openingTime || "")) ? String(body.openingTime) : "",
+      closingTime: /^([01]\\d|2[0-3]):[0-5]\\d$/.test(String(body.closingTime || "")) ? String(body.closingTime) : "",
+      scheduleEnabled: body.scheduleEnabled === true && /^([01]\\d|2[0-3]):[0-5]\\d$/.test(String(body.openingTime || "")) && /^([01]\\d|2[0-3]):[0-5]\\d$/.test(String(body.closingTime || "")),
+      timeZone: String(body.timeZone || "Africa/Cairo").slice(0, 80),
       tables: Array.isArray(body.tables) ? (body.tables as Array<Record<string, unknown>>).slice(0, 200).map((table, index) => ({
         id: String(table.id || "table-" + index).slice(0, 80),
         name: String(table.name || "").trim().slice(0, 60),
