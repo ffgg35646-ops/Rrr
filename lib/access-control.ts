@@ -57,6 +57,16 @@ export function permissionModuleForOperation(operation: ShopOperation, snapshot?
     const voucher = operation.payload?.voucher && typeof operation.payload.voucher === "object" ? operation.payload.voucher as Record<string, unknown> : {};
     if (voucher.shiftId) return "نقاط البيع";
   }
+  if (["business.record.save","business.record.delete"].includes(operation.type) && String(operation.payload?.systemKey || "") === "custom-bookings") {
+    const bookingModules: Record<string, string> = {
+      "module-02": "إعدادات الحجوزات", "module-03": "عملاء الحجوزات",
+      "module-04": "موارد الحجوزات", "module-05": "خدمات الحجوزات",
+      "module-06": "إدارة الحجوزات", "module-07": "باقات الحجوزات",
+      "module-08": "إدارة الحجوزات", "module-09": "إدارة الحجوزات",
+      "module-11": "اشتراكات الحجوزات"
+    };
+    return bookingModules[String(operation.payload?.moduleKey || "")] || "إدارة الحجوزات";
+  }
   if (operation.type === "expense.create" && operation.payload?.shiftId) return "نقاط البيع";
   if (operation.type === "invoice.cancel" || operation.type === "invoice.replace") {
     const invoiceId = String(operation.payload?.invoiceId || "");
