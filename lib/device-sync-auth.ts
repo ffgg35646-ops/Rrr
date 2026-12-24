@@ -17,7 +17,8 @@ export async function getActiveDevice(request: Request) {
     const ownerFilter = {
       accountId: String(legacyLink.accountId),
       storeId: String(legacyLink.storeId),
-      active: { $ne: false }
+      active: { $ne: false },
+    accountBlocked: { $ne: true }
     };
     const owner = await db.collection("users").findOne(
       { ...ownerFilter, role: "owner" },
@@ -56,7 +57,8 @@ export async function getActiveDevice(request: Request) {
   const ownerFilter = {
     accountId: String(licensed.accountId),
     storeId: String(licensed.storeId),
-    active: { $ne: false }
+    active: { $ne: false },
+    accountBlocked: { $ne: true }
   };
   const owner = await db.collection("users").findOne(
     { ...ownerFilter, role: "owner" },
