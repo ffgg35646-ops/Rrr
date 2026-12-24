@@ -459,7 +459,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     const reference = dynamicFieldRefs[selected.key]?.[activeModuleDef.key]?.[field.key];
     if (!reference) {
       if (isBookingSystem && activeModuleDef.key === "module-04" && field.key === "seller") return { ...field, options: snapshot.sellers.filter((seller) => !seller.off).map((seller) => seller.n) };
-      if (selectedSystemKey === "shipping" && field.key === "courier") return { ...field, options: (snapshot.hrms?.employees || []).filter((employee) => employee.status !== "موقوف" && (employee.isCourier === true || /مندوب/.test(String(employee.jobTitle || employee.position || employee.role || "")))).map((employee) => String(employee.name || employee.code || "")).filter(Boolean) };
+      if (selectedSystemKey === "shipping" && field.key === "courier") return { ...field, options: (snapshot.hrms?.employees || []).filter((employee) => { const data = employee as unknown as Record<string, unknown>; return data.status !== "موقوف" && (data.isCourier === true || /مندوب/.test(String(data.jobTitle || data.position || data.role || data.title || ""))); }).map((employee) => { const data = employee as unknown as Record<string, unknown>; return String(data.name || data.code || ""); }).filter(Boolean) };
       return field;
     }
     const referencedRows = allData[dataSystemKey]?.[reference[0]] || [];
