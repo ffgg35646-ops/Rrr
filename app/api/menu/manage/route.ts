@@ -178,6 +178,8 @@ export async function POST(request: Request) {
           note: String(orderRecord.note || ""),
           lines: Array.isArray(orderRecord.lines) ? orderRecord.lines as PublicMenuOrder["lines"] : [],
           total: Number(orderRecord.total || 0),
+          discount: Number(orderRecord.discount || 0),
+          deliveryFee: Number(orderRecord.deliveryFee || 0),
           status: String(orderRecord.status || "جديد") as MenuOrderStatus,
           invoiceId: orderRecord.invoiceId ? String(orderRecord.invoiceId) : undefined,
           invoiceCode: orderRecord.invoiceCode ? String(orderRecord.invoiceCode) : undefined,
