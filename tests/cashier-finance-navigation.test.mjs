@@ -21,7 +21,7 @@ test("cashier route opens POS and scanner resolves product, variant, unit and sc
   assert.ok(workspace.includes("setUnknownBarcode(code)"));
 });
 test("supplier list is the only supplier navigation page and add opens from within it", () => {
-  assert.match(app, /"المشتريات": \[[^\]]*"الموردون"[^\]]*"السداد"/);
+  assert.match(app, /"المشتريات": \[[^\]]*"الموردون"[^\]]*"مدفوعات الموردين"/);\n  assert.doesNotMatch(app, /"المشتريات": \[[^\]]*"السداد"/);
   assert.doesNotMatch(app, /"المشتريات": \[[^\]]*"إضافة مورد"/);
   assert.match(app, /"المبيعات": \["إضافة فاتورة", "إضافة فاتورة بيع"\]/);
   assert.match(app, /"المشتريات": \["إضافة فاتورة شراء"\]/);
