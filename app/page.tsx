@@ -1966,9 +1966,9 @@ export default function HomePage() {
               <button type="button" role="tab" aria-selected={loginSection === "user"} className={"erp-action " + (loginSection === "user" ? "primary" : "secondary")} onClick={() => { setLoginSection("user"); setLoginError(""); }}>مستخدم</button>
             </div>
             {isDesktopApp && loginMode==="local"
-              ? <><label className="field">{loginSection === "admin" ? "اسم مستخدم الأدمن المحلي" : "اسم المستخدم المحلي"}<input className="login-input" type="text" value={loginUsername} onChange={e=>setLoginUsername(e.target.value)} autoComplete="username" required /></label></>
-              : <><label className="field">{loginSection === "admin" ? "اسم مستخدم الأدمن" : "اسم المستخدم"}<input className="login-input" type="text" value={loginUsername} onChange={e=>setLoginUsername(e.target.value)} autoComplete="username" required /></label>
-                {loginSection === "user" && <label className="field">البريد الإلكتروني الموثق<input className="login-input" type="email" value={loginEmail} onChange={e=>setLoginEmail(e.target.value)} autoComplete="email" required /></label>}
+              ? <><label className="field">{loginSection === "admin" ? "اسم مستخدم الأدمن المحلي" : "اسم المستخدم أو البريد الإلكتروني المحلي"}<input className="login-input" type="text" value={loginUsername} onChange={e=>setLoginUsername(e.target.value)} autoComplete="username" required /></label></>
+              : <><label className="field">{loginSection === "admin" ? "اسم مستخدم الأدمن" : "اسم المستخدم أو البريد الإلكتروني"}<input className="login-input" type="text" value={loginUsername} onChange={e=>setLoginUsername(e.target.value)} autoComplete="username" required /></label>
+
               </>}
             <label className="field">كلمة المرور<input className="login-input" type="password" value={loginPassword} onChange={e=>setLoginPassword(e.target.value)} autoComplete="current-password" required /></label>
             {loginNotice&&<div className="login-success auth-notice" role="status">{loginNotice}</div>}{loginError&&<div className="login-error" role="alert">{loginError}</div>}
