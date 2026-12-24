@@ -110,25 +110,25 @@ const pageEntries: PlatformPage[] = Object.entries(PAGE_GROUPS).flatMap(([group,
 const common = ["المبيعات", "المخزون", "المنتجات", "العملاء", "الموردون", "مركز التقارير"];
 const systemDefinitions: Array<{ key: string; name: string; target: string; pages: string[] }> = [
   { key: "cashier", name: "نظام الكاشير", target: "نظام الكاشير", pages: ["نظام الكاشير", "نقاط البيع", "الورديات", "المخزون", "المنتجات", "المبيعات", "مركز التقارير"] },
-  { key: "restaurant", name: "نظام إدارة المطاعم", target: "نظام إدارة المطاعم", pages: ["نظام إدارة المطاعم", "نقاط البيع", "الورديات", "المخزون", "المنتجات", "المشتريات", "العملاء", "الخزينة", "المصروفات والإيرادات", "مركز التقارير"] },
-  { key: "digital-menu", name: "المنيو الإلكتروني", target: "المنيو الإلكتروني", pages: ["المنيو الإلكتروني", "نقاط البيع", "الورديات", "المخزون", "المنتجات", "المبيعات", "المشتريات", "إضافة طلب شراء", "العملاء", "الموردون", "الخزينة", "المصروفات والإيرادات", "مركز التقارير"] },
+  { key: "restaurant", name: "نظام إدارة المطاعم", target: "نظام إدارة المطاعم", pages: ["نظام إدارة المطاعم", "المنيو الإلكتروني", "نقاط البيع", "الورديات", "المخزون", "المنتجات", "المشتريات", "العملاء", "الخزينة", "المصروفات والإيرادات", "مركز التقارير"] },
+  { key: "cafe", name: "مجال الكافيه", target: "نظام إدارة المطاعم", pages: ["نظام إدارة المطاعم", "المنيو الإلكتروني", "نقاط البيع", "الورديات", "المخزون", "المنتجات", "المشتريات", "العملاء", "الخزينة", "المصروفات والإيرادات", "مركز التقارير"] },
   { key: "clothing-commerce", name: "نظام إدارة الملابس", target: "نظام إدارة الملابس", pages: ["نظام إدارة الملابس", ...common, "نقاط البيع", "المشتريات", "مرتجع مبيعات", "مرتجع مشتريات", "إضافة طلب شراء", "الموردون", "إضافة عملية دفع عميل", "كشف حساب تفصيلي", "المالية والمحاسبة", "مركز الاستعلامات"] },
   { key: "shipping", name: "نظام إدارة الشحن", target: "نظام إدارة الشحن", pages: ["نظام إدارة الشحن"] },
-  { key: "clinic", name: "نظام إدارة العيادات", target: "نظام إدارة العيادات", pages: ["نظام إدارة العيادات", ...common, "نقاط البيع"] },
-  { key: "playgrounds", name: "نظام إدارة الملاعب", target: "نظام إدارة الملاعب", pages: ["نظام إدارة الملاعب", ...common, "نقاط البيع", "المشتريات", "الخزينة", "المصروفات والإيرادات", "مركز التقارير"] },
+  { key: "clinic", name: "نظام إدارة العيادات", target: "نظام إدارة العيادات", pages: ["نظام إدارة العيادات", "الحجوزات", ...common, "نقاط البيع"] },
+  { key: "playgrounds", name: "نظام إدارة الملاعب", target: "نظام إدارة الملاعب", pages: ["نظام إدارة الملاعب", "الحجوزات", ...common, "نقاط البيع", "المشتريات", "الخزينة", "المصروفات والإيرادات", "مركز التقارير"] },
   { key: "teachers", name: "مجال المدرسين", target: "نظام إدارة المدرسين", pages: ["نظام إدارة المدرسين", "نظام إدارة الموارد البشرية (HRMS)", "العملاء", "العملاء", "المشاريع والمهام", "الموافقات", "مركز التقارير"] },
   { key: "supermarket", name: "مجال السوبر ماركت", target: "نظام إدارة السوبر ماركت", pages: ["نظام إدارة السوبر ماركت", "نظام الكاشير", "نقاط البيع", "المخزون", "المنتجات", "المبيعات", "المشتريات", "إضافة طلب شراء", "العملاء", "الخزينة", "المصروفات والإيرادات", "مركز التقارير"] },
   { key: "farms", name: "مجال المزارع", target: "نظام إدارة المزارع", pages: ["نظام إدارة المزارع", "المخزون", "المنتجات", "المشتريات", "إضافة طلب شراء", "العملاء", "نظام إدارة الموارد البشرية (HRMS)", "المصروفات والإيرادات", "المشاريع والمهام", "مركز التقارير"] },
   { key: "factories", name: "مجال المصانع", target: "نظام إدارة المصانع", pages: ["نظام إدارة المصانع", "المخزون", "المنتجات", "المشتريات", "إضافة طلب شراء", "نظام إدارة الموارد البشرية (HRMS)", "الورديات", "الموافقات", "المصروفات والإيرادات", "مركز التقارير"] },
   { key: "pharmacy", name: "نظام إدارة الصيدليات", target: "نظام إدارة الصيدليات", pages: ["نظام إدارة الصيدليات", ...common, "نقاط البيع", "المشتريات"] },
   { key: "gym", name: "نظام إدارة الجيمات", target: "نظام إدارة الجيمات", pages: ["نظام إدارة الجيمات", ...common, "نقاط البيع"] },
-  { key: "real-estate", name: "نظام إدارة العقارات", target: "نظام إدارة العقارات", pages: ["نظام إدارة العقارات", ...common, "المشاريع والمهام"] },
+  { key: "real-estate", name: "نظام إدارة العقارات", target: "نظام إدارة العقارات", pages: ["نظام إدارة العقارات", "الحجوزات", ...common, "المشاريع والمهام"] },
   { key: "computer-shop", name: "نظام إدارة محلات الكمبيوتر", target: "نظام إدارة محلات الكمبيوتر", pages: ["نظام إدارة محلات الكمبيوتر", ...common, "نقاط البيع", "المشتريات"] },
-  { key: "law-office", name: "نظام إدارة مكاتب المحاماة", target: "نظام إدارة مكاتب المحاماة", pages: ["نظام إدارة مكاتب المحاماة", "العملاء", "المبيعات", "المصروفات والإيرادات", "مركز التقارير", "المشاريع والمهام"] },
+  { key: "law-office", name: "نظام إدارة مكاتب المحاماة", target: "نظام إدارة مكاتب المحاماة", pages: ["نظام إدارة مكاتب المحاماة", "الحجوزات", "العملاء", "المبيعات", "المصروفات والإيرادات", "مركز التقارير", "المشاريع والمهام"] },
   { key: "spare-parts", name: "نظام إدارة قطع الغيار", target: "نظام إدارة قطع الغيار", pages: ["نظام إدارة قطع الغيار", ...common, "نقاط البيع", "المشتريات"] },
   { key: "salon", name: "نظام إدارة صالونات الحلاقة", target: "نظام إدارة صالونات الحلاقة", pages: ["نظام إدارة صالونات الحلاقة", ...common, "نقاط البيع"] },
-  { key: "flight-booking", name: "نظام إدارة حجز الطيران", target: "نظام إدارة حجز الطيران", pages: ["نظام إدارة حجز الطيران", "العملاء", "المبيعات", "المشتريات", "مركز التقارير"] },
-  { key: "driving-school", name: "نظام إدارة مدارس تعليم القيادة", target: "نظام إدارة مدارس تعليم القيادة", pages: ["نظام إدارة مدارس تعليم القيادة", ...common, "نظام إدارة الموارد البشرية (HRMS)"] },
+  { key: "flight-booking", name: "نظام إدارة حجز الطيران", target: "نظام إدارة حجز الطيران", pages: ["نظام إدارة حجز الطيران", "الحجوزات", "العملاء", "المبيعات", "المشتريات", "مركز التقارير"] },
+  { key: "driving-school", name: "نظام إدارة مدارس تعليم القيادة", target: "نظام إدارة مدارس تعليم القيادة", pages: ["نظام إدارة مدارس تعليم القيادة", "الحجوزات", ...common, "نظام إدارة الموارد البشرية (HRMS)"] },
   { key: "business-management", name: "إدارة الأعمال", target: "إدارة العملاء والصفقات", pages: ["إدارة العملاء والصفقات", "المشاريع والمهام", "الموافقات"] },
   { key: "mobile-electronics", name: "موبايلات وإلكترونيات", target: "نظام إدارة محلات الكمبيوتر", pages: ["نظام إدارة محلات الكمبيوتر", ...common, "نقاط البيع", "المشتريات"] },
   { key: "home-electrical", name: "أدوات منزلية وكهربائية", target: "نظام إدارة محلات الكمبيوتر", pages: ["نظام إدارة محلات الكمبيوتر", ...common, "نقاط البيع", "المشتريات"] },
@@ -166,6 +166,8 @@ for (const system of systemDefinitions) {
 function defaultSystemPageLabels(systemKey: string): Record<string, string> {
   if (systemKey === "cashier") return { "page:نظام الكاشير": "لوحة الكاشير" };
   if (systemKey === "clothing-commerce") return { "page:نظام إدارة الملابس": "إدارة الملابس" };
+  if (systemKey === "cafe") return { "page:نظام إدارة المطاعم": "نظام إدارة الكافيه" };
+  if (systemKey === "real-estate") return { "page:الحجوزات": "معاينات العملاء" };
   return {};
 }
 
@@ -204,6 +206,7 @@ function normalisePageLabels(value: unknown, pageIds: string[], pages: PlatformP
 function defaultBusinessIdentityLabels(systemKey: string) {
   const labels: Record<string, { name: string; specialization: string }> = {
     restaurant: { name: "اسم المطعم", specialization: "نوع المطعم" },
+    cafe: { name: "اسم الكافيه", specialization: "نوع الكافيه" },
     "digital-menu": { name: "اسم النشاط", specialization: "نوع المنيو أو النشاط" },
     "clothing-commerce": { name: "اسم المحل", specialization: "نوع الملابس" },
     clinic: { name: "اسم العيادة", specialization: "التخصص الطبي" },
@@ -253,7 +256,7 @@ export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
     return [...new Set(["page:الرئيسية", ...enabledSharedPageIds, ...requestedIds])];
   };
   const normaliseCustomAssignedPageIds = (candidate: unknown): string[] => {
-    const rawIds = Array.isArray(candidate) ? candidate.filter((id): id is string => typeof id === "string") : [];
+    const rawIds = Array.isArray(candidate) ? candidate.filter((id): id is string => typeof id === "string" && id !== "page:المنيو الإلكتروني") : [];
     const specializedPageIds = pages.filter((page) => page.group === "الأنظمة المتخصصة" && page.enabled !== false).map((page) => page.id);
     const selectedSpecialized = rawIds.filter((id) => specializedPageIds.includes(id));
     // Older catalogue versions automatically persisted every specialty for every
@@ -264,7 +267,7 @@ export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
     const cleanedIds = legacyExpandedCatalogue
       ? rawIds.filter((id) => !specializedPageIds.includes(id))
       : rawIds;
-    return normaliseAssignedPageIds(cleanedIds);
+    return normaliseAssignedPageIds([...cleanedIds, "page:الحجوزات"]);
   };
   const systems = defaults.systems.map((item) => {
     const saved = savedSystems.find((entry) => entry && typeof entry === "object" && String((entry as PlatformSystem).key) === item.key) as Partial<PlatformSystem> | undefined;

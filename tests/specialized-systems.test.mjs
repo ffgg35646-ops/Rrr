@@ -92,11 +92,13 @@ test("restaurant appears in the specialized menu with recipes, kitchen queue and
   const guide = read("../components/business-systems-screen.tsx");
   const workspace = read("../components/erp-workspace.tsx");
   assert.match(app, /"نظام إدارة المطاعم"/);
+  assert.match(app, /"نظام إدارة الملاعب": "⚽"/);
   assert.match(guide, /key: "restaurant", name: "نظام إدارة المطاعم"/);
   assert.match(guide, /وصفة الوجبة/);
   assert.match(guide, /طباعة إيصال 80 مم/);
   assert.match(guide, /تذكرة المطبخ/);
   assert.match(workspace, /"نظام إدارة المطاعم"/);
+  assert.match(workspace, /"نظام إدارة الملاعب"/);
 });
 
 test("restaurant sale consumes every recipe ingredient and creates a linked kitchen ticket", () => {
