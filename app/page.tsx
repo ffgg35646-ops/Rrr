@@ -1036,6 +1036,24 @@ export default function HomePage() {
     await pullRemoteOnly(session);
   }
 
+  // A newly isolated browser database has no trusted legacy snapshot. Restore
+  // only from this account's server snapshot; never import ambiguous legacy
+  // snapshots or pending operations from the formerly shared browser database.
+  useEffect(() => {
+    if (!auth || auth.localUser || !navigator.onLine || (licenseStatus !== "trial" && licenseStatus !== "active")) return;
+    let cancelled = false;
+    void (async () => {
+      const db = localDb();
+      const [savedSnapshot, pendingOperations] = await Promise.all([
+        db.kv.get("snapshot"),
+        db.pending.count()
+      ]);
+      if (cancelled || savedSnapshot?.value || pendingOperations > 0) return;
+      await pullRemoteOnly(auth);
+    })().catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [auth, licenseStatus]);
+
   useEffect(() => {
     const desktop = Boolean((window as Window & { rrrDesktop?: unknown }).rrrDesktop);
     setIsDesktopApp(desktop);
