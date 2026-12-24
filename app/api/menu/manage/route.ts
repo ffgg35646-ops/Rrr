@@ -188,7 +188,7 @@ export async function POST(request: Request) {
     }
     const id = String(body.id || "");
     const status = String(body.status || "") as MenuOrderStatus;
-    const validStatuses = ["جديد", "قيد التجهيز", "جاهز", "تم التسليم", "ملغي"];
+    const validStatuses = ["جديد", "مقبول", "قيد التجهيز", "جاهز", "تم التسليم", "ملغي"];
     if (!id || id.length > 120 || !validStatuses.includes(status)) {
       return NextResponse.json({ error: "بيانات الطلب أو الحالة غير صحيحة." }, { status: 400 });
     }
