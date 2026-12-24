@@ -74,13 +74,14 @@ export const DEFAULT_PLATFORM_APPEARANCE: PlatformAppearance = {
 
 export const PAGE_GROUPS: Record<string, string[]> = {
   "المبيعات": ["المبيعات", "مرتجع مبيعات", "عروض الأسعار", "العملاء", "إضافة عملية دفع عميل", "نقاط البيع"],
+  "إدارة المنيو الإلكتروني": ["المنيو الإلكتروني"],
   "المشتريات": ["المشتريات", "مرتجع مشتريات", "إضافة طلب شراء", "الموردون", "السداد"],
   "المخزون والمنتجات": ["المخزون", "المنتجات", "تحويلات بين الفروع", "مخزون أول المدة", "الجرد", "تسوية سريعة", "التوالف والهالك", "ملصقات الباركود"],
   "الخزينة والمالية": ["المالية والمحاسبة", "الورديات", "الخزينة", "البنوك", "المحافظ", "المصروفات والإيرادات", "الحسابات", "كشف حساب تفصيلي", "الرصيد الافتتاحي", "الشيكات", "تقارير البنوك", "المطابقة البنكية", "التحويلات المالية", "الشركاء"],
   "التقارير": ["مركز التقارير", "مركز التنبيهات", "تقارير المبيعات", "التقارير المالية والموارد البشرية", "مركز الاستعلامات", "تقارير المخزون", "تقارير الحسابات", "الحسابات الختامية"],
   "الموارد البشرية": ["لوحة HRMS", "الموظفون", "الحضور والانصراف", "الإجازات", "المرتبات", "مسيرات الرواتب", "السلف والقروض", "ورديات الموظفين", "الجزاءات والمكافآت", "العقود", "التوظيف", "التقييمات", "تقارير الموارد البشرية"],
   "إدارة النظام": ["المستخدمين", "سجل العمليات", "المزامنة", "استيراد وتصدير البيانات", "النسخ الاحتياطي", "الفروع", "البائعين", "العمولات", "الإعدادات", "ملاحظاتي"],
-  "الأنظمة المتخصصة": ["نظام الكاشير", "نظام إدارة المطاعم", "نظام إدارة الملابس", "نظام إدارة العيادات", "نظام إدارة الصيدليات", "نظام إدارة الجيمات", "نظام إدارة العقارات", "نظام إدارة محلات الكمبيوتر", "نظام إدارة مكاتب المحاماة", "نظام إدارة قطع الغيار", "نظام إدارة صالونات الحلاقة", "نظام إدارة حجز الطيران", "نظام إدارة مدارس تعليم القيادة", "إدارة العملاء والصفقات", "المشاريع والمهام", "الموافقات", "المنيو الإلكتروني", "نظام إدارة المدرسين", "نظام إدارة السوبر ماركت", "نظام إدارة المزارع", "نظام إدارة المصانع", "الحجوزات"]
+  "الأنظمة المتخصصة": ["نظام الكاشير", "نظام إدارة المطاعم", "نظام إدارة الملابس", "نظام إدارة العيادات", "نظام إدارة الصيدليات", "نظام إدارة الجيمات", "نظام إدارة العقارات", "نظام إدارة محلات الكمبيوتر", "نظام إدارة مكاتب المحاماة", "نظام إدارة قطع الغيار", "نظام إدارة صالونات الحلاقة", "نظام إدارة حجز الطيران", "نظام إدارة مدارس تعليم القيادة", "إدارة العملاء والصفقات", "المشاريع والمهام", "الموافقات", "نظام إدارة المدرسين", "نظام إدارة السوبر ماركت", "نظام إدارة المزارع", "نظام إدارة المصانع", "الحجوزات"]
 };
 
 const idForPage = (page: string) => "page:" + page;
@@ -88,7 +89,7 @@ const idForPage = (page: string) => "page:" + page;
 /** Unique page IDs from the common ERP groups (sales through system administration). */
 export const SHARED_BUSINESS_PAGE_IDS = [...new Set(
   Object.entries(PAGE_GROUPS)
-    .filter(([group]) => group !== "الأنظمة المتخصصة")
+    .filter(([group]) => group !== "الأنظمة المتخصصة" && group !== "إدارة المنيو الإلكتروني")
     .flatMap(([, groupPages]) => groupPages.map(idForPage))
 )];
 
@@ -109,6 +110,7 @@ const common = ["المبيعات", "المخزون", "المنتجات", "ال�
 const systemDefinitions: Array<{ key: string; name: string; target: string; pages: string[] }> = [
   { key: "cashier", name: "نظام الكاشير", target: "نظام الكاشير", pages: ["نظام الكاشير", "نقاط البيع", "الورديات", "المخزون", "المنتجات", "المبيعات", "مركز التقارير"] },
   { key: "restaurant", name: "نظام إدارة المطاعم", target: "نظام إدارة المطاعم", pages: ["نظام إدارة المطاعم", "نقاط البيع", "الورديات", "المخزون", "المنتجات", "المشتريات", "العملاء", "الخزينة", "المصروفات والإيرادات", "مركز التقارير"] },
+  { key: "digital-menu", name: "المنيو الإلكتروني", target: "المنيو الإلكتروني", pages: ["المنيو الإلكتروني", "نقاط البيع", "الورديات", "المخزون", "المنتجات", "المبيعات", "المشتريات", "إضافة طلب شراء", "العملاء", "الموردون", "الخزينة", "المصروفات والإيرادات", "مركز التقارير"] },
   { key: "clothing-commerce", name: "نظام إدارة الملابس", target: "نظام إدارة الملابس", pages: ["نظام إدارة الملابس", ...common, "نقاط البيع", "المشتريات", "مرتجع مبيعات", "مرتجع مشتريات", "إضافة طلب شراء", "الموردون", "إضافة عملية دفع عميل", "كشف حساب تفصيلي", "المالية والمحاسبة", "مركز الاستعلامات"] },
   { key: "clinic", name: "نظام إدارة العيادات", target: "نظام إدارة العيادات", pages: ["نظام إدارة العيادات", ...common, "نقاط البيع"] },
   { key: "teachers", name: "مجال المدرسين", target: "نظام إدارة المدرسين", pages: ["نظام إدارة المدرسين", "نظام إدارة الموارد البشرية (HRMS)", "العملاء", "العملاء", "المشاريع والمهام", "الموافقات", "مركز التقارير"] },
@@ -146,7 +148,7 @@ const systemDefinitions: Array<{ key: string; name: string; target: string; page
 
 const sharedBusinessPages = [...new Set(
   Object.entries(PAGE_GROUPS)
-    .filter(([group]) => group !== "الأنظمة المتخصصة")
+    .filter(([group]) => group !== "الأنظمة المتخصصة" && group !== "إدارة المنيو الإلكتروني")
     .flatMap(([, groupPages]) => groupPages)
 )];
 const specializedPageNames = new Set(PAGE_GROUPS["الأنظمة المتخصصة"]);
@@ -154,8 +156,7 @@ const specializedPageNames = new Set(PAGE_GROUPS["الأنظمة المتخصص�
 // Groups 1–7 are the shared ERP workspace. A domain receives only the
 // specialized pages already declared for that domain, never every specialty.
 for (const system of systemDefinitions) {
-  const relevantSpecializedPages = system.pages.filter((page) => specializedPageNames.has(page));
-  if (system.key === "restaurant") relevantSpecializedPages.push("المنيو الإلكتروني");
+  const relevantSpecializedPages = system.pages.filter((page) => specializedPageNames.has(page) || page === "المنيو الإلكتروني");
   system.pages = [...new Set([...relevantSpecializedPages, ...sharedBusinessPages])];
 }
 
@@ -181,7 +182,7 @@ export const DEFAULT_PLATFORM_CATALOG: PlatformCatalog = {
   customDomains: [],
   appearance: { ...DEFAULT_PLATFORM_APPEARANCE },
   groupOrder: Object.keys(PAGE_GROUPS),
-  groupIcons: { "المبيعات": "🛒", "المشتريات": "📦", "المخزون والمنتجات": "📦", "الخزينة والمالية": "💰", "التقارير": "📊", "الموارد البشرية": "👥", "إدارة النظام": "⚙️", "الأنظمة المتخصصة": "🧩" }
+  groupIcons: { "المبيعات": "🛒", "إدارة المنيو الإلكتروني": "📱", "المشتريات": "📦", "المخزون والمنتجات": "📦", "الخزينة والمالية": "💰", "التقارير": "📊", "الموارد البشرية": "👥", "إدارة النظام": "⚙️", "الأنظمة المتخصصة": "🧩" }
 };
 
 function normalisePageLabels(value: unknown, pageIds: string[], pages: PlatformPage[]): Record<string, string> {
@@ -200,6 +201,7 @@ function normalisePageLabels(value: unknown, pageIds: string[], pages: PlatformP
 function defaultBusinessIdentityLabels(systemKey: string) {
   const labels: Record<string, { name: string; specialization: string }> = {
     restaurant: { name: "اسم المطعم", specialization: "نوع المطعم" },
+    "digital-menu": { name: "اسم النشاط", specialization: "نوع المنيو أو النشاط" },
     "clothing-commerce": { name: "اسم المحل", specialization: "نوع الملابس" },
     clinic: { name: "اسم العيادة", specialization: "التخصص الطبي" },
     supermarket: { name: "اسم المتجر", specialization: "نوع النشاط" },
