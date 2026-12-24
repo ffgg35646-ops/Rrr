@@ -53,3 +53,13 @@ test("PDF export inlines CORS-readable remote images and excludes blocked remote
   assert.match(pdfBuilder, /safeStyle = safeStyle\.replace\(match\[0\], "none"\)/);
   assert.match(pdfBuilder, /element\.querySelectorAll\("iframe, object, embed, video, audio"\)/);
 });
+
+
+test("PDF export retries a tainted canvas without unsafe image resources", () => {
+  assert.match(pdfBuilder, /function isCanvasSecurityError/);
+  assert.match(pdfBuilder, /name === "SecurityError"/);
+  assert.match(pdfBuilder, /tainted canvases\?/i);
+  assert.match(pdfBuilder, /clone\.querySelectorAll\("img, svg image, image, feImage"\)/);
+  assert.match(pdfBuilder, /renderElementToCanvas\(element, true\)/);
+  assert.match(pdfBuilder, /if \(!isCanvasSecurityError\(error\)\) throw error/);
+});

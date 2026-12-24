@@ -119,7 +119,7 @@ async function inlineOrRemoveExternalImages(element: HTMLElement) {
     node.setAttribute("style", safeStyle);
   }));
 }
-async function renderElementToCanvas(element: HTMLElement): Promise<HTMLCanvasElement> {
+async function renderElementToCanvas(element: HTMLElement, removeImageResources = false): Promise<HTMLCanvasElement> {
   if (typeof window === "undefined" || typeof document === "undefined") {
     throw new Error("إنشاء ملف PDF متاح من المتصفح فقط.");
   }
@@ -144,6 +144,32 @@ async function renderElementToCanvas(element: HTMLElement): Promise<HTMLCanvasEl
   clone.style.setProperty("margin", "0", "important");
   clone.style.setProperty("box-sizing", "border-box", "important");
   await inlineOrRemoveExternalImages(clone);
+  if (removeImageResources) {
+    clone.querySelectorAll("img, svg image, image, feImage").forEach((node) => node.remove());
+    clone.querySelectorAll("svg use").forEach((node) => {
+      const href = node.getAttribute("href") || node.getAttribute("xlink:href") || "";
+      if (href && !href.startsWith("#")) node.remove();
+    });
+    clone.querySelectorAll("style").forEach((node) => {
+      node.textContent = (node.textContent || "")
+        .replace(/@import[^;]+;?/gi, "")
+        .replace(/url\([^)]*\)/gi, "none");
+    });
+    const styledNodes = [clone, ...Array.from(clone.querySelectorAll<HTMLElement>("[style]"))];
+    styledNodes.forEach((node) => {
+      for (const property of ["background-image", "border-image-source", "mask-image", "list-style-image", "cursor"]) {
+        const value = node.style.getPropertyValue(property);
+        if (/url\(/i.test(value)) node.style.setProperty(property, "none", "important");
+      }
+    });
+    clone.querySelectorAll("*").forEach((node) => {
+      for (const attribute of Array.from(node.attributes)) {
+        if (/(?:fill|stroke|filter|clip-path|mask|cursor)/i.test(attribute.name) && /url\(/i.test(attribute.value) && !/url\(\s*["']?#/i.test(attribute.value)) {
+          node.removeAttribute(attribute.name);
+        }
+      }
+    });
+  }
 
   const wrapper = document.createElementNS(XHTML_NS, "div");
   wrapper.setAttribute("xmlns", XHTML_NS);
@@ -236,8 +262,13 @@ function buildPdf(pages: Array<{ jpeg: Uint8Array; width: number; height: number
   return new Blob(blobParts, { type: "application/pdf" });
 }
 
-export async function createInvoicePdf(element: HTMLElement): Promise<Blob> {
-  const canvas = await renderElementToCanvas(element);
+function isCanvasSecurityError(error: unknown): boolean {
+  const name = error && typeof error === "object" && "name" in error ? String((error as { name?: unknown }).name || "") : "";
+  const message = error instanceof Error ? error.message : String(error || "");
+  return name === "SecurityError" || /tainted canvases?|canvas.*origin-clean|insecure canvas/i.test(message);
+}
+
+async function buildPdfFromCanvas(canvas: HTMLCanvasElement): Promise<Blob> {
   const pageContentWidth = PDF_PAGE_WIDTH - PDF_MARGIN * 2;
   const pixelsPerPoint = canvas.width / pageContentWidth;
   const pagePixelHeight = Math.max(1, Math.floor((PDF_PAGE_HEIGHT - PDF_MARGIN * 2) * pixelsPerPoint));
@@ -257,4 +288,14 @@ export async function createInvoicePdf(element: HTMLElement): Promise<Blob> {
   }
 
   return buildPdf(pages, pixelsPerPoint);
+}
+
+export async function createInvoicePdf(element: HTMLElement): Promise<Blob> {
+  try {
+    return await buildPdfFromCanvas(await renderElementToCanvas(element));
+  } catch (error) {
+    if (!isCanvasSecurityError(error)) throw error;
+    // Retry without bitmap/external image resources so a blocked CORS asset cannot stop invoice sharing.
+    return buildPdfFromCanvas(await renderElementToCanvas(element, true));
+  }
 }
