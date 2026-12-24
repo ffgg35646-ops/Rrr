@@ -930,7 +930,8 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
         if (!String(values.courier || "").trim() || !String(values.region || "").trim()) { setMessage("حدد المنطقة والمندوب قبل التوزيع."); return; }
         await onCommit("business.record.save", { systemKey: "shipping", moduleKey: "module-02", record: {
           ...shipment, region: String(values.region), courier: String(values.courier), status: "مع المندوب",
-          assignedAt: new Date().toISOString(), distributionId: baseRecord.id
+          assignedAt: new Date().toISOString(), distributionId: baseRecord.id,
+          movementHistory: [...(Array.isArray(shipment.movementHistory) ? shipment.movementHistory as Array<Record<string, unknown>> : []), { at: new Date().toISOString(), from: String(shipment.status || ""), to: "مع المندوب", action: "توزيع على المندوب " + String(values.courier) }]
         } });
         baseRecord.status = "تم التوزيع";
         baseRecord.shipmentCount = 1;
@@ -1380,10 +1381,16 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     if (!selected || !activeModuleDef || busy) return;
     setBusy(true); setMessage("");
     try {
+      const changedAt = new Date().toISOString();
+      const nextStatus = String(action.patch.status || row.status || "");
+      const history = Array.isArray(row.movementHistory) ? row.movementHistory as Array<Record<string, unknown>> : [];
       await onCommit("business.record.save", {
         systemKey: dataSystemKey,
         moduleKey: activeModuleDef.key,
-        record: { ...row, ...action.patch, updatedAt: new Date().toISOString() }
+        record: {
+          ...row, ...action.patch, updatedAt: changedAt,
+          ...(selected.key === "shipping" ? { movementHistory: [...history, { at: changedAt, from: String(row.status || ""), to: nextStatus, action: action.label }] } : {})
+        }
       });
       setMessage(action.success);
     } catch (error) {
