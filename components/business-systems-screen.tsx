@@ -298,6 +298,10 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   const [reportFrom, setReportFrom] = useState("");
   const [reportTo, setReportTo] = useState("");
   const [reportSection, setReportSection] = useState("all");
+  const [bookingInvoiceTarget, setBookingInvoiceTarget] = useState<RecordRow | null>(null);
+  const [bookingExtraItemId, setBookingExtraItemId] = useState("");
+  const [bookingExtraQuantity, setBookingExtraQuantity] = useState("1");
+  const [bookingExtraLines, setBookingExtraLines] = useState<Array<{ itemId: string; quantity: number }>>([]);
   const [bookingPaymentTarget, setBookingPaymentTarget] = useState<{ row: RecordRow; moduleKey: string } | null>(null);
   const [bookingPaymentAmount, setBookingPaymentAmount] = useState("");
   const [bookingPaymentTreasuryId, setBookingPaymentTreasuryId] = useState("");
@@ -806,7 +810,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     } });
     return itemId;
   };
-  const issueBookingInvoice = async (row: RecordRow, packageMode = false) => {
+  const issueBookingInvoice = async (row: RecordRow, packageMode = false, extraLines: Array<{ itemId: string; quantity: number }> = []) => {
     const amount = packageMode ? Number(row.price || 0) : Math.max(0, Number(row.price || 0) - Number(row.discount || 0));
     if (!Number.isFinite(amount) || amount <= 0) throw new Error("قيمة الحجز أو الباقة يجب أن تكون أكبر من صفر.");
     const branchId = bookingBranchId(row);
@@ -816,17 +820,24 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     const seller = resource?.seller ? snapshot.sellers.find((entry) => !entry.off && entry.n === String(resource.seller)) : undefined;
     const invoiceId = makeId();
     const invoiceCode = (packageMode ? "SUB-" : "BK-") + String(packageMode ? row.subscriptionNo || row.id : row.bookingNo || row.id).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32);
+    const extraCart = extraLines.map((line) => {
+      const item = snapshot.items.find((entry) => entry.id === line.itemId && !entry.off);
+      if (!item || item.variants?.length || !Number.isFinite(line.quantity) || line.quantity <= 0) throw new Error("أحد الأصناف الإضافية غير متاح أو يحتاج تحديد متغير الصنف.");
+      return { itemId: item.id, q: line.quantity, p: Number(item.price || 0), cost: Number(item.cost || 0), branchId, unit: item.unit || "قطعة" };
+    });
+    const extraTotal = extraCart.reduce((sum, line) => sum + line.q * line.p, 0);
+    const invoiceTotal = Math.round((amount + extraTotal) * 100) / 100;
     const invoice = {
       id: invoiceId, code: invoiceCode, name: "المبيعات", partyId, branchId,
-      cart: [{ itemId, q: 1, p: amount, cost: 0, description: serviceNameForInvoice(row, packageMode), unit: "خدمة" }],
-      disc: 0, total: amount, refId: null, sellerId: seller?.id || null, pay: -1,
+      cart: [{ itemId, q: 1, p: amount, cost: 0, description: serviceNameForInvoice(row, packageMode), unit: "خدمة", branchId }, ...extraCart],
+      disc: 0, total: invoiceTotal, refId: null, sellerId: seller?.id || null, pay: -1,
       paidAmount: 0, date: String(packageMode ? row.startDate || today() : row.date || today()),
       hour: new Date().getHours(), createdAt: new Date().toISOString(),
       sourceSystem: activityScopeKey, notes: packageMode ? "اشتراك باقة حجوزات " + String(row.name || "") : "حجز رقم " + String(row.bookingNo || ""),
       bookingId: String(row.id || "")
     };
     await onCommit("invoice.create", { invoice, autoCode: true });
-    return { invoiceId, invoiceCode, partyId };
+    return { invoiceId, invoiceCode, partyId, invoiceTotal };
   };
   const serviceNameForInvoice = (row: RecordRow, packageMode: boolean) => {
     if (packageMode) return "باقة " + String(row.name || "");
@@ -887,17 +898,36 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     } catch (error) { setMessage(getUserFacingError(error, "تعذر تسجيل تحصيل الحجز.")); }
     finally { setBusy(false); }
   };
-  const createBookingInvoice = async (row: RecordRow) => {
+  const createBookingInvoice = (row: RecordRow) => {
     if (busy || row.invoiceId) return;
+    setBookingInvoiceTarget(row);
+    setBookingExtraLines([]);
+    setBookingExtraItemId("");
+    setBookingExtraQuantity("1");
+  };
+  const addBookingInvoiceExtra = () => {
+    const item = snapshot.items.find((entry) => entry.id === bookingExtraItemId && !entry.off);
+    const quantity = Number(bookingExtraQuantity);
+    if (!item || item.variants?.length || !Number.isFinite(quantity) || quantity <= 0) { setMessage("اختر صنفًا متاحًا وأدخل كمية صحيحة. الأصناف ذات المقاسات/المتغيرات تُضاف من شاشة الفاتورة الرئيسية."); return; }
+    setBookingExtraLines((current) => {
+      const existing = current.find((line) => line.itemId === item.id);
+      return existing ? current.map((line) => line.itemId === item.id ? { ...line, quantity: line.quantity + quantity } : line) : [...current, { itemId: item.id, quantity }];
+    });
+    setBookingExtraQuantity("1");
+  };
+  const submitBookingInvoice = async () => {
+    const row = bookingInvoiceTarget;
+    if (!row || busy) return;
     setBusy(true); setMessage("");
     try {
-      const saved = await issueBookingInvoice(row);
+      const saved = await issueBookingInvoice(row, false, bookingExtraLines);
       await onCommit("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-06", record: {
         ...row, branchId: bookingBranchId(row), invoiceId: saved.invoiceId, invoiceCode: saved.invoiceCode, partyId: saved.partyId,
-        paid: 0, remaining: Math.max(0, Number(row.price || 0) - Number(row.discount || 0)),
+        invoiceTotal: saved.invoiceTotal, paid: 0, remaining: saved.invoiceTotal,
         updatedAt: new Date().toISOString()
       } });
-      setMessage("تم إصدار فاتورة بيع فعلية للخدمة وربطها بالحجز وحساب العميل.");
+      setBookingInvoiceTarget(null); setBookingExtraLines([]);
+      setMessage("تم إصدار فاتورة بيع فعلية للخدمة والأصناف الإضافية وربطها بالحجز وحساب العميل.");
     } catch (error) { setMessage(getUserFacingError(error, "تعذر إصدار فاتورة الحجز.")); }
     finally { setBusy(false); }
   };
