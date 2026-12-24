@@ -94,3 +94,27 @@ test("public invoice and menu API failures use generic non-cacheable responses",
   assert.match(license, /تعذر التحقق من ترخيص الجهاز حاليًا/);
   assert.doesNotMatch(license, /error:\s*message\s*,\s*\{\s*status:\s*503/);
 });
+
+test("digital menu invoice includes coupon discount and delivery fee",()=>{
+ const result=transition(seeded(),order({total:210,discount:10,deliveryFee:20}),"قيد التجهيز",-1,at);
+ assert.equal(result.snapshot.docs[0].disc,10);
+ assert.equal(result.snapshot.docs[0].total,210);
+ assert.equal(result.snapshot.docs[0].shippingFee,20);
+ assert.equal(result.snapshot.items[0].stock["branch-main"],3);
+});
+
+test("digital menu add-ons are included in invoice line price without changing stock quantity",()=>{
+ const result=transition(seeded(),order({total:240,deliveryFee:20,lines:[{itemId:"menu-item-1",name:"منتج من المنيو",quantity:2,price:100,extraPrice:20,addons:[{id:"cheese",name:"جبنة إضافية",price:20}],note:"بدون بصل"}]}),"قيد التجهيز",-1,at);
+ assert.equal(result.snapshot.docs[0].cart[0].p,120);
+ assert.equal(result.snapshot.docs[0].cart[0].description,"جبنة إضافية · بدون بصل");
+ assert.equal(result.snapshot.docs[0].shippingFee,20);
+ assert.equal(result.snapshot.items[0].stock["branch-main"],3);
+});
+test("public menu exposes waiter, bill, rating and item configuration workflows",()=>{
+ const source=readFileSync(new URL("../app/api/menu/[slug]/route.ts",import.meta.url),"utf8");
+ assert.match(source,/waiter-call/);
+ assert.match(source,/request-bill/);
+ assert.match(source,/rate-order/);
+ assert.match(source,/settings\.visible !== false/);
+ assert.match(source,/settings\.available !== false/);
+});

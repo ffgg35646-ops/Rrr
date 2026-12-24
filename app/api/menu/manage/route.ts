@@ -58,10 +58,35 @@ export async function GET(request: Request) {
       .find({ storeId: context.storeId, ...(context.access.privileged || context.access.branchId === "*" ? {} : { branchId: context.access.branchId }) })
       .sort({ createdAt: -1 }).limit(100).toArray()
   ]);
+  const popularItems = new Map<string, number>();
+  const busyHours = new Map<string, number>();
+  for (const order of orders) {
+    for (const line of (Array.isArray(order.lines) ? order.lines : []) as Array<Record<string, unknown>>) {
+      const name = String(line.name || "صنف");
+      popularItems.set(name, (popularItems.get(name) || 0) + Number(line.quantity || 0));
+    }
+    const date = order.createdAt instanceof Date ? order.createdAt : new Date(String(order.createdAt || ""));
+    if (!Number.isNaN(date.getTime())) { const hour = String(date.getHours()).padStart(2, "0") + ":00"; busyHours.set(hour, (busyHours.get(hour) || 0) + 1); }
+  }
+  const analytics = {
+    ordersCount: orders.length,
+    ordersValue: orders.reduce((sum, order) => sum + Number(order.total || 0), 0),
+    rejectedCount: orders.filter((order) => order.status === "ملغي").length,
+    averageRating: orders.filter((order) => Number(order.rating) > 0).length ? orders.filter((order) => Number(order.rating) > 0).reduce((sum, order) => sum + Number(order.rating), 0) / orders.filter((order) => Number(order.rating) > 0).length : 0,
+    popularItems: [...popularItems.entries()].sort((a,b)=>b[1]-a[1]).slice(0,10).map(([name,count])=>({name,count})),
+    busyHours: [...busyHours.entries()].sort((a,b)=>b[1]-a[1]).slice(0,8).map(([hour,count])=>({hour,count}))
+  };
   return NextResponse.json({
+    analytics,
     menu: menu ? {
       slug: menu.slug, title: menu.title, enabled: menu.enabled,
-      phone: menu.phone || "", address: menu.address || "", branchId: menu.branchId || ""
+      phone: menu.phone || "", address: menu.address || "", branchId: menu.branchId || "",
+      logoUrl: menu.logoUrl || "", coverUrl: menu.coverUrl || "", primaryColor: menu.primaryColor || "#6d28d9",
+      language: menu.language || "ar", acceptingOrders: menu.acceptingOrders !== false,
+      serviceModes: menu.serviceModes || { dineIn: true, pickup: true, delivery: true },
+      openingHours: menu.openingHours || "", openingTime: menu.openingTime || "", closingTime: menu.closingTime || "",
+      scheduleEnabled: menu.scheduleEnabled === true, timeZone: menu.timeZone || "Africa/Cairo", tables: menu.tables || [], deliveryZones: menu.deliveryZones || [],
+      promotions: menu.promotions || [], menuItems: menu.menuItems || {}, categoryOrder: menu.categoryOrder || [],
     } : null,
     orders: orders.map(({ _id, storeId, ...order }) => ({ id: String(_id), ...order }))
   }, { headers: { "Cache-Control": "no-store" } });
@@ -97,9 +122,69 @@ export async function POST(request: Request) {
     if (conflict) return NextResponse.json({ error: "الرابط مستخدم بالفعل." }, { status: 409 });
     await db.collection("public_menus").updateOne({ storeId }, { $set: {
       storeId, slug, title, branchId, enabled: body.enabled !== false,
-      phone: String(body.phone || "").slice(0, 40), address: String(body.address || "").slice(0, 200), updatedAt: new Date()
+      phone: String(body.phone || "").slice(0, 40), address: String(body.address || "").slice(0, 200),
+      logoUrl: String(body.logoUrl || "").slice(0, 1000), coverUrl: String(body.coverUrl || "").slice(0, 1000),
+      primaryColor: /^#[0-9a-fA-F]{6}$/.test(String(body.primaryColor || "")) ? String(body.primaryColor) : "#6d28d9",
+      language: body.language === "en" ? "en" : "ar",
+      acceptingOrders: body.acceptingOrders !== false,
+      serviceModes: {
+        dineIn: (body.serviceModes as Record<string, unknown> | undefined)?.dineIn !== false,
+        pickup: (body.serviceModes as Record<string, unknown> | undefined)?.pickup !== false,
+        delivery: (body.serviceModes as Record<string, unknown> | undefined)?.delivery !== false
+      },
+      openingHours: String(body.openingHours || "").slice(0, 300),
+      openingTime: /^([01]\d|2[0-3]):[0-5]\d$/.test(String(body.openingTime || "")) ? String(body.openingTime) : "",
+      closingTime: /^([01]\d|2[0-3]):[0-5]\d$/.test(String(body.closingTime || "")) ? String(body.closingTime) : "",
+      scheduleEnabled: body.scheduleEnabled === true && /^([01]\d|2[0-3]):[0-5]\d$/.test(String(body.openingTime || "")) && /^([01]\d|2[0-3]):[0-5]\d$/.test(String(body.closingTime || "")),
+      timeZone: String(body.timeZone || "Africa/Cairo").slice(0, 80),
+      tables: Array.isArray(body.tables) ? (body.tables as Array<Record<string, unknown>>).slice(0, 200).map((table, index) => ({
+        id: String(table.id || "table-" + index).slice(0, 80),
+        name: String(table.name || "").trim().slice(0, 60),
+        active: table.active !== false
+      })).filter((table) => table.name) : [],
+      deliveryZones: Array.isArray(body.deliveryZones) ? (body.deliveryZones as Array<Record<string, unknown>>).slice(0, 100).map((zone, index) => ({
+        id: String(zone.id || "zone-" + index).slice(0, 80),
+        name: String(zone.name || "").trim().slice(0, 80),
+        fee: Math.max(0, Number(zone.fee || 0)),
+        minimum: Math.max(0, Number(zone.minimum || 0)),
+        active: zone.active !== false
+      })).filter((zone) => zone.name && Number.isFinite(zone.fee) && Number.isFinite(zone.minimum)) : [],
+      categoryOrder: Array.isArray(body.categoryOrder) ? body.categoryOrder.map((value) => String(value).slice(0, 80)).slice(0, 200) : [],
+      menuItems: body.menuItems && typeof body.menuItems === "object" ? Object.fromEntries(Object.entries(body.menuItems as Record<string, unknown>).slice(0, 200).map(([itemId, raw]) => {
+        const settings = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};
+        const addons = Array.isArray(settings.addons) ? settings.addons.slice(0, 30).map((addon, index) => {
+          const value = addon && typeof addon === "object" ? addon as Record<string, unknown> : {};
+          return { id: String(value.id || "addon-" + index).slice(0, 80), name: String(value.name || "").trim().slice(0, 80), price: Math.max(0, Number(value.price || 0)), active: value.active !== false };
+        }).filter((addon) => addon.name && Number.isFinite(addon.price)) : [];
+        return [String(itemId).slice(0, 100), {
+          visible: settings.visible !== false, available: settings.available !== false,
+          sortOrder: Number.isFinite(Number(settings.sortOrder)) ? Number(settings.sortOrder) : 0,
+          description: String(settings.description || "").slice(0, 500), imageUrl: String(settings.imageUrl || "").slice(0, 1000), addons
+        }];
+      })) : {},
+      promotions: Array.isArray(body.promotions) ? (body.promotions as Array<Record<string, unknown>>).slice(0, 100).map((promo, index) => ({
+        id: String(promo.id || "promo-" + index).slice(0, 80),
+        title: String(promo.title || "").trim().slice(0, 100),
+        code: String(promo.code || "").trim().toUpperCase().slice(0, 30),
+        kind: promo.kind === "fixed" ? "fixed" : "percent",
+        value: Math.max(0, Number(promo.value || 0)),
+        active: promo.active !== false
+      })).filter((promo) => promo.title && Number.isFinite(promo.value)) : [],
+      updatedAt: new Date()
     } }, { upsert: true });
     return NextResponse.json({ ok: true, slug, branchId });
+  }
+
+  if (action === "assign-driver") {
+    if (!canManageMenu(context.snapshot, access, "delivery.update")) return NextResponse.json({ error: "ليس لديك صلاحية إدارة التوصيل." }, { status: 403 });
+    const id = String(body.id || "");
+    const driver = String(body.driver || "").trim().slice(0, 100);
+    if (!id || !driver) return NextResponse.json({ error: "أدخل اسم الطيار." }, { status: 400 });
+    const order = await db.collection<{ _id: string; storeId: string } & Record<string, unknown>>("menu_orders").findOne({ _id: id, storeId });
+    if (!order) return NextResponse.json({ error: "الطلب غير موجود." }, { status: 404 });
+    if (!access.privileged && access.branchId !== "*" && String(order.branchId || "") !== access.branchId) return NextResponse.json({ error: "لا يمكنك إدارة طلب تابع لفرع آخر." }, { status: 403 });
+    await db.collection<{ _id: string; storeId: string } & Record<string, unknown>>("menu_orders").updateOne({ _id: id, storeId }, { $set: { driver, driverAssignedAt: new Date(), updatedAt: new Date() } });
+    return NextResponse.json({ ok: true, driver });
   }
 
   if (action === "order-status") {
@@ -108,11 +193,13 @@ export async function POST(request: Request) {
     }
     const id = String(body.id || "");
     const status = String(body.status || "") as MenuOrderStatus;
-    const validStatuses = ["جديد", "قيد التجهيز", "جاهز", "تم التسليم", "ملغي"];
+    const validStatuses = ["جديد", "مقبول", "قيد التجهيز", "جاهز", "تم التسليم", "ملغي"];
     if (!id || id.length > 120 || !validStatuses.includes(status)) {
       return NextResponse.json({ error: "بيانات الطلب أو الحالة غير صحيحة." }, { status: 400 });
     }
     const paymentAccount = Number(body.paymentAccount ?? -1);
+    const rejectionReason = String(body.rejectionReason || "").trim().slice(0, 300);
+    if (status === "ملغي" && rejectionReason.length < 3) return NextResponse.json({ error: "اكتب سبب رفض أو إلغاء الطلب." }, { status: 400 });
     const client = await getMongoClient();
     const mongoSession = client.startSession();
     let response: Record<string, unknown> = { ok: false };
@@ -142,11 +229,14 @@ export async function POST(request: Request) {
           note: String(orderRecord.note || ""),
           lines: Array.isArray(orderRecord.lines) ? orderRecord.lines as PublicMenuOrder["lines"] : [],
           total: Number(orderRecord.total || 0),
+          discount: Number(orderRecord.discount || 0),
+          deliveryFee: Number(orderRecord.deliveryFee || 0),
           status: String(orderRecord.status || "جديد") as MenuOrderStatus,
           invoiceId: orderRecord.invoiceId ? String(orderRecord.invoiceId) : undefined,
           invoiceCode: orderRecord.invoiceCode ? String(orderRecord.invoiceCode) : undefined,
           paymentVoucherId: orderRecord.paymentVoucherId ? String(orderRecord.paymentVoucherId) : undefined,
-          paymentStatus: orderRecord.paymentStatus ? String(orderRecord.paymentStatus) : undefined
+          paymentStatus: orderRecord.paymentStatus ? String(orderRecord.paymentStatus) : undefined,
+          rejectionReason: orderRecord.rejectionReason ? String(orderRecord.rejectionReason) : undefined
         };
         let transition;
         try {
@@ -159,6 +249,7 @@ export async function POST(request: Request) {
           failureStatus = 409;
           return;
         }
+        if (status === "ملغي") transition.patch.rejectionReason = rejectionReason;
         for (const operation of transition.operations) {
           if (operation.type === "invoice.create" &&
               (!canApplyOperation(currentSnapshot, access, operation) || !canAccessBranchOperation(currentSnapshot, access, operation))) {

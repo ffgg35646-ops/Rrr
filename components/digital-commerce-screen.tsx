@@ -1,190 +1,104 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getUserFacingError } from "@/lib/user-facing-error";
 import type { AuthSession } from "@/lib/local-db";
 import { formatMoney, type ShopSnapshot } from "@/lib/shop-data";
 
-type Props = { snapshot: ShopSnapshot; authSession?: AuthSession };
-type Order = {
-  id: string; customerName: string; phone: string; total: number; status: string; createdAt: string;
-  branchId?: string; invoiceId?: string; invoiceCode?: string; paymentStatus?: string;
-  lines: Array<{ name: string; quantity: number; price: number }>;
+type Table = { id: string; name: string; active: boolean };
+type Zone = { id: string; name: string; fee: number; minimum: number; active: boolean };
+type Promotion = { id: string; title: string; code: string; kind: "percent" | "fixed"; value: number; active: boolean };
+type Addon = { id: string; name: string; price: number; active: boolean };
+type MenuItemSetting = { visible: boolean; available: boolean; sortOrder: number; description: string; imageUrl: string; addons: Addon[] };
+type MenuConfig = {
+ slug: string; title: string; phone: string; address: string; branchId: string; enabled: boolean;
+ logoUrl: string; coverUrl: string; primaryColor: string; language: string; acceptingOrders: boolean;
+ openingHours: string; openingTime:string; closingTime:string; scheduleEnabled:boolean; timeZone:string; serviceModes: { dineIn: boolean; pickup: boolean; delivery: boolean };
+ tables: Table[]; deliveryZones: Zone[]; promotions: Promotion[]; menuItems: Record<string,MenuItemSetting>; categoryOrder: string[];
 };
+type Order = { id: string; customerName: string; phone: string; total: number; status: string; createdAt: string; branchId?: string; invoiceId?: string; invoiceCode?: string; paymentStatus?: string; serviceType?: string; tableName?: string; zoneName?: string; rejectionReason?: string; driver?: string; waiterCalledAt?: string; billRequestedAt?: string; rating?: number; lines: Array<{name:string;quantity:number;price:number}> };
+type Analytics = {ordersCount:number;ordersValue:number;rejectedCount:number;averageRating:number;popularItems:Array<{name:string;count:number}>;busyHours:Array<{hour:string;count:number}>};
 
-export default function DigitalCommerceScreen({ snapshot, authSession }: Props) {
-  const currencyCode = String(snapshot.systemSettings.preferences?.baseCurrency || "EGP");
-  const money = (value: number) => formatMoney(value, currencyCode);
-  const defaultBranchId = snapshot.branches.find((branch) => branch.primary && !branch.off)?.id || snapshot.branches.find((branch) => !branch.off)?.id || "";
-  const [slug, setSlug] = useState("");
-  const [title, setTitle] = useState(snapshot.name || "المنيو");
-  const [phone, setPhone] = useState("");
-  const [address, setAddress] = useState("");
-  const [branchId, setBranchId] = useState(defaultBranchId);
-  const [enabled, setEnabled] = useState(true);
-  const [orders, setOrders] = useState<Order[]>([]);
-  const [paymentAccounts, setPaymentAccounts] = useState<Record<string, string>>({});
-  const [message, setMessage] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [offlineOnly, setOfflineOnly] = useState(false);
-  const origin = typeof window !== "undefined" ? window.location.origin : "";
-  const headers = { Authorization: "Bearer " + (authSession?.token || ""), "Content-Type": "application/json" };
+const empty: MenuConfig = { slug:"", title:"", phone:"", address:"", branchId:"", enabled:true, logoUrl:"", coverUrl:"", primaryColor:"#6d28d9", language:"ar", acceptingOrders:true, openingHours:"", openingTime:"09:00", closingTime:"23:00", scheduleEnabled:false, timeZone:"Africa/Cairo", serviceModes:{dineIn:true,pickup:true,delivery:true}, tables:[], deliveryZones:[], promotions:[], menuItems:{}, categoryOrder:[] };
+const uid = () => "menu-" + Math.random().toString(36).slice(2,10);
 
-  async function load() {
-    const response = await fetch("/api/menu/manage", { headers, cache: "no-store" });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error);
-    if (data.menu) {
-      setSlug(data.menu.slug);
-      setTitle(data.menu.title);
-      setPhone(data.menu.phone);
-      setAddress(data.menu.address);
-      setBranchId(data.menu.branchId || defaultBranchId);
-      setEnabled(data.menu.enabled);
-    }
-    setOrders(data.orders || []);
-  }
-  useEffect(() => {
-    const desktopOffline = Boolean((window as Window & { rrrDesktop?: { offlineOnly?: boolean } }).rrrDesktop?.offlineOnly);
-    setOfflineOnly(desktopOffline);
-    if (desktopOffline) {
-      setMessage("المنيو العام واستقبال طلبات العملاء يحتاجان إلى موقع متصل بالإنترنت. بقية إدارة المتجر تعمل محليًا دون اتصال.");
-      return;
-    }
-    void load().catch((error) => setMessage(getUserFacingError(error, "تعذر إتمام العملية الآن، يمكنك التجربة لاحقًا.")));
-  }, []);
-
-  async function save() {
-    setBusy(true);
-    try {
-      const response = await fetch("/api/menu/manage", {
-        method: "POST", headers,
-        body: JSON.stringify({ action: "save-menu", slug, title, phone, address, branchId, enabled })
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error);
-      setMessage("تم حفظ إعدادات المنيو وربطه بالفرع المحدد.");
-      await load();
-    } catch (error) {
-      setMessage(getUserFacingError(error, "تعذر الحفظ."));
-    } finally { setBusy(false); }
-  }
-
-  async function status(order: Order, value: string) {
-    setBusy(true);
-    try {
-      const paymentAccount = Number(paymentAccounts[order.id] ?? -1);
-      const response = await fetch("/api/menu/manage", {
-        method: "POST", headers,
-        body: JSON.stringify({ action: "order-status", id: order.id, status: value, paymentAccount })
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "تعذر تحديث الطلب.");
-      setMessage(
-        data.invoiceCode ? "تم تحديث الطلب وربطه بفاتورة " + data.invoiceCode + (data.paymentStatus ? " · " + data.paymentStatus : "")
-          : "تم تحديث حالة الطلب."
-      );
-      await load();
-    } catch (error) {
-      setMessage(getUserFacingError(error, "تعذر تحديث الطلب الآن، يمكنك التجربة لاحقًا."));
-    } finally { setBusy(false); }
-  }
-
-  async function share(invoiceId: string) {
-    setBusy(true);
-    try {
-      const response = await fetch("/api/menu/manage", {
-        method: "POST", headers, body: JSON.stringify({ action: "share-invoice", invoiceId })
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "تعذر إنشاء رابط الفاتورة.");
-      const url = origin + "/invoice/" + data.token;
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(url);
-        setMessage("تم إنشاء رابط الفاتورة ونسخه: " + url);
-      } else {
-        setMessage("تم إنشاء رابط الفاتورة: " + url);
-      }
-    } catch (error) {
-      setMessage(getUserFacingError(error, "تعذر إنشاء رابط الفاتورة الآن، يمكنك التجربة لاحقًا."));
-    } finally { setBusy(false); }
-  }
-
-  const currentShopUser = snapshot.users.find((user) => user.user === authSession?.user.username);
-  const currentRole = String(authSession?.user.role || "").toLowerCase();
-  const canSeeAllInvoices = ["owner","admin","مدير النظام","مدير"].includes(currentRole) || currentShopUser?.role === "admin";
-  const currentBranchId = String(currentShopUser?.branchId || "");
-  const invoices = snapshot.docs.filter((doc) => doc.name === "المبيعات" &&
-    (canSeeAllInvoices || (currentBranchId && (currentBranchId === "*" || doc.branchId === currentBranchId)))
-  ).slice(0, 100);
-  const activeBranches = snapshot.branches.filter((branch) => !branch.off);
-  const paymentOptions = [
-    { value: "-1", label: "آجل / لم يتم التحصيل" },
-    { value: "0", label: "الخزينة نقدًا" },
-    { value: "1", label: "البنك" },
-    { value: "2", label: "المحفظة" }
-  ];
-  const nextStatuses = (status: string) => status === "جديد" ? ["جديد", "قيد التجهيز", "ملغي"]
-    : status === "قيد التجهيز" ? ["قيد التجهيز", "جاهز"]
-      : status === "جاهز" ? ["جاهز", "تم التسليم"] : [status];
-
-  return <div className="erp-stack" dir="rtl">
-    <section className="erp-panel">
-      <h2>إعداد المنيو الإلكتروني</h2>
-      <p>رابط عام يعرض المنتجات المتاحة ويستقبل الطلبات على مخزون الفرع الذي تحدده.</p>
-      <div className="erp-form-grid">
-        <label className="erp-field"><span>اسم المنيو</span><input value={title} onChange={(event) => setTitle(event.target.value)} /></label>
-        <label className="erp-field"><span>جزء الرابط بالإنجليزية</span><input value={slug} onChange={(event) => setSlug(event.target.value)} placeholder="my-store" /></label>
-        <label className="erp-field"><span>هاتف التواصل</span><input value={phone} onChange={(event) => setPhone(event.target.value)} /></label>
-        <label className="erp-field"><span>العنوان</span><input value={address} onChange={(event) => setAddress(event.target.value)} /></label>
-        <label className="erp-field"><span>فرع تنفيذ الطلبات</span>
-          <select value={branchId} onChange={(event) => setBranchId(event.target.value)} required>
-            {activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}
-          </select>
-        </label>
-        <label><input type="checkbox" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} /> تفعيل المنيو</label>
-      </div>
-      <button type="button" className="erp-action primary" disabled={offlineOnly || busy || !branchId} onClick={() => void save()}>حفظ المنيو</button>
-      {!offlineOnly && slug && <p>الرابط: <a href={"/menu/" + slug} target="_blank" rel="noreferrer">{origin}/menu/{slug}</a></p>}
-      {!offlineOnly && slug && <p><a href={"https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=" + encodeURIComponent(origin + "/menu/" + slug)} target="_blank" rel="noreferrer">عرض QR Code</a></p>}
-    </section>
-
-    <section className="erp-panel">
-      <h2>طلبات المنيو الواردة</h2>
-      <p className="erp-muted">يُنشأ مستند بيع ويُخصم المخزون عند بدء التجهيز. عند التسليم يمكنك اختيار حساب التحصيل أو ترك المبلغ آجلًا.</p>
-      <div className="erp-table-wrap"><table className="erp-table">
-        <thead><tr><th>الطلب</th><th>العميل</th><th>الهاتف</th><th>الفرع</th><th>الإجمالي</th><th>الفاتورة</th><th>طريقة التحصيل</th><th>الحالة</th></tr></thead>
-        <tbody>{orders.map((order) => <tr key={order.id}>
-          <td>{order.id.slice(0, 8)}</td>
-          <td>{order.customerName}</td>
-          <td>{order.phone}</td>
-          <td>{activeBranches.find((branch) => branch.id === order.branchId)?.n || "—"}</td>
-          <td>{money(order.total)}</td>
-          <td>{order.invoiceId
-            ? <><b>{order.invoiceCode || order.invoiceId}</b> <button type="button" className="erp-action secondary" disabled={offlineOnly || busy} onClick={() => void share(order.invoiceId!)}>رابط الفاتورة</button></>
-            : "لم تصدر بعد"}</td>
-          <td><select aria-label={"طريقة تحصيل الطلب " + order.id} value={paymentAccounts[order.id] ?? "-1"} disabled={offlineOnly || busy || order.status !== "جاهز"} onChange={(event) => setPaymentAccounts((current) => ({ ...current, [order.id]: event.target.value }))}>
-            {paymentOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-          </select><small>{order.paymentStatus || ""}</small></td>
-          <td><select aria-label={"حالة الطلب " + order.id} value={order.status} disabled={offlineOnly || busy || ["تم التسليم", "ملغي"].includes(order.status)} onChange={(event) => void status(order, event.target.value)}>
-            {nextStatuses(order.status).map((next) => <option key={next} value={next}>{next}</option>)}
-          </select></td>
-        </tr>)}{!orders.length && <tr><td colSpan={8}>لا توجد طلبات واردة.</td></tr>}</tbody>
-      </table></div>
-      <button type="button" className="erp-action secondary" disabled={offlineOnly || busy} onClick={() => void load()}>تحديث الطلبات</button>
-    </section>
-
-    <section className="erp-panel">
-      <h2>الفواتير الرقمية ومشاركة الفاتورة</h2>
-      <p>أنشئ رابطًا خاصًا للفاتورة من عملية البيع، ويمكن للعميل فتحه وطباعته أو حفظه PDF.</p>
-      <div className="erp-table-wrap"><table className="erp-table">
-        <thead><tr><th>رقم الفاتورة</th><th>التاريخ</th><th>الإجمالي</th><th>العميل</th><th>الإجراء</th></tr></thead>
-        <tbody>{invoices.map((doc) => <tr key={doc.id}>
-          <td>{doc.code}</td><td>{doc.date}</td><td>{money(doc.total)}</td>
-          <td>{snapshot.parties.find((party) => party.id === doc.partyId)?.n || "عميل نقدي"}</td>
-          <td><button type="button" className="erp-action secondary" disabled={offlineOnly || busy} onClick={() => void share(doc.id)}>إنشاء رابط ومشاركته</button></td>
-        </tr>)}{!invoices.length && <tr><td colSpan={5}>لا توجد فواتير بيع.</td></tr>}</tbody>
-      </table></div>
-    </section>
-    {message && <p role="status">{message}</p>}
-  </div>;
+export default function DigitalCommerceScreen({ snapshot, authSession }: { snapshot: ShopSnapshot; authSession?: AuthSession }) {
+ const currencyCode=String(snapshot.systemSettings.preferences?.baseCurrency||"EGP");
+ const money=(value:number)=>formatMoney(value, currencyCode);
+ const defaultBranchId=snapshot.branches.find(b=>b.primary&&!b.off)?.id||snapshot.branches.find(b=>!b.off)?.id||"";
+ const [config,setConfig]=useState<MenuConfig>({...empty,title:snapshot.name||"المنيو",branchId:defaultBranchId});
+ const [orders,setOrders]=useState<Order[]>([]);const [analytics,setAnalytics]=useState<Analytics|null>(null);const [driverDrafts,setDriverDrafts]=useState<Record<string,string>>({});const [view,setView]=useState("all");const knownOrderIdsRef=useRef<string[]>([]);const knownStatusesRef=useRef<Record<string,string>>({});
+ const [paymentAccounts,setPaymentAccounts]=useState<Record<string,string>>({});
+ const [message,setMessage]=useState(""); const [busy,setBusy]=useState(false); const [offlineOnly,setOfflineOnly]=useState(false);
+ const origin=typeof window!=="undefined"?window.location.origin:"";
+ const headers={Authorization:"Bearer "+(authSession?.token||""),"Content-Type":"application/json"};
+ const patch=(value:Partial<MenuConfig>)=>setConfig(current=>({...current,...value}));
+ async function load(){const response=await fetch("/api/menu/manage",{headers,cache:"no-store"});const data=await response.json();if(!response.ok)throw new Error(data.error);if(data.menu)setConfig({...empty,...data.menu,serviceModes:{...empty.serviceModes,...data.menu.serviceModes},menuItems:data.menu.menuItems||{},categoryOrder:data.menu.categoryOrder||[]});setAnalytics(data.analytics||null);const nextOrders=(data.orders||[]) as Order[];const newOnes=nextOrders.filter(o=>!knownOrderIdsRef.current.includes(o.id));const becameReady=nextOrders.some(o=>knownStatusesRef.current[o.id]&&knownStatusesRef.current[o.id]!=="جاهز"&&o.status==="جاهز");if((knownOrderIdsRef.current.length&&newOnes.length)||becameReady){try{const Audio=window.AudioContext||(window as Window&{webkitAudioContext?:typeof AudioContext}).webkitAudioContext;if(Audio){const ctx=new Audio();const oscillator=ctx.createOscillator();const gain=ctx.createGain();oscillator.connect(gain);gain.connect(ctx.destination);oscillator.frequency.value=880;gain.gain.value=0.08;oscillator.start();oscillator.stop(ctx.currentTime+0.25);}}catch{}}knownOrderIdsRef.current=nextOrders.map(o=>o.id);knownStatusesRef.current=Object.fromEntries(nextOrders.map(o=>[o.id,o.status]));setOrders(nextOrders);}
+ useEffect(()=>{const offline=Boolean((window as Window&{rrrDesktop?:{offlineOnly?:boolean}}).rrrDesktop?.offlineOnly);setOfflineOnly(offline);if(offline){setMessage("المنيو العام واستقبال طلبات العملاء يحتاجان إلى موقع متصل بالإنترنت.");return;}let active=true;const refresh=()=>load().catch(e=>setMessage(getUserFacingError(e,"تعذر تحميل إدارة المنيو.")));void refresh();const timer=window.setInterval(()=>{if(active)void refresh();},10000);return()=>{active=false;window.clearInterval(timer);};},[]);
+ async function save(){setBusy(true);try{const response=await fetch("/api/menu/manage",{method:"POST",headers,body:JSON.stringify({action:"save-menu",...config})});const data=await response.json();if(!response.ok)throw new Error(data.error);setMessage("تم حفظ تصميم وإعدادات المنيو الإلكتروني.");await load();}catch(e){setMessage(getUserFacingError(e,"تعذر الحفظ."));}finally{setBusy(false);}}
+ async function status(order:Order,value:string){const rejectionReason=value==="ملغي"?window.prompt("اكتب سبب رفض الطلب:")||"":"";if(value==="ملغي"&&rejectionReason.trim().length<3){setMessage("رفض الطلب يحتاج إلى سبب واضح.");return;}setBusy(true);try{const response=await fetch("/api/menu/manage",{method:"POST",headers,body:JSON.stringify({action:"order-status",id:order.id,status:value,rejectionReason,paymentAccount:Number(paymentAccounts[order.id]??-1)})});const data=await response.json();if(!response.ok)throw new Error(data.error||"تعذر تحديث الطلب.");setMessage(data.invoiceCode?"تم ربط الطلب بفاتورة "+data.invoiceCode:"تم تحديث حالة الطلب.");await load();}catch(e){setMessage(getUserFacingError(e,"تعذر تحديث الطلب."));}finally{setBusy(false);}}
+ const addTable=()=>patch({tables:[...config.tables,{id:uid(),name:"تربيزة "+(config.tables.length+1),active:true}]});
+ const moveCategory=(category:string,delta:number)=>{const ordered=(config.categoryOrder.length?config.categoryOrder:snapshot.categories).slice();const index=ordered.indexOf(category);const target=index+delta;if(index<0||target<0||target>=ordered.length)return;[ordered[index],ordered[target]]=[ordered[target],ordered[index]];patch({categoryOrder:ordered});};
+ const printQr=(table:Table)=>{const url="https://api.qrserver.com/v1/create-qr-code/?size=360x360&data="+encodeURIComponent(origin+"/menu/"+config.slug+"?table="+table.id);const win=window.open("","_blank","width=500,height=600");if(!win)return;win.document.write("<html><head><title>QR "+table.name+"</title></head><body style='font-family:Arial;text-align:center;padding:24px'><h2>"+table.name+"</h2><img src='"+url+"' onload='window.print()' style='width:300px;height:300px'/><p>"+config.title+"</p></body></html>");win.document.close();};
+ const addZone=()=>patch({deliveryZones:[...config.deliveryZones,{id:uid(),name:"منطقة جديدة",fee:0,minimum:0,active:true}]});
+ const addPromo=()=>patch({promotions:[...config.promotions,{id:uid(),title:"عرض جديد",code:"",kind:"percent",value:10,active:true}]});
+ const activeBranches=snapshot.branches.filter(b=>!b.off);
+ const orderedCategories=(config.categoryOrder.length?config.categoryOrder:snapshot.categories).filter(category=>snapshot.categories.includes(category));
+ const currentUser=snapshot.users.find(u=>u.user===authSession?.user.username);
+ const privileged=["owner","admin","مدير النظام","مدير"].includes(String(authSession?.user.role||"").toLowerCase())||currentUser?.role==="admin";
+ const invoices=snapshot.docs.filter(d=>d.name==="المبيعات"&&(privileged||!currentUser?.branchId||currentUser.branchId==="*"||d.branchId===currentUser.branchId)).slice(0,50);
+ return <div className="erp-stack" dir="rtl">
+  <section className="erp-panel"><h2>تصميم وإعدادات المنيو الإلكتروني</h2><p className="erp-muted">تحكم في شكل المنيو العام وطرق استقبال الطلبات. الأصناف والأسعار تُقرأ مباشرة من أصناف النظام.</p>
+   <div className="erp-form-grid">
+    <label className="erp-field"><span>اسم المنيو</span><input value={config.title} onChange={e=>patch({title:e.target.value})}/></label>
+    <label className="erp-field"><span>رابط المنيو (بالإنجليزية)</span><input value={config.slug} onChange={e=>patch({slug:e.target.value})} placeholder="my-store"/></label>
+    <label className="erp-field"><span>هاتف التواصل</span><input value={config.phone} onChange={e=>patch({phone:e.target.value})}/></label>
+    <label className="erp-field"><span>عنوان النشاط</span><input value={config.address} onChange={e=>patch({address:e.target.value})}/></label>
+    <label className="erp-field"><span>فرع تنفيذ الطلبات</span><select value={config.branchId} onChange={e=>patch({branchId:e.target.value})}>{activeBranches.map(b=><option key={b.id} value={b.id}>{b.n}</option>)}</select></label>
+    <label className="erp-field"><span>رابط اللوجو</span><input value={config.logoUrl} onChange={e=>patch({logoUrl:e.target.value})} placeholder="https://..."/></label>
+    <label className="erp-field"><span>رابط صورة الغلاف</span><input value={config.coverUrl} onChange={e=>patch({coverUrl:e.target.value})} placeholder="https://..."/></label>
+    <label className="erp-field"><span>اللون الأساسي</span><input type="color" value={config.primaryColor} onChange={e=>patch({primaryColor:e.target.value})}/></label>
+    <label className="erp-field"><span>اللغة</span><select value={config.language} onChange={e=>patch({language:e.target.value})}><option value="ar">العربية</option><option value="en">English</option></select></label>
+    <label className="erp-field"><span>مواعيد استقبال الطلبات</span><input value={config.openingHours} onChange={e=>patch({openingHours:e.target.value})} placeholder="يوميًا 10 صباحًا - 12 مساءً"/></label>
+    <label><input type="checkbox" checked={config.scheduleEnabled} onChange={e=>patch({scheduleEnabled:e.target.checked})}/> تقييد استقبال الطلبات بالمواعيد المحددة</label>
+    <label className="erp-field"><span>يفتح الساعة</span><input type="time" value={config.openingTime} onChange={e=>patch({openingTime:e.target.value})}/></label>
+    <label className="erp-field"><span>يغلق الساعة</span><input type="time" value={config.closingTime} onChange={e=>patch({closingTime:e.target.value})}/></label>
+    <label className="erp-field"><span>المنطقة الزمنية</span><input value={config.timeZone} onChange={e=>patch({timeZone:e.target.value})} placeholder="Africa/Cairo"/></label>
+   </div>
+   <div className="erp-form-grid">
+    <label><input type="checkbox" checked={config.enabled} onChange={e=>patch({enabled:e.target.checked})}/> نشر المنيو</label>
+    <label><input type="checkbox" checked={config.acceptingOrders} onChange={e=>patch({acceptingOrders:e.target.checked})}/> استقبال الطلبات الآن</label>
+    <label><input type="checkbox" checked={config.serviceModes.dineIn} onChange={e=>patch({serviceModes:{...config.serviceModes,dineIn:e.target.checked}})}/> طلبات الصالة</label>
+    <label><input type="checkbox" checked={config.serviceModes.pickup} onChange={e=>patch({serviceModes:{...config.serviceModes,pickup:e.target.checked}})}/> استلام من المحل</label>
+    <label><input type="checkbox" checked={config.serviceModes.delivery} onChange={e=>patch({serviceModes:{...config.serviceModes,delivery:e.target.checked}})}/> دليفري</label>
+   </div>
+   <button className="erp-action primary" type="button" disabled={offlineOnly||busy||!config.branchId} onClick={()=>void save()}>حفظ إعدادات المنيو</button>
+   {!offlineOnly&&config.slug&&<p>رابط المنيو: <a href={"/menu/"+config.slug} target="_blank" rel="noreferrer">{origin}/menu/{config.slug}</a> · <a href={"https://api.qrserver.com/v1/create-qr-code/?size=240x240&data="+encodeURIComponent(origin+"/menu/"+config.slug)} target="_blank" rel="noreferrer">QR عام</a></p>}
+  </section>
+  <section className="erp-panel"><h2>التربيزات وأكواد QR</h2><p className="erp-muted">أنشئ تربيزة مستقلة؛ رابط QR يحمل رقمها تلقائيًا عند فتح المنيو.</p>
+   {config.tables.map((table,index)=><div className="erp-form-grid" key={table.id}><label className="erp-field"><span>اسم / رقم التربيزة</span><input value={table.name} onChange={e=>patch({tables:config.tables.map((t,i)=>i===index?{...t,name:e.target.value}:t)})}/></label><label><input type="checkbox" checked={table.active} onChange={e=>patch({tables:config.tables.map((t,i)=>i===index?{...t,active:e.target.checked}:t)})}/> مفعلة</label><button className="erp-action secondary" type="button" onClick={()=>printQr(table)}>طباعة QR</button><button className="erp-action danger" type="button" onClick={()=>patch({tables:config.tables.filter(t=>t.id!==table.id)})}>حذف</button></div>)}
+   <button className="erp-action secondary" type="button" onClick={addTable}>إضافة تربيزة</button>
+  </section>
+  <section className="erp-panel"><h2>الأقسام والأصناف المعروضة في المنيو</h2>
+   <p className="erp-muted">الأصناف وأسعارها ومخزونها من نفس بيانات السيستم. يمكنك ترتيب الأقسام، وإخفاء الصنف أو إيقاف بيعه مؤقتًا، وإضافة وصف وصورة وإضافات اختيارية.</p>
+   {orderedCategories.map((category,index)=><div className="erp-form-grid" key={category}><strong>{category}</strong><span>ترتيب القسم: {index+1}</span><button className="erp-action secondary" type="button" disabled={index===0} onClick={()=>moveCategory(category,-1)}>لأعلى</button><button className="erp-action secondary" type="button" disabled={index===orderedCategories.length-1} onClick={()=>moveCategory(category,1)}>لأسفل</button></div>)}
+   {snapshot.items.map((item,index)=>{const setting=config.menuItems[item.id]||{visible:true,available:true,sortOrder:index,description:item.description||"",imageUrl:item.imageDataUrl||"",addons:[]};return <div key={item.id} className="erp-form-grid" style={{borderTop:"1px solid var(--border)",paddingTop:12,marginTop:12}}>
+    <strong>{item.n} · {money(Number(item.price||0))}</strong><span>{item.cat||"عام"} · {item.unit||"قطعة"}</span>
+    <label><input type="checkbox" checked={setting.visible} onChange={e=>patch({menuItems:{...config.menuItems,[item.id]:{...setting,visible:e.target.checked}}})}/> ظاهر في المنيو</label>
+    <label><input type="checkbox" checked={setting.available} onChange={e=>patch({menuItems:{...config.menuItems,[item.id]:{...setting,available:e.target.checked}}})}/> متاح للطلب</label>
+    <label className="erp-field"><span>ترتيب الصنف</span><input type="number" value={setting.sortOrder} onChange={e=>patch({menuItems:{...config.menuItems,[item.id]:{...setting,sortOrder:Number(e.target.value)}}})}/></label>
+    <label className="erp-field"><span>وصف الصنف</span><input value={setting.description} onChange={e=>patch({menuItems:{...config.menuItems,[item.id]:{...setting,description:e.target.value}}})}/></label>
+    <label className="erp-field"><span>رابط صورة الصنف</span><input value={setting.imageUrl} onChange={e=>patch({menuItems:{...config.menuItems,[item.id]:{...setting,imageUrl:e.target.value}}})} placeholder="https://..."/></label>
+    <div style={{gridColumn:"1/-1"}}><strong>الإضافات</strong>{setting.addons.map((addon,addonIndex)=><div className="erp-form-grid" key={addon.id}><label className="erp-field"><span>اسم الإضافة</span><input value={addon.name} onChange={e=>patch({menuItems:{...config.menuItems,[item.id]:{...setting,addons:setting.addons.map((a,i)=>i===addonIndex?{...a,name:e.target.value}:a)}}})}/></label><label className="erp-field"><span>السعر الإضافي</span><input type="number" min="0" value={addon.price} onChange={e=>patch({menuItems:{...config.menuItems,[item.id]:{...setting,addons:setting.addons.map((a,i)=>i===addonIndex?{...a,price:Number(e.target.value)}:a)}}})}/></label><label><input type="checkbox" checked={addon.active} onChange={e=>patch({menuItems:{...config.menuItems,[item.id]:{...setting,addons:setting.addons.map((a,i)=>i===addonIndex?{...a,active:e.target.checked}:a)}}})}/> مفعلة</label><button className="erp-action danger" type="button" onClick={()=>patch({menuItems:{...config.menuItems,[item.id]:{...setting,addons:setting.addons.filter(a=>a.id!==addon.id)}}})}>حذف الإضافة</button></div>)}<button className="erp-action secondary" type="button" onClick={()=>patch({menuItems:{...config.menuItems,[item.id]:{...setting,addons:[...setting.addons,{id:uid(),name:"إضافة جديدة",price:0,active:true}]}}})}>إضافة اختيار</button></div>
+   </div>;})}
+   <button className="erp-action primary" type="button" disabled={offlineOnly||busy} onClick={()=>void save()}>حفظ ترتيب وأصناف المنيو</button>
+  </section>
+  <section className="erp-panel"><h2>مناطق التوصيل</h2>{config.deliveryZones.map((zone,index)=><div className="erp-form-grid" key={zone.id}><label className="erp-field"><span>المنطقة</span><input value={zone.name} onChange={e=>patch({deliveryZones:config.deliveryZones.map((z,i)=>i===index?{...z,name:e.target.value}:z)})}/></label><label className="erp-field"><span>رسوم التوصيل</span><input type="number" min="0" value={zone.fee} onChange={e=>patch({deliveryZones:config.deliveryZones.map((z,i)=>i===index?{...z,fee:Number(e.target.value)}:z)})}/></label><label className="erp-field"><span>الحد الأدنى للطلب</span><input type="number" min="0" value={zone.minimum} onChange={e=>patch({deliveryZones:config.deliveryZones.map((z,i)=>i===index?{...z,minimum:Number(e.target.value)}:z)})}/></label><label><input type="checkbox" checked={zone.active} onChange={e=>patch({deliveryZones:config.deliveryZones.map((z,i)=>i===index?{...z,active:e.target.checked}:z)})}/> مفعلة</label><button className="erp-action danger" type="button" onClick={()=>patch({deliveryZones:config.deliveryZones.filter(z=>z.id!==zone.id)})}>حذف</button></div>)}<button className="erp-action secondary" type="button" onClick={addZone}>إضافة منطقة</button></section>
+  <section className="erp-panel"><h2>العروض والكوبونات</h2>{config.promotions.map((promo,index)=><div className="erp-form-grid" key={promo.id}><label className="erp-field"><span>اسم العرض</span><input value={promo.title} onChange={e=>patch({promotions:config.promotions.map((p,i)=>i===index?{...p,title:e.target.value}:p)})}/></label><label className="erp-field"><span>كود الخصم</span><input value={promo.code} onChange={e=>patch({promotions:config.promotions.map((p,i)=>i===index?{...p,code:e.target.value.toUpperCase()}:p)})}/></label><label className="erp-field"><span>نوع الخصم</span><select value={promo.kind} onChange={e=>patch({promotions:config.promotions.map((p,i)=>i===index?{...p,kind:e.target.value as Promotion["kind"]}:p)})}><option value="percent">نسبة مئوية</option><option value="fixed">مبلغ ثابت</option></select></label><label className="erp-field"><span>قيمة الخصم</span><input type="number" min="0" value={promo.value} onChange={e=>patch({promotions:config.promotions.map((p,i)=>i===index?{...p,value:Number(e.target.value)}:p)})}/></label><label><input type="checkbox" checked={promo.active} onChange={e=>patch({promotions:config.promotions.map((p,i)=>i===index?{...p,active:e.target.checked}:p)})}/> فعال</label><button className="erp-action danger" type="button" onClick={()=>patch({promotions:config.promotions.filter(p=>p.id!==promo.id)})}>حذف</button></div>)}<button className="erp-action secondary" type="button" onClick={addPromo}>إضافة عرض / كوبون</button><p className="erp-muted">بعد تعديل الأقسام والأصناف أو بيانات التوصيل والعروض اضغط «حفظ إعدادات المنيو» لحفظ كل التغييرات.</p></section>
+  {analytics&&<section className="erp-panel"><h2>تقارير المنيو الإلكتروني</h2><div className="erp-form-grid"><div><strong>عدد الطلبات</strong><p>{analytics.ordersCount}</p></div><div><strong>قيمة الطلبات</strong><p>{money(analytics.ordersValue)}</p></div><div><strong>الطلبات المرفوضة</strong><p>{analytics.rejectedCount}</p></div><div><strong>متوسط التقييم</strong><p>{analytics.averageRating.toFixed(1)} / 5</p></div></div><h3>الأصناف الأكثر طلبًا</h3>{analytics.popularItems.map(item=><p key={item.name}>{item.name} · {item.count}</p>)}<h3>أوقات الذروة</h3>{analytics.busyHours.map(hour=><p key={hour.hour}>{hour.hour} · {hour.count} طلب</p>)}</section>}
+  <section className="erp-panel"><h2>طلبات المنيو الواردة</h2><p className="erp-muted">اقبل الطلب أولًا، ثم انقله للمطبخ. عند «قيد التجهيز» تنشأ فاتورة البيع ويخصم المخزون. الطلبات الجاهزة تظهر للويتر، والدليفري يمكن تعيين الطيار لها.</p><div className="erp-form-grid"><button className="erp-action secondary" type="button" onClick={()=>setView("all")}>كل الطلبات</button><button className="erp-action secondary" type="button" onClick={()=>setView("kitchen")}>شاشة المطبخ</button><button className="erp-action secondary" type="button" onClick={()=>setView("waiter")}>شاشة الويتر</button><button className="erp-action secondary" type="button" onClick={()=>setView("delivery")}>الدليفري</button></div>
+   <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>الطلب</th><th>العميل</th><th>الهاتف</th><th>النوع / الطاولة</th><th>الإجمالي</th><th>الفاتورة</th><th>التحصيل</th><th>الحالة</th></tr></thead><tbody>{orders.filter(order=>view==="kitchen"?["مقبول","قيد التجهيز"].includes(order.status):view==="waiter"?order.status==="جاهز":view==="delivery"?order.serviceType==="delivery":true).map(order=><tr key={order.id}><td>{order.id.slice(0,8)}</td><td>{order.customerName}</td><td>{order.phone}</td><td>{order.serviceType==="dineIn"?"صالة · "+(order.tableName||""):order.serviceType==="delivery"?"دليفري · "+(order.zoneName||""):"استلام"}{order.waiterCalledAt&&<small style={{display:"block"}}>طلب نداء ويتر</small>}{order.billRequestedAt&&<small style={{display:"block"}}>طلب الحساب</small>}</td><td>{money(order.total)}</td><td>{order.invoiceCode||"—"}</td><td><select value={paymentAccounts[order.id]??"-1"} disabled={offlineOnly||busy||order.status!=="جاهز"} onChange={e=>setPaymentAccounts(v=>({...v,[order.id]:e.target.value}))}><option value="-1">آجل</option><option value="0">نقدًا</option><option value="1">البنك</option><option value="2">المحفظة</option></select></td><td><select value={order.status} disabled={offlineOnly||busy||["تم التسليم","ملغي"].includes(order.status)} onChange={e=>void status(order,e.target.value)}>{(order.status==="جديد"?["جديد","مقبول","قيد التجهيز","ملغي"]:order.status==="مقبول"?["مقبول","قيد التجهيز","ملغي"]:order.status==="قيد التجهيز"?["قيد التجهيز","جاهز"]:order.status==="جاهز"?["جاهز","تم التسليم"]:[order.status]).map(s=><option key={s}>{s}</option>)}</select>{order.rejectionReason&&<small>سبب الرفض: {order.rejectionReason}</small>}{(view==="kitchen"||order.status==="جاهز")&&<button className="erp-action secondary" type="button" onClick={()=>window.print()}>طباعة للمطبخ</button>}{order.serviceType==="delivery"&&<div><input placeholder="اسم الطيار" value={driverDrafts[order.id]??order.driver??""} onChange={e=>setDriverDrafts(v=>({...v,[order.id]:e.target.value}))}/><button className="erp-action secondary" type="button" disabled={busy||offlineOnly} onClick={async()=>{const r=await fetch("/api/menu/manage",{method:"POST",headers,body:JSON.stringify({action:"assign-driver",id:order.id,driver:driverDrafts[order.id]??order.driver??""})});const d=await r.json();setMessage(r.ok?"تم تعيين الطيار.":d.error||"تعذر تعيين الطيار.");if(r.ok)await load();}}>تعيين الطيار</button></div>}</td></tr>)}{!orders.length&&<tr><td colSpan={8}>لا توجد طلبات واردة.</td></tr>}</tbody></table></div><button className="erp-action secondary" type="button" disabled={offlineOnly||busy} onClick={()=>void load()}>تحديث الطلبات</button>
+  </section>
+  <section className="erp-panel"><h2>فواتير المنيو والفواتير الرقمية</h2><div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>رقم الفاتورة</th><th>التاريخ</th><th>الإجمالي</th><th>العميل</th><th>الرابط</th></tr></thead><tbody>{invoices.map(doc=><tr key={doc.id}><td>{doc.code}</td><td>{doc.date}</td><td>{money(doc.total)}</td><td>{snapshot.parties.find(p=>p.id===doc.partyId)?.n||"عميل نقدي"}</td><td><button className="erp-action secondary" type="button" disabled={offlineOnly||busy} onClick={async()=>{const r=await fetch("/api/menu/manage",{method:"POST",headers,body:JSON.stringify({action:"share-invoice",invoiceId:doc.id})});const d=await r.json();if(r.ok){const url=origin+"/invoice/"+d.token;await navigator.clipboard?.writeText(url);setMessage("تم إنشاء رابط الفاتورة: "+url);}else setMessage(d.error||"تعذر إنشاء الرابط.");}}>إنشاء ومشاركة</button></td></tr>)}{!invoices.length&&<tr><td colSpan={5}>لا توجد فواتير بيع.</td></tr>}</tbody></table></div></section>
+  {message&&<p role="status">{message}</p>}
+ </div>;
 }

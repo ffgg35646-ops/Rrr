@@ -6,8 +6,8 @@ export type MenuOrderWorkflowEngine = {
   normaliseSnapshot: typeof import("./shop-data").normaliseSnapshot;
 };
 
-export type MenuOrderStatus = "جديد" | "قيد التجهيز" | "جاهز" | "تم التسليم" | "ملغي";
-export type MenuOrderLine = { itemId: string; variantId?: string; name: string; quantity: number; price: number };
+export type MenuOrderStatus = "جديد" | "مقبول" | "قيد التجهيز" | "جاهز" | "تم التسليم" | "ملغي";
+export type MenuOrderLine = { itemId: string; variantId?: string; name: string; quantity: number; price: number; extraPrice?: number; addons?: Array<{id:string;name:string;price:number}>; note?: string };
 export type PublicMenuOrder = {
   id: string;
   branchId?: string;
@@ -17,12 +17,15 @@ export type PublicMenuOrder = {
   note?: string;
   lines: MenuOrderLine[];
   total: number;
+  discount?: number;
+  deliveryFee?: number;
   status: MenuOrderStatus;
   invoiceId?: string;
   invoiceCode?: string;
   paymentVoucherId?: string;
   paymentStatus?: string;
   paymentAccount?: number;
+  rejectionReason?: string;
 };
 export type MenuOrderTransition = {
   snapshot: ShopSnapshot;
@@ -44,7 +47,8 @@ export function transitionPublicMenuOrder(
   const { applyShopOperation, normaliseSnapshot } = engine;
   const current = String(order.status || "جديد") as MenuOrderStatus;
   const allowed: Record<MenuOrderStatus, MenuOrderStatus[]> = {
-    "جديد": ["قيد التجهيز", "ملغي"],
+    "جديد": ["مقبول", "قيد التجهيز", "ملغي"],
+    "مقبول": ["قيد التجهيز", "ملغي"],
     "قيد التجهيز": ["جاهز"],
     "جاهز": ["تم التسليم"],
     "تم التسليم": [],
@@ -124,7 +128,8 @@ export function transitionPublicMenuOrder(
         itemId: item.id,
         ...(variant ? { variantId: variant.id } : {}),
         q: quantity,
-        p: price,
+        p: price + Math.max(0, Number(line.extraPrice || 0)),
+        description: [Array.isArray(line.addons) ? line.addons.map((addon) => addon.name).join("، ") : "", line.note || ""].filter(Boolean).join(" · "),
         cost: Number(variant?.cost ?? item.cost ?? 0)
       };
     });
@@ -142,8 +147,9 @@ export function transitionPublicMenuOrder(
         partyId: party.id,
         branchId,
         cart,
-        disc: 0,
-        total: gross,
+        disc: Math.max(0, Number(order.discount || 0)),
+        shippingFee: Math.max(0, Number(order.deliveryFee || 0)),
+        total: Math.max(0, gross - Number(order.discount || 0) + Number(order.deliveryFee || 0)),
         refId: null,
         sellerId: null,
         pay: -1,
