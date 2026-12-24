@@ -7,7 +7,7 @@ export type MenuOrderWorkflowEngine = {
 };
 
 export type MenuOrderStatus = "جديد" | "قيد التجهيز" | "جاهز" | "تم التسليم" | "ملغي";
-export type MenuOrderLine = { itemId: string; variantId?: string; name: string; quantity: number; price: number };
+export type MenuOrderLine = { itemId: string; variantId?: string; name: string; quantity: number; price: number; extraPrice?: number; addons?: Array<{id:string;name:string;price:number}>; note?: string };
 export type PublicMenuOrder = {
   id: string;
   branchId?: string;
@@ -126,7 +126,8 @@ export function transitionPublicMenuOrder(
         itemId: item.id,
         ...(variant ? { variantId: variant.id } : {}),
         q: quantity,
-        p: price,
+        p: price + Math.max(0, Number(line.extraPrice || 0)),
+        description: [Array.isArray(line.addons) ? line.addons.map((addon) => addon.name).join("، ") : "", line.note || ""].filter(Boolean).join(" · "),
         cost: Number(variant?.cost ?? item.cost ?? 0)
       };
     });
