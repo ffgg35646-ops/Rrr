@@ -378,7 +378,8 @@ export async function POST(request: Request) {
     const deviceId = String(body.deviceId || identity.deviceId || "unknown-device").slice(0, 120);
     // The web account license ID is not the browser local client ID.
     // Web identity is already authenticated and tenant-scoped by its session;
-    // only enforce the installation ID for registered Windows devices.\n    if (isSyncDeviceIdentityMismatch(identity.deviceId, deviceId)) {
+    // only enforce the installation ID for registered Windows devices.
+    if (isSyncDeviceIdentityMismatch(identity.deviceId, deviceId)) {
       return NextResponse.json({ error: "معرّف الجهاز لا يطابق هوية جلسة المزامنة." }, { status: 403 });
     }
     const states = await ensureState(storeId, identity.legacyOwner);
