@@ -16,6 +16,17 @@ import assert from "node:assert/strict";
 import { DEFAULT_PLATFORM_CATALOG, SHARED_BUSINESS_PAGE_IDS, normalisePlatformCatalog, pageLabelForDomain, pagesForDomain, removeCustomSystem, removePageFromEverywhere, removePageFromSystem } from "../lib/platform-catalog.ts";
 import { HRMS_NAVIGATION_PAGES } from "../lib/access-control.ts";
 
+test("playgrounds is a built-in domain with all shared ERP pages and its own booking workspace", () => {
+  const catalog = normalisePlatformCatalog({});
+  const playgrounds = catalog.systems.find(system => system.key === "playgrounds");
+  assert.ok(playgrounds);
+  assert.equal(playgrounds.targetPage, "نظام إدارة الملاعب");
+  assert.equal(playgrounds.pageIds.includes("page:نظام إدارة الملاعب"), true);
+  assert.equal(SHARED_BUSINESS_PAGE_IDS.every(pageId => playgrounds.pageIds.includes(pageId)), true);
+  assert.equal(pagesForDomain(catalog, "playgrounds").has("page:نظام إدارة الملاعب"), true);
+  assert.equal(pagesForDomain(catalog, "playgrounds").has("page:نظام إدارة العيادات"), false);
+});
+
 test("custom domains receive common ERP pages but only owner-selected specialized pages", () => {
   const catalog = normalisePlatformCatalog({
     pages: [
