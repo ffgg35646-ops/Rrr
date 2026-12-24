@@ -848,7 +848,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
         date: today(), allocations: [{ invoiceId: invoice.id, amount }]
       } });
       await onCommit("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-08", record: {
-        id: makeId(), bookingNo: String(row.bookingNo || row.subscriptionNo || ""), customer: String(row.customer || ""),
+        id: makeId(), branchId: String(invoice.branchId || bookingBranchId(row)), bookingNo: String(row.bookingNo || row.subscriptionNo || ""), customer: String(row.customer || ""),
         date: today(), amount, kind: moduleKey === "module-11" ? "اشتراك" : bookingPaidAmount(invoice) === 0 ? "عربون" : "دفعة",
         method: treasury.type === "bank" ? "تحويل" : treasury.type === "wallet" ? "محفظة" : "نقدي",
         account: treasury.name, reference: voucherId, invoiceId: invoice.id, partyId: invoice.partyId,
@@ -857,7 +857,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       if (moduleKey === "module-06") {
         const paid = bookingPaidAmount(invoice) + amount;
         await onCommit("business.record.save", { systemKey: "custom-bookings", moduleKey, record: {
-          ...row, paid, remaining: Math.max(0, Number(invoice.total || 0) - paid),
+          ...row, branchId: String(invoice.branchId || bookingBranchId(row)), paid, remaining: Math.max(0, Number(invoice.total || 0) - paid),
           status: String(row.status || "") === "مبدئي" && paid + 0.009 >= Number(row.depositRequired || 0) ? "مؤكد" : row.status, updatedAt: new Date().toISOString()
         } });
       } else {
@@ -879,7 +879,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     try {
       const saved = await issueBookingInvoice(row);
       await onCommit("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-06", record: {
-        ...row, invoiceId: saved.invoiceId, invoiceCode: saved.invoiceCode, partyId: saved.partyId,
+        ...row, branchId: bookingBranchId(row), invoiceId: saved.invoiceId, invoiceCode: saved.invoiceCode, partyId: saved.partyId,
         paid: 0, remaining: Math.max(0, Number(row.price || 0) - Number(row.discount || 0)),
         updatedAt: new Date().toISOString()
       } });
@@ -947,10 +947,10 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
         refundAmount = returned.refundAmount;
       }
       await onCommit("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-06", record: {
-        ...row, status: "ملغي", refundInvoiceId, refundAmount, updatedAt: new Date().toISOString()
+        ...row, branchId: bookingBranchId(row), status: "ملغي", refundInvoiceId, refundAmount, updatedAt: new Date().toISOString()
       } });
       await onCommit("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-09", record: {
-        id: makeId(), bookingNo: String(row.bookingNo || ""), customer: String(row.customer || ""), date: today(),
+        id: makeId(), branchId: bookingBranchId(row), bookingNo: String(row.bookingNo || ""), customer: String(row.customer || ""), date: today(),
         reason: "إلغاء الحجز وفق سياسة النشاط", refundAmount, refundMethod: "حساب الخزينة وفق السياسة",
         voucherNo: refundInvoiceId, status: refundInvoiceId ? (refundAmount > 0 ? "مسترد" : "معتمد") : "معتمد",
         invoiceId: source?.id || "", refundInvoiceId, createdAt: new Date().toISOString()
@@ -975,10 +975,10 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
         refundInvoiceId = returned.refundInvoiceId; refundAmount = returned.refundAmount;
       }
       await onCommit("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-11", record: {
-        ...row, status: "ملغي", refundInvoiceId, refundAmount, updatedAt: new Date().toISOString()
+        ...row, branchId: bookingBranchId(row), status: "ملغي", refundInvoiceId, refundAmount, updatedAt: new Date().toISOString()
       } });
       await onCommit("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-09", record: {
-        id: makeId(), bookingNo: String(row.subscriptionNo || ""), customer: String(row.customer || ""), date: today(),
+        id: makeId(), branchId: bookingBranchId(row), bookingNo: String(row.subscriptionNo || ""), customer: String(row.customer || ""), date: today(),
         reason: "إلغاء اشتراك قبل استخدام الجلسات", refundAmount, refundMethod: "حساب الخزينة وفق السياسة",
         voucherNo: refundInvoiceId, status: refundInvoiceId ? (refundAmount > 0 ? "مسترد" : "معتمد") : "معتمد",
         invoiceId: source?.id || "", refundInvoiceId, createdAt: new Date().toISOString()
@@ -998,12 +998,12 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
         if (subscription.endDate && String(subscription.endDate) < today()) throw new Error("انتهت صلاحية الاشتراك ولا يمكن خصم جلسة منه.");
         const remaining = Number(subscription.remainingSessions || 0) - 1;
         await onCommit("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-11", record: {
-          ...subscription, remainingSessions: remaining, status: remaining === 0 ? "مستهلك" : subscription.status,
+          ...subscription, branchId: bookingBranchId(row), remainingSessions: remaining, status: remaining === 0 ? "مستهلك" : subscription.status,
           updatedAt: new Date().toISOString()
         } });
       }
       await onCommit("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-06", record: {
-        ...row, status: "منتهي", sessionDeducted: Boolean(subscriptionId), updatedAt: new Date().toISOString()
+        ...row, branchId: bookingBranchId(row), status: "منتهي", sessionDeducted: Boolean(subscriptionId), updatedAt: new Date().toISOString()
       } });
       setMessage("تم إنهاء الحجز وتسجيل الحضور وخصم جلسة واحدة من الاشتراك إن وُجد.");
     } catch (error) { setMessage(getUserFacingError(error, "تعذر إنهاء الحجز.")); }
@@ -1013,7 +1013,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     if (busy) return;
     setBusy(true);
     try {
-      await onCommit("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-06", record: { ...row, status: "لم يحضر", noShowAt: new Date().toISOString(), updatedAt: new Date().toISOString() } });
+      await onCommit("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-06", record: { ...row, branchId: bookingBranchId(row), status: "لم يحضر", noShowAt: new Date().toISOString(), updatedAt: new Date().toISOString() } });
       setMessage("تم تسجيل عدم حضور العميل وإعادة إتاحة الموعد.");
     } catch (error) { setMessage(getUserFacingError(error, "تعذر تسجيل عدم الحضور.")); }
     finally { setBusy(false); }
@@ -1022,7 +1022,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     if (busy) return;
     setBusy(true);
     try {
-      await onCommit("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-06", record: { ...row, status: "حضر", attendedAt: new Date().toISOString(), updatedAt: new Date().toISOString() } });
+      await onCommit("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-06", record: { ...row, branchId: bookingBranchId(row), status: "حضر", attendedAt: new Date().toISOString(), updatedAt: new Date().toISOString() } });
       setMessage("تم تسجيل حضور العميل.");
     } catch (error) { setMessage(getUserFacingError(error, "تعذر تسجيل الحضور.")); }
     finally { setBusy(false); }
@@ -1047,7 +1047,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       }
       if (endDate && endDate < subscriptionStartDate) throw new Error("نهاية الاشتراك يجب أن تكون بعد بدايته.");
       const subscription = {
-        id: makeId(), subscriptionNo: "SUB-" + String(Date.now()).slice(-8), customer, phone,
+        id: makeId(), branchId: String(snapshot.branches.find((branch) => branch.primary && !branch.off)?.id || snapshot.branches.find((branch) => !branch.off)?.id || ""), subscriptionNo: "SUB-" + String(Date.now()).slice(-8), customer, phone,
         package: String(packageRow.name || ""), service: String(packageRow.service || ""),
         partyId, price, totalSessions: sessions, remainingSessions: sessions,
         startDate: subscriptionStartDate, endDate,
