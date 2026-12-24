@@ -254,10 +254,10 @@ const moduleFields: Record<string, Field[][]> = {
   "custom-bookings": [
     [],
     [f("businessType","نوع النشاط"),f("customerLabel","مسمى العميل"),f("resourceLabel","مسمى مقدم الخدمة/المورد"),f("serviceLabel","مسمى الخدمة"),f("workStart","بداية العمل","time"),f("workEnd","نهاية العمل","time"),f("workingDays","أيام العمل"),f("holidays","الإجازات والتواريخ المغلقة","textarea"),f("depositPercent","نسبة العربون الافتراضية","number"),f("cancellationPolicy","سياسة الإلغاء والاسترداد","textarea"),f("slotBuffer","فاصل بين المواعيد بالدقائق","number")],
-    [f("customerNo","كود العميل"),f("name","اسم العميل"),f("phone","الهاتف","tel"),f("email","البريد الإلكتروني","email"),f("address","العنوان"),f("notes","ملاحظات","textarea"),f("status","الحالة","select",["نشط","موقوف"])],
+    [f("customerNo","كود العميل"),f("name","اسم العميل"),f("phone","الهاتف","tel"),f("email","البريد الإلكتروني","email"),f("address","العنوان"),f("notes","ملاحظات","textarea"),f("customFields","حقول إضافية حسب النشاط","textarea"),f("status","الحالة","select",["نشط","موقوف"])],
     [f("resourceNo","كود المورد/المقدم"),f("name","اسم المورد/مقدم الخدمة"),f("kind","نوع المورد"),f("phone","الهاتف","tel"),f("seller","البائع المسؤول عن العمولة"),f("capacity","السعة المتاحة","number"),f("workingDays","أيام العمل"),f("workStart","بداية الدوام","time"),f("workEnd","نهاية الدوام","time"),f("breaks","فترات الراحة (كل فترة HH:MM-HH:MM)","textarea"),f("status","الحالة","select",["نشط","موقوف"])],
     [f("serviceCode","كود الخدمة"),f("name","اسم الخدمة"),f("category","التصنيف"),f("duration","المدة بالدقائق","number"),f("price","السعر","number"),f("capacity","السعة لكل موعد","number"),f("depositRequired","يتطلب عربون","select",["نعم","لا"]),f("depositPercent","نسبة العربون","number"),f("resourceKind","نوع المورد المطلوب"),f("status","الحالة","select",["متاحة","موقوفة"])],
-    [f("bookingNo","رقم الحجز"),f("customer","العميل"),f("phone","الهاتف","tel"),f("service","الخدمة"),f("resource","المورد/مقدم الخدمة"),f("subscriptionId","اشتراك العميل"),f("date","تاريخ الحجز","date"),f("time","وقت الحجز","time"),f("duration","المدة بالدقائق","number"),f("price","السعر","number"),f("discount","الخصم","number"),f("depositRequired","العربون المطلوب","number"),f("paid","المدفوع","number"),f("total","الإجمالي","number"),f("remaining","المتبقي","number"),f("repeatPattern","تكرار الحجز","select",["مرة واحدة","أسبوعي","شهري"]),f("repeatCount","عدد المواعيد المتكررة","number"),f("status","الحالة","select",["مبدئي","مؤكد","حضر","منتهي","مؤجل","ملغي","لم يحضر"]),f("notes","ملاحظات","textarea")],
+    [f("bookingNo","رقم الحجز"),f("customer","العميل"),f("phone","الهاتف","tel"),f("service","الخدمة"),f("resource","المورد/مقدم الخدمة"),f("subscriptionId","اشتراك العميل"),f("date","تاريخ الحجز","date"),f("time","وقت الحجز","time"),f("duration","المدة بالدقائق","number"),f("price","السعر","number"),f("discount","الخصم","number"),f("depositRequired","العربون المطلوب","number"),f("paid","المدفوع","number"),f("total","الإجمالي","number"),f("remaining","المتبقي","number"),f("repeatPattern","تكرار الحجز","select",["مرة واحدة","أسبوعي","شهري"]),f("repeatCount","عدد المواعيد المتكررة","number"),f("status","الحالة","select",["مبدئي","مؤكد","حضر","منتهي","مؤجل","ملغي","لم يحضر"]),f("notes","ملاحظات","textarea"),f("customFields","بيانات إضافية","textarea")],
     [f("packageCode","كود الباقة"),f("name","اسم الباقة"),f("service","الخدمة"),f("sessions","عدد الجلسات","number"),f("price","سعر الباقة","number"),f("validityDays","مدة الصلاحية بالأيام","number"),f("status","الحالة","select",["متاحة","موقوفة"])],
     [f("bookingNo","رقم الحجز"),f("customer","العميل"),f("date","تاريخ التحصيل","date"),f("amount","المبلغ","number"),f("kind","نوع الدفعة","select",["عربون","دفعة","استكمال","اشتراك"]),f("method","طريقة الدفع","select",["نقدي","بطاقة","تحويل","محفظة"]),f("account","الحساب/الخزينة"),f("reference","مرجع سند القبض"),f("notes","ملاحظات")],
     [f("bookingNo","رقم الحجز"),f("customer","العميل"),f("date","تاريخ الطلب","date"),f("reason","سبب الإلغاء/الاسترداد","textarea"),f("refundAmount","مبلغ الاسترداد","number"),f("refundMethod","طريقة الاسترداد","select",["نقدي","بطاقة","تحويل","محفظة"]),f("voucherNo","رقم سند الصرف"),f("status","الحالة","select",["طلب","معتمد","مسترد","مرفوض"])],
@@ -705,7 +705,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       }
       const baseRecord: Record<string, unknown> = { ...values, id: editing?.id || makeId(), createdAt: editing?.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() };
       if (selected.key === "custom-bookings" && activeModuleDef.key === "module-03") {
-        const linkedParty = snapshot.parties.find((party) => party.id === String(values.partyId || editing?.partyId || ""));
+        const linkedParty = snapshot.parties.find((party) => party.id === String(values.partyId || form.partyId || editing?.partyId || ""));
         if (linkedParty) {
           await onCommit("party.save", { party: { ...linkedParty, n: String(values.name || linkedParty.n), phone: String(values.phone || ""), branchId } });
           baseRecord.partyId = linkedParty.id;
@@ -976,11 +976,18 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     try {
       const branchId = String(snapshot.branches.find((branch) => branch.primary && !branch.off)?.id || snapshot.branches.find((branch) => !branch.off)?.id || "");
       const partyId = await bookingParty(customer, phone, branchId);
+      let endDate = subscriptionEndDate;
+      if (!endDate && Number(packageRow.validityDays || 0) > 0) {
+        const expiry = new Date(subscriptionStartDate + "T12:00:00");
+        expiry.setDate(expiry.getDate() + Number(packageRow.validityDays));
+        endDate = expiry.toLocaleDateString("en-CA");
+      }
+      if (endDate && endDate < subscriptionStartDate) throw new Error("نهاية الاشتراك يجب أن تكون بعد بدايته.");
       const subscription = {
         id: makeId(), subscriptionNo: "SUB-" + String(Date.now()).slice(-8), customer, phone,
         package: String(packageRow.name || ""), service: String(packageRow.service || ""),
         partyId, price, totalSessions: sessions, remainingSessions: sessions,
-        startDate: subscriptionStartDate, endDate: subscriptionEndDate || "",
+        startDate: subscriptionStartDate, endDate,
         status: "غير مسدد", createdAt: new Date().toISOString()
       } as RecordRow;
       const saved = await issueBookingInvoice({ ...subscription, id: subscription.id } as RecordRow, true);
