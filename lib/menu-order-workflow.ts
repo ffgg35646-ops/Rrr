@@ -6,7 +6,7 @@ export type MenuOrderWorkflowEngine = {
   normaliseSnapshot: typeof import("./shop-data").normaliseSnapshot;
 };
 
-export type MenuOrderStatus = "جديد" | "قيد التجهيز" | "جاهز" | "تم التسليم" | "ملغي";
+export type MenuOrderStatus = "جديد" | "مقبول" | "قيد التجهيز" | "جاهز" | "تم التسليم" | "ملغي";
 export type MenuOrderLine = { itemId: string; variantId?: string; name: string; quantity: number; price: number; extraPrice?: number; addons?: Array<{id:string;name:string;price:number}>; note?: string };
 export type PublicMenuOrder = {
   id: string;
@@ -47,7 +47,8 @@ export function transitionPublicMenuOrder(
   const { applyShopOperation, normaliseSnapshot } = engine;
   const current = String(order.status || "جديد") as MenuOrderStatus;
   const allowed: Record<MenuOrderStatus, MenuOrderStatus[]> = {
-    "جديد": ["قيد التجهيز", "ملغي"],
+    "جديد": ["مقبول", "قيد التجهيز", "ملغي"],
+    "مقبول": ["قيد التجهيز", "ملغي"],
     "قيد التجهيز": ["جاهز"],
     "جاهز": ["تم التسليم"],
     "تم التسليم": [],
