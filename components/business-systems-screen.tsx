@@ -1071,14 +1071,14 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     let account: 0 | 1 | 2 = 0;
     if (refundAmount > 0.009 && !existingVoucher) {
       const choices = [
-        { type: "cash", account: 0 as const, balance: Number(snapshot.balances[0] || 0) },
-        { type: "bank", account: 1 as const, balance: Number(snapshot.balances[1] || 0) },
-        { type: "wallet", account: 2 as const, balance: Number(snapshot.balances[2] || 0) }
+        { type: "cash", account: 0 as const },
+        { type: "bank", account: 1 as const },
+        { type: "wallet", account: 2 as const }
       ];
       const selected = choices.map((choice) => ({ ...choice, treasury: snapshot.treasuries.find((entry) =>
-        entry.active && entry.issue && entry.branchId === String(source.branchId || "") && entry.type === choice.type && choice.balance >= refundAmount
+        entry.active && entry.issue && entry.branchId === String(source.branchId || "") && entry.type === choice.type
       ) })).find((choice) => choice.treasury);
-      if (!selected?.treasury) throw new Error("لا توجد خزينة أو حساب نشط يسمح بالصرف ورصيده يكفي لرد المبلغ حسب سياسة الإلغاء.");
+      if (!selected?.treasury) throw new Error("لا توجد خزينة أو حساب نشط يسمح بالصرف في فرع الحجز؛ راجع صلاحيات الخزينة وإعداداتها.");
       treasury = selected.treasury;
       account = selected.account;
     }
