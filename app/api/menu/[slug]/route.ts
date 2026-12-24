@@ -11,7 +11,7 @@ type PublicVariant = Record<string, unknown> & {
 };
 type PublicItem = Record<string, unknown> & {
   id: string; n?: string; off?: boolean; price?: number; cost?: number;
-  stock?: Record<string, number>; variants?: PublicVariant[];
+  stock?: Record<string, number>; variants?: PublicVariant[]; description?: string; imageDataUrl?: string;
 };
 
 function selectedBranch(snapshot: { branches?: Array<Record<string, unknown>> }, menu: Record<string, unknown>) {
@@ -42,13 +42,21 @@ export async function GET(request: Request, context: { params: Promise<{ slug: s
   const branch = selectedBranch(snapshot, menu);
   if (!branch) return NextResponse.json({ error: "لا يوجد فرع نشط لاستقبال الطلبات." }, { status: 409 });
   const branchId = String(branch.id);
-  const items = (snapshot.items || []).filter((item) =>
-    !item.off && (!item.variants?.length || item.variants.some((variant) => !variant.off))
-  ).map((item) => ({
+  const menuItems = (menu.menuItems || {}) as Record<string, Record<string, unknown>>;
+  const categoryOrder = Array.isArray(menu.categoryOrder) ? menu.categoryOrder.map(String) : [];
+  const items = (snapshot.items || []).filter((item) => {
+    const settings = menuItems[String(item.id)] || {};
+    return !item.off && settings.visible !== false && (!item.variants?.length || item.variants.some((variant) => !variant.off));
+  }).map((item) => {
+    const settings = menuItems[String(item.id)] || {};
+    return ({
     id: String(item.id),
     name: String(item.n || ""),
-    description: String(item.description || item.notes || ""),
-    imageUrl: String(item.imageUrl || item.image || ""),
+    description: String(settings.description || item.description || ""),
+    imageUrl: String(settings.imageUrl || item.imageDataUrl || item.image || ""),
+    available: settings.available !== false,
+    addons: Array.isArray(settings.addons) ? settings.addons.filter((addon: Record<string, unknown>) => addon.active !== false).map((addon: Record<string, unknown>) => ({ id: String(addon.id), name: String(addon.name), price: Math.max(0, Number(addon.price || 0)) })) : [],
+    sortOrder: Number(settings.sortOrder || 0),
     category: String(item.cat || "عام"),
     price: Number(item.price || 0),
     unit: String(item.unit || "قطعة"),
@@ -59,7 +67,10 @@ export async function GET(request: Request, context: { params: Promise<{ slug: s
       stock: Number(variant.stock?.[branchId] || 0)
     })) : [],
     stock: Number(item.stock?.[branchId] || 0)
-  }));
+  }); }).sort((a, b) => {
+    const categoryIndex = (value: string) => { const index = categoryOrder.indexOf(value); return index < 0 ? 9999 : index; };
+    return categoryIndex(a.category) - categoryIndex(b.category) || a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, "ar");
+  });
   return NextResponse.json({
     menu: {
       title: menu.title, phone: menu.phone || "", address: menu.address || "", branchId,
@@ -71,7 +82,10 @@ export async function GET(request: Request, context: { params: Promise<{ slug: s
       deliveryZones: (menu.deliveryZones || []).filter((zone: Record<string, unknown>) => zone.active !== false),
       promotions: (menu.promotions || []).filter((promo: Record<string, unknown>) => promo.active !== false)
     },
-    categories: snapshot.categories || [],
+    categories: (snapshot.categories || []).filter((category) => items.some((item) => item.category === category)).sort((a, b) => {
+      const ai = categoryOrder.indexOf(a), bi = categoryOrder.indexOf(b);
+      return (ai < 0 ? 9999 : ai) - (bi < 0 ? 9999 : bi);
+    }),
     items
   }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
@@ -116,7 +130,8 @@ export async function POST(request: Request, context: { params: Promise<{ slug: 
   const requested = Array.isArray(body.lines) ? body.lines.slice(0, 50) : [];
   if (!requested.length) return NextResponse.json({ error: "السلة فارغة." }, { status: 400 });
 
-  const lines: Array<{ itemId: string; variantId?: string; name: string; quantity: number; price: number }> = [];
+  const menuItems = (menu.menuItems || {}) as Record<string, Record<string, unknown>>;
+  const lines: Array<{ itemId: string; variantId?: string; name: string; quantity: number; price: number; extraPrice: number; addons: Array<{id:string;name:string;price:number}>; note: string }> = [];
   const totals = new Map<string, number>();
   for (const raw of requested) {
     const line = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};
@@ -126,6 +141,8 @@ export async function POST(request: Request, context: { params: Promise<{ slug: 
     if (!item || !Number.isInteger(quantity) || quantity < 1 || quantity > 99) {
       return NextResponse.json({ error: "راجع الأصناف والكميات المطلوبة." }, { status: 400 });
     }
+    const itemSettings = menuItems[itemId] || {};
+    if (itemSettings.visible === false || itemSettings.available === false) return NextResponse.json({ error: "أحد الأصناف غير متاح حاليًا." }, { status: 409 });
     const variantId = String(line.variantId || "");
     const variant = Array.isArray(item.variants) ? item.variants.find((entry) => entry.id === variantId && !entry.off) : null;
     if (variantId && !variant) return NextResponse.json({ error: "أحد متغيرات المنتج لم يعد متاحًا." }, { status: 400 });
@@ -137,12 +154,25 @@ export async function POST(request: Request, context: { params: Promise<{ slug: 
     const stock = Number(variant ? variant.stock?.[branchId] || 0 : item.stock?.[branchId] || 0);
     const price = Number(variant?.price ?? item.price ?? 0);
     if (!Number.isFinite(price) || price < 0) return NextResponse.json({ error: "سعر أحد الأصناف غير صحيح." }, { status: 400 });
+    const allowedAddons = Array.isArray(itemSettings.addons) ? itemSettings.addons as Array<Record<string, unknown>> : [];
+    const requestedAddons = Array.isArray(line.addons) ? line.addons.slice(0, 20) : [];
+    const addons: Array<{id:string;name:string;price:number}> = [];
+    for (const requestedAddon of requestedAddons) {
+      const addonId = String((requestedAddon as Record<string, unknown>)?.id || "");
+      const allowed = allowedAddons.find((entry) => String(entry.id) === addonId && entry.active !== false);
+      if (!allowed) return NextResponse.json({ error: "إحدى الإضافات لم تعد متاحة." }, { status: 400 });
+      addons.push({ id: addonId, name: String(allowed.name || ""), price: Math.max(0, Number(allowed.price || 0)) });
+    }
+    const extraPrice = addons.reduce((sum, addon) => sum + addon.price, 0);
     lines.push({
       itemId,
       ...(variantId ? { variantId } : {}),
       name: String(item.n || "") + (variant ? " · " + [variant.color, variant.size, variant.model].filter(Boolean).join(" · ") : ""),
       quantity,
-      price
+      price,
+      extraPrice,
+      addons,
+      note: String(line.note || "").trim().slice(0, 300)
     });
     if (!Number.isFinite(stock) || stock < 0) return NextResponse.json({ error: "رصيد أحد الأصناف غير صحيح." }, { status: 409 });
   }
@@ -153,7 +183,7 @@ export async function POST(request: Request, context: { params: Promise<{ slug: 
     const available = Number(variant ? variant.stock?.[branchId] || 0 : item.stock?.[branchId] || 0);
     if (available < quantity) return NextResponse.json({ error: "الكمية المطلوبة غير متاحة حاليًا في فرع " + String(branch.n || "") + "." }, { status: 409 });
   }
-  const subtotal = lines.reduce((sum, line) => sum + line.quantity * line.price, 0);
+  const subtotal = lines.reduce((sum, line) => sum + line.quantity * (line.price + line.extraPrice), 0);
   const deliveryFee = zone ? Number(zone.fee || 0) : 0;
   const minimum = zone ? Number(zone.minimum || 0) : 0;
   if (serviceType === "delivery" && subtotal < minimum) return NextResponse.json({ error: "الحد الأدنى للطلب في هذه المنطقة هو " + minimum + "." }, { status: 400 });
