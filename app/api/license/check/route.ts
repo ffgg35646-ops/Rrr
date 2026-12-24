@@ -4,7 +4,7 @@ import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { bearerToken, verifySession } from "@/lib/auth";
 import { getActiveDevice, hashSecret } from "@/lib/device-sync-auth";
-import { type LicenseDeviceRecord, type LicensePlatform, licenseDeviceKey } from "@/lib/license-device";
+import { accountLicenseDeviceId, type LicenseDeviceRecord, type LicensePlatform, licenseDeviceKey } from "@/lib/license-device";
 
 export const runtime = "nodejs";
 const DEFAULT_TRIAL_DURATION = { value: 7, unit: "days" as const };
@@ -19,7 +19,7 @@ export function OPTIONS(request: Request) { return licenseOptions(request); }
 export async function POST(request: Request) {
   try {
     const body = await request.json() as { deviceId?: string; deviceSecret?: string; platform?: string; username?: string; trialStartedAt?: string };
-    const deviceId = String(body.deviceId || "");
+    let deviceId = String(body.deviceId || "");
     const platform = body.platform === "web" || body.platform === "windows" ? body.platform as LicensePlatform : null;
     if (!platform || !/^[a-zA-Z0-9_-]{12,120}$/.test(deviceId)) {
       return licenseJson(request, { error: "هوية الجهاز غير صالحة." }, { status: 400 });
@@ -37,9 +37,7 @@ export async function POST(request: Request) {
     if (platform === "web" && !session?.storeId) {
       return licenseJson(request, { error: "سجل الدخول إلى حساب الموقع أولًا." }, { status: 401 });
     }
-    if (platform === "web" && session?.deviceId && session.deviceId !== deviceId) {
-      return licenseJson(request, { error: "هوية متصفح الويب لا تطابق جلسة الدخول." }, { status: 403 });
-    }
+
     if (platform === "windows" && linkedDevice && linkedDevice.deviceId !== deviceId) {
       return licenseJson(request, { error: "هوية برنامج Windows لا تطابق الجهاز المرتبط." }, { status: 403 });
     }
@@ -47,6 +45,9 @@ export async function POST(request: Request) {
       return licenseJson(request, { error: "استخدم هوية جهاز Windows وليس جلسة الموقع." }, { status: 403 });
     }
 
+    if (platform === "web" && session?.accountId && session?.storeId) {
+      deviceId = accountLicenseDeviceId(session.accountId, session.storeId);
+    }
     const username = String(platform === "web" ? session?.username : body.username || linkedDevice?.accountId || "Windows User").trim().slice(0, 80);
     if (!username) return licenseJson(request, { error: "اسم المستخدم مطلوب لتسجيل الجهاز." }, { status: 400 });
 
