@@ -290,16 +290,16 @@ moduleFields.shipping = [
   [f("region","المنطقة"),f("courier","المندوب"),f("trackingNo","رقم التتبع / الباركود"),f("shipmentCount","عدد الشحنات","number"),f("assignedAt","تاريخ التوزيع","date"),f("deliverySheetNo","رقم كشف التسليم"),f("status","الحالة","select",["قيد التجهيز","تم التوزيع","تم التسليم للمندوب","مغلق"])],
   [f("trackingNo","رقم التتبع"),f("merchant","التاجر"),f("recipient","المستلم"),f("receivedAt","تاريخ الاستلام","date"),f("warehouseLocation","مكان التخزين"),f("returnReason","سبب المرتجع","textarea"),f("returnFee","رسوم المرتجع","number"),f("status","الحالة","select",["مستلمة بالمخزن","جاهزة للتوزيع","مرتجع قيد الفحص","مرتجع للتاجر","تمت الإعادة"])],
   [f("settlementNo","رقم التسوية"),f("kind","نوع التسوية","select",["تقفيل مندوب","تسوية تاجر"]),f("courier","المندوب"),f("merchant","التاجر"),f("fromDate","من تاريخ","date"),f("toDate","إلى تاريخ","date"),f("deliveredCount","عدد الشحنات المسلمة","number"),f("collectionTotal","إجمالي التحصيل","number"),f("shippingTotal","رسوم الشحن","number"),f("returnFees","رسوم المرتجعات","number"),f("commission","العمولة","number"),f("requiredDeposit","المطلوب توريده","number"),f("deposited","المورد فعليًا","number"),f("shortage","العجز","number"),f("netPayable","صافي مستحق التاجر","number"),f("voucherNo","رقم سند الصرف"),f("status","الحالة","select",["مسودة","بانتظار الاعتماد","معتمدة","تم التوريد","تم الصرف"])],
-  [f("merchantCode","كود التاجر"),f("name","اسم التاجر"),f("phone","الهاتف","tel"),f("address","العنوان","textarea"),f("settlementCycle","دورية التسوية","select",["يومي","أسبوعي","نصف شهري","شهري"]),f("balance","الرصيد المستحق","number"),f("status","الحالة","select",["نشط","موقوف"])],
+  [f("merchantCode","كود التاجر"),f("name","اسم التاجر"),f("phone","الهاتف","tel"),f("address","العنوان","textarea"),f("settlementCycle","دورية التسوية","select",["يومي","أسبوعي","نصف شهري","شهري"]),f("portalUsername","اسم دخول التاجر"),f("balance","الرصيد المستحق","number"),f("status","الحالة","select",["نشط","موقوف"])],
   [f("regionCode","كود المنطقة"),f("name","اسم المنطقة"),f("governorate","المحافظة"),f("city","المدينة"),f("shippingFee","سعر الشحن الأساسي","number"),f("extraWeightFee","رسوم الكيلو الإضافي","number"),f("returnFee","رسوم المرتجع","number"),f("estimatedDays","مدة التوصيل بالأيام","number"),f("status","الحالة","select",["نشطة","موقوفة"])],
   [f("reportName","اسم التقرير"),f("fromDate","من تاريخ","date"),f("toDate","إلى تاريخ","date"),f("region","المنطقة"),f("merchant","التاجر"),f("courier","المندوب"),f("notes","ملاحظات","textarea")]
 ];
 const EMPTY_ROWS: RecordRow[] = [];
 const makeId = () => typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : "biz-" + Date.now() + "-" + Math.random().toString(16).slice(2);
 const today = () => new Date().toLocaleDateString("en-CA");
-type Props = { page: string; snapshot: ShopSnapshot; onCommit: (type: string, payload: Record<string, unknown>) => Promise<void>; onNavigate: (page: string) => void; allowedSystemKeys?: string[]; textOverrides?: Record<string, string> };
+type Props = { page: string; snapshot: ShopSnapshot; onCommit: (type: string, payload: Record<string, unknown>) => Promise<void>; onNavigate: (page: string) => void; allowedSystemKeys?: string[]; textOverrides?: Record<string, string>; userRole?: string; username?: string };
 
-export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavigate, allowedSystemKeys, textOverrides = {} }: Props) {
+export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavigate, allowedSystemKeys, textOverrides = {}, userRole = "", username = "" }: Props) {
   const currencyCode = String(snapshot.systemSettings.preferences?.baseCurrency || "EGP");
   const currencyLabel = formatMoney(0, currencyCode).replace(/^0\s*/, "");
   const selected = systems.find((system) => system.name === page);
@@ -311,6 +311,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   const [form, setForm] = useState<Record<string, string>>({});
   const [recordFormOpen, setRecordFormOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [shippingFilters, setShippingFilters] = useState({ status: "", merchant: "", courier: "", region: "", from: "", to: "" });
   const [busy, setBusy] = useState(false);
   const [message, setMessageState] = useState("");
   const setMessage = (value: string) => {
@@ -613,7 +614,31 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   };
   const bookingBranchId = (row: RecordRow) => String(row.branchId || snapshot.branches.find((branch) => branch.primary && !branch.off)?.id || snapshot.branches.find((branch) => !branch.off)?.id || "");
   const bookingPaidAmount = (invoice: ShopSnapshot["docs"][number]) => Math.max(Number(invoice.paidAmount || 0), Array.isArray(invoice.paymentParts) ? invoice.paymentParts.reduce((sum, part) => sum + Number(part.amount || 0), 0) : 0, Number(invoice.pay) >= 0 ? Number(invoice.total || 0) : 0);
-  const filteredRows = useMemo(() => rows.filter((row) => !query || Object.values(row).some((value) => String(value ?? "").toLowerCase().includes(query.toLowerCase()))), [rows, query]);
+  const shippingRole = userRole.toLocaleLowerCase();
+  const isShippingCourier = selectedSystemKey === "shipping" && /مندوب|courier/.test(shippingRole);
+  const isShippingMerchant = selectedSystemKey === "shipping" && /تاجر|merchant/.test(shippingRole);
+  const shippingAllowedModules = !selected || selected.key !== "shipping" || /مدير|owner|admin/.test(shippingRole)
+    ? selected?.modules || []
+    : /خدمة العملاء|customer/.test(shippingRole) ? selected.modules.filter((item) => ["module-01","module-02"].includes(item.key))
+    : /أمين المخزن|مخزن|warehouse/.test(shippingRole) ? selected.modules.filter((item) => ["module-01","module-03","module-04"].includes(item.key))
+    : /محاسب|accountant|حسابات/.test(shippingRole) ? selected.modules.filter((item) => ["module-01","module-05","module-07","module-08"].includes(item.key))
+    : isShippingCourier ? selected.modules.filter((item) => item.key === "module-02")
+    : isShippingMerchant ? selected.modules.filter((item) => item.key === "module-02")
+    : selected.modules;
+  const filteredRows = useMemo(() => rows.filter((row) => {
+    if (selectedSystemKey === "shipping") {
+      if (isShippingCourier && String(row.courierUsername || row.courier || "").toLocaleLowerCase() !== username.toLocaleLowerCase()) return false;
+      if (isShippingMerchant && String(row.merchantUsername || "").toLocaleLowerCase() !== username.toLocaleLowerCase()) return false;
+      if (shippingFilters.status && String(row.status || "") !== shippingFilters.status) return false;
+      if (shippingFilters.merchant && String(row.merchant || "") !== shippingFilters.merchant) return false;
+      if (shippingFilters.courier && String(row.courier || "") !== shippingFilters.courier) return false;
+      if (shippingFilters.region && String(row.region || "") !== shippingFilters.region) return false;
+      const date = String(row.createdAt || row.assignedAt || "").slice(0,10);
+      if (shippingFilters.from && date < shippingFilters.from) return false;
+      if (shippingFilters.to && date > shippingFilters.to) return false;
+    }
+    return !query || Object.values(row).some((value) => String(value ?? "").toLowerCase().includes(query.toLowerCase()));
+  }), [rows, query, selectedSystemKey, isShippingCourier, isShippingMerchant, username, shippingFilters]);
   const visibleFields = selected?.key === "shipping" ? activeModuleDef?.key === "module-02" ? activeFields.filter((field) => ["trackingNo","merchant","recipient","recipientPhone","region","collectionAmount","shippingFee","courier","status"].includes(field.key)) : activeModuleDef?.key === "module-03" ? activeFields.filter((field) => ["region","courier","trackingNo","shipmentCount","assignedAt","deliverySheetNo","status"].includes(field.key)) : activeModuleDef?.key === "module-05" ? activeFields.filter((field) => ["settlementNo","kind","courier","merchant","collectionTotal","requiredDeposit","deposited","shortage","netPayable","status"].includes(field.key)) : activeFields.slice(0, 8) : selected?.key === "custom-bookings" ? activeModuleDef?.key === "module-06" ? activeFields.filter((field) => ["bookingNo","customer","service","resource","date","time","status","total","invoiceTotal","paid","remaining"].includes(field.key)) : activeModuleDef?.key === "module-03" ? activeFields.filter((field) => ["customerNo","name","phone","email","status"].includes(field.key)) : activeModuleDef?.key === "module-04" ? activeFields.filter((field) => ["resourceNo","name","kind","seller","capacity","status"].includes(field.key)) : activeModuleDef?.key === "module-05" ? activeFields.filter((field) => ["serviceCode","name","category","duration","price","capacity","status"].includes(field.key)) : activeModuleDef?.key === "module-07" ? activeFields.filter((field) => ["packageCode","name","service","sessions","price","validityDays","status"].includes(field.key)) : activeModuleDef?.key === "module-08" ? activeFields.filter((field) => ["bookingNo","customer","date","amount","kind","method","account","reference"].includes(field.key)) : activeModuleDef?.key === "module-09" ? activeFields.filter((field) => ["bookingNo","customer","date","reason","refundAmount","refundMethod","voucherNo","status"].includes(field.key)) : activeModuleDef?.key === "module-11" ? activeFields.filter((field) => ["subscriptionNo","customer","package","service","startDate","endDate","totalSessions","remainingSessions","status","price"].includes(field.key)) : activeFields.slice(0, 6) : activeFields.slice(0, 6);
   const bookingInvoices = snapshot.docs.filter((doc) => doc.name === "المبيعات" && doc.status !== "cancelled" && doc.sourceSystem === activityScopeKey && String(doc.notes || "").includes("حجز رقم"));
   const bookingReturns = snapshot.docs.filter((doc) => doc.name === "مرتجع مبيعات" && doc.status !== "cancelled" && bookingInvoices.some((invoice) => invoice.id === doc.refId));
@@ -971,6 +996,12 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
         } });
         baseRecord.status = "تم التوزيع";
         baseRecord.shipmentCount = 1;
+      }
+      if (selected.key === "shipping" && activeModuleDef.key === "module-02") {
+        const merchant = (allData.shipping?.["module-06"] || []).find((entry) => String(entry.name || "") === String(values.merchant || ""));
+        if (merchant) baseRecord.merchantUsername = String(merchant.portalUsername || "");
+        const employee = (snapshot.hrms?.employees || []).find((entry) => String((entry as unknown as Record<string, unknown>).name || "") === String(values.courier || ""));
+        if (employee) baseRecord.courierUsername = String((employee as unknown as Record<string, unknown>).username || "");
       }
       if (selected.key === "shipping" && activeModuleDef.key === "module-06") {
         const merchantName = String(values.name || "").trim();
@@ -1534,7 +1565,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
 
   return <div className="erp-workspace">
     <section className="erp-panel"><div className="erp-page-title"><div><span>{selected.english}</span><h1>{selected.name}</h1></div></div><p className="erp-muted">{selected.description}</p>{selected.note && <p className="erp-message">{selected.note}</p>}</section>
-    <section className="erp-panel"><h2>أقسام النظام</h2><div className="erp-tabs">{selected.modules.map((item) => <button type="button" key={item.key} className={"erp-tab " + (activeModule === item.key ? "active" : "")} onClick={() => { setActiveModule(item.key); setEditing(null); setForm({}); setOrderLines([]); setDraftItemCode(""); setCertificateToPrint(null); setOrderToPrint(null); setKitchenToPrint(null); setQuery(""); setMessage(""); }}>{item.label} <small>({(allData[dataSystemKey]?.[item.key] || []).length})</small></button>)}</div></section>
+    <section className="erp-panel"><h2>أقسام النظام</h2><div className="erp-tabs">{shippingAllowedModules.map((item) => <button type="button" key={item.key} className={"erp-tab " + (activeModule === item.key ? "active" : "")} onClick={() => { setActiveModule(item.key); setEditing(null); setForm({}); setOrderLines([]); setDraftItemCode(""); setCertificateToPrint(null); setOrderToPrint(null); setKitchenToPrint(null); setQuery(""); setMessage(""); }}>{item.label} <small>({(allData[dataSystemKey]?.[item.key] || []).length})</small></button>)}</div></section>
     {activeModuleDef?.key === "module-01" && <section className="erp-panel">
       <h2>ملخص النشاط</h2>
       {selectedSystemKey === "shipping" && (() => {
