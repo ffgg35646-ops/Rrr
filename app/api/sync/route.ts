@@ -45,7 +45,7 @@ async function authorized(request: Request) {
         accountId: session.accountId,
         storeId: session.storeId
       });
-      if (!actor || actor.active === false) return null;
+      if (!actor || actor.active === false || actor.accountBlocked === true) return null;
       const linkFilter = {
         accountId: session.accountId,
         storeId: session.storeId,
@@ -96,7 +96,7 @@ async function accessForIdentity(identity: Awaited<ReturnType<typeof authorized>
     accountId: identity.accountId,
     storeId: identity.storeId
   });
-  if (!actor || actor.active === false) return null;
+  if (!actor || actor.active === false || actor.accountBlocked === true) return null;
   const privileged = Boolean(identity.legacyOwner) || actor.role === "owner" || actor.role === "admin";
   const branchId = String(actor.branchId || "").trim();
   const branchIds = Array.isArray(actor.branchIds) ? actor.branchIds.map(String).filter(Boolean) : (branchId ? [branchId] : []);
