@@ -3,6 +3,7 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode, type ButtonHTMLAttributes } from "react";
 import { formatMoney, getItemStock, getBranchProductList, getBranchPartnerList, isItemAvailableInBranch, isPartyAvailableInBranch, type InvoiceDoc, type InvoiceDraft, type InvoiceLine, type PaymentPart, type ShopItem, type ShopSnapshot, type CostCenterAllocation } from "@/lib/shop-data";
 import { getPrintProfile, printDocument, saveDocumentPdf } from "@/lib/desktop-print";
+import { getUserFacingError } from "@/lib/user-facing-error";
 import { parseScaleBarcode } from "@/lib/barcode";
 import CustomFieldsEditor from "@/components/custom-fields-editor";
 import { resolveCustomFieldTemplate, type CustomFieldDefinition } from "@/lib/custom-fields";
@@ -1047,6 +1048,10 @@ export default function InvoiceManagementScreen(props: Props) {
         try {
           if (printAction === "pdf") await saveDocumentPdf();
           else await printDocument("a4", { documentId: printDocId });
+        } catch (error) {
+          window.dispatchEvent(new CustomEvent("ree:feedback", {
+            detail: { text: getUserFacingError(error, "تعذرت طباعة الفاتورة أو حفظها PDF."), tone: "error" }
+          }));
         } finally {
           setPrintDocId("");
           setPrintAction(null);
