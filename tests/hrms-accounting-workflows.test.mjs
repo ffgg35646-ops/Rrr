@@ -147,6 +147,15 @@ test("leave decisions cannot be changed after approval or rejection, and a paid 
   })), /تم الصرف بالفعل/);
 });
 
+test("HRMS forms only require fields essential to each workflow", () => {
+  const screen = readFileSync(new URL("../components/hrms-screen.tsx", import.meta.url), "utf8");
+  assert.match(screen, /requiredFields:Record<string,string\[\]>=\{employees:\["name"\],applicants:\["name"\],shifts:\["name","start","end"\],leaves:\["type","from","days"\],loans:\["amount","installments"\]\}/);
+  assert.match(screen, /required=\{required\}/);
+  assert.match(screen, /required=\{!isEmployee\}/);
+  assert.match(screen, /يمكن استكمال باقي بياناته لاحقًا/);
+  assert.match(screen, /else delete record\.score/);
+});
+
 test("linked online administrators keep the same privileged HRMS access on Windows while unlinked local users do not inherit it", () => {
   const screen = readFileSync(new URL("../components/hrms-screen.tsx", import.meta.url), "utf8");
   assert.match(screen, /Boolean\(authSession\.remoteStaff\)/);
