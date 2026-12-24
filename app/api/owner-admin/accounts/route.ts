@@ -12,7 +12,7 @@ export async function GET(request: Request) {
       accountId: { $exists: true, $ne: "" }, storeId: { $exists: true, $ne: "" },
       role: { $in: ["owner", "admin", "مالك", "المالك", "مدير النظام"] }
     }).project({
-      username: 1, fullName: 1, email: 1, role: 1, accountId: 1, storeId: 1,
+      username: 1, fullName: 1, email: 1, phone: 1, role: 1, accountId: 1, storeId: 1,
       active: 1, accountBlocked: 1, createdAt: 1
     }).sort({ createdAt: -1 }).limit(2000).toArray();
     const accounts = new Map<string, { accountId: string; storeId: string; blocked: boolean; admins: Array<Record<string, unknown>>; ownerName: string; createdAt: Date | null }>();
@@ -25,7 +25,7 @@ export async function GET(request: Request) {
       }
       account.blocked ||= user.accountBlocked === true;
       const role = String(user.role || "");
-      const entry = { id: String(user._id), username: String(user.username || ""), fullName: String(user.fullName || ""), email: String(user.email || ""), role, active: user.active !== false };
+      const entry = { id: String(user._id), username: String(user.username || ""), fullName: String(user.fullName || ""), email: String(user.email || ""), phone: String(user.phone || ""), role, active: user.active !== false, createdAt: user.createdAt instanceof Date ? user.createdAt.toISOString() : (typeof user.createdAt === "string" ? user.createdAt : null) };
       if (["owner", "مالك", "المالك"].includes(role)) account.ownerName ||= entry.fullName || entry.username;
       else account.admins.push(entry);
     }
