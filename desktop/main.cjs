@@ -414,19 +414,19 @@ app.whenReady().then(() => {
     app.setAppUserModelId("com.rrr.shop");
     registerLocalApplication();
     createMainWindow();
-    const checkPortableUpdates = () => {
+    const checkWindowsUpdates = () => {
       if (portableUpdateCheckRunning || !mainWindow || mainWindow.isDestroyed()) return;
       portableUpdateCheckRunning = true;
-      portableUpdater.checkForPortableUpdate({ window: mainWindow }).then((result) => {
+      portableUpdater.checkForWindowsUpdate({ window: mainWindow }).then((result) => {
         if (result && result.updateAvailable) desktopLog("يتوفر تحديث للنسخة المحمولة.", result);
       }).catch((error) => {
-        desktopError("تعذر فحص تحديثات النسخة المحمولة. سيستمر البرنامج بالإصدار المحلي.", error);
+        desktopError("تعذر فحص تحديثات Windows. سيستمر البرنامج بالإصدار المحلي.", error);
       }).finally(() => { portableUpdateCheckRunning = false; });
     };
     // The update check is optional; it never delays local startup or offline work.
-    setTimeout(checkPortableUpdates, 8000);
-    setInterval(checkPortableUpdates, 60 * 60 * 1000);
-    app.on("browser-window-focus", checkPortableUpdates);
+    setTimeout(checkWindowsUpdates, 8000);
+    setInterval(checkWindowsUpdates, 60 * 60 * 1000);
+    app.on("browser-window-focus", checkWindowsUpdates);
   } catch (error) {
     dialog.showErrorBox("تعذر تشغيل النسخة المحلية", String(error && error.message || error));
     app.quit();
