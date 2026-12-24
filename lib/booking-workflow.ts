@@ -46,7 +46,7 @@ function list(value: unknown): string[] {
   return String(value || "").split(/[،,\s\n]+/).map((part) => part.trim()).filter(Boolean);
 }
 export function findBookingSlotIssue(input: BookingSlotInput): string | null {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date) || Number.isNaN(new Date(input.date + "T12:00:00").getTime())) return "تاريخ الحجز غير صحيح.";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date) || Number.isNaN(new Date(input.date + "T12:00:00").getTime()) || formatDate(new Date(input.date + "T12:00:00")) !== input.date) return "تاريخ الحجز غير صحيح.";
   const start = minutes(input.time);
   if (start === null) return "أدخل وقتًا صحيحًا للحجز.";
   if (!Number.isFinite(input.duration) || input.duration <= 0) return "مدة الحجز يجب أن تكون أكبر من صفر.";
@@ -56,7 +56,7 @@ export function findBookingSlotIssue(input: BookingSlotInput): string | null {
   const businessStart = minutes(String(settingsWorkStart(input.settings) || "00:00"));
   const businessEnd = minutes(String(settingsWorkEnd(input.settings) || "23:59"));
   if (businessStart === null || businessEnd === null || start < businessStart || end > businessEnd) return "الموعد خارج ساعات عمل النشاط المحددة في الإعدادات.";
-  if (input.service.resourceKind && input.resource.kind && String(input.service.resourceKind) !== String(input.resource.kind)) return "نوع المورد المحدد لا يناسب الخدمة المختارة.";
+  if (input.service.resourceKind && input.resource.kind && !["أي","أي مورد","الكل","عام"].includes(String(input.service.resourceKind)) && String(input.service.resourceKind) !== String(input.resource.kind)) return "نوع المورد المحدد لا يناسب الخدمة المختارة.";
   const resourceStart = minutes(String(input.resource.workStart || "00:00"));
   const resourceEnd = minutes(String(input.resource.workEnd || "23:59"));
   if (resourceStart === null || resourceEnd === null || start < resourceStart || end > resourceEnd) return "الموعد خارج ساعات عمل المورد/مقدم الخدمة.";
@@ -88,7 +88,7 @@ function formatDate(date: Date): string {
   return String(date.getFullYear()).padStart(4,"0") + "-" + String(date.getMonth()+1).padStart(2,"0") + "-" + String(date.getDate()).padStart(2,"0");
 }
 export function buildRecurringBookingDates(dateValue: string, pattern: string, countValue: number): string[] {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateValue) || Number.isNaN(new Date(dateValue + "T12:00:00").getTime())) throw new Error("تاريخ بداية التكرار غير صحيح.");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateValue) || Number.isNaN(new Date(dateValue + "T12:00:00").getTime()) || formatDate(new Date(dateValue + "T12:00:00")) !== dateValue) throw new Error("تاريخ بداية التكرار غير صحيح.");
   const count = Math.max(1, Math.min(52, Math.trunc(Number(countValue) || 1)));
   const occurrences = pattern === "مرة واحدة" ? 1 : count;
   return Array.from({length:occurrences}, (_,index) => {
@@ -140,7 +140,7 @@ export type BookingOccupancyResult = {
 export function calculateBookingOccupancy(input: BookingOccupancyInput): BookingOccupancyResult[] {
   const from = new Date(input.fromDate + "T12:00:00");
   const to = new Date(input.toDate + "T12:00:00");
-  if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || from > to) return [];
+  if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || formatDate(from) !== input.fromDate || formatDate(to) !== input.toDate || from > to) return [];
   const dayNames = ["الأحد","الإثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
   const holidays = list(input.settings?.holidays);
   return input.resources.map((resource) => {
