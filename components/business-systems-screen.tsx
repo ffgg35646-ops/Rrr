@@ -833,7 +833,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       disc: 0, total: invoiceTotal, refId: null, sellerId: seller?.id || null, pay: -1,
       paidAmount: 0, date: String(packageMode ? row.startDate || today() : row.date || today()),
       hour: new Date().getHours(), createdAt: new Date().toISOString(),
-      sourceSystem: activityScopeKey, notes: packageMode ? "اشتراك باقة حجوزات " + String(row.name || "") : "حجز رقم " + String(row.bookingNo || ""),
+      sourceSystem: activityScopeKey, notes: packageMode ? "اشتراك باقة حجوزات " + String(row.name || "") + " · " + String(row.subscriptionNo || row.id) : "حجز رقم " + String(row.bookingNo || ""),
       bookingId: String(row.id || "")
     };
     await onCommit("invoice.create", { invoice, autoCode: true });
@@ -900,6 +900,15 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   };
   const createBookingInvoice = (row: RecordRow) => {
     if (busy || row.invoiceId) return;
+    const existing = snapshot.docs.find((doc) => doc.name === "المبيعات" && doc.status !== "cancelled" && doc.sourceSystem === activityScopeKey && String(doc.notes || "") === "حجز رقم " + String(row.bookingNo || ""));
+    if (existing) {
+      void onCommit("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-06", record: {
+        ...row, branchId: bookingBranchId(row), invoiceId: existing.id, invoiceCode: existing.code,
+        partyId: existing.partyId, invoiceTotal: existing.total, paid: bookingPaidAmount(existing),
+        remaining: Math.max(0, Number(existing.total || 0) - bookingPaidAmount(existing)), updatedAt: new Date().toISOString()
+      } }).then(() => setMessage("تم استعادة ربط فاتورة الحجز الموجودة بالفعل دون إنشاء فاتورة مكررة.")).catch((error) => setMessage(getUserFacingError(error, "تعذر استعادة ربط الفاتورة.")));
+      return;
+    }
     setBookingInvoiceTarget(row);
     setBookingExtraLines([]);
     setBookingExtraItemId("");
@@ -1095,6 +1104,17 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     } catch (error) { setMessage(getUserFacingError(error, "تعذر تسجيل الحضور.")); }
     finally { setBusy(false); }
   };
+  const createSubscriptionInvoice = async (row: RecordRow) => {
+    if (row.invoiceId) return;
+    const note = "اشتراك باقة حجوزات " + String(row.name || row.package || "") + " · " + String(row.subscriptionNo || row.id);
+    const existing = snapshot.docs.find((doc) => doc.name === "المبيعات" && doc.status !== "cancelled" && doc.sourceSystem === activityScopeKey && String(doc.notes || "") === note);
+    const saved = existing ? { invoiceId: existing.id, invoiceCode: existing.code, partyId: existing.partyId } : await issueBookingInvoice(row, true);
+    await onCommit("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-11", record: {
+      ...row, branchId: bookingBranchId(row), invoiceId: saved.invoiceId, invoiceCode: saved.invoiceCode,
+      partyId: saved.partyId, updatedAt: new Date().toISOString()
+    } });
+    setMessage("تم إصدار/استعادة فاتورة بيع الاشتراك وربطها بسجل العميل.");
+  };
   const sellBookingPackage = async () => {
     if (!subscriptionPackageTarget || busy) return;
     const packageRow = subscriptionPackageTarget;
@@ -1115,19 +1135,16 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       }
       if (endDate && endDate < subscriptionStartDate) throw new Error("نهاية الاشتراك يجب أن تكون بعد بدايته.");
       const subscription = {
-        id: makeId(), branchId: String(snapshot.branches.find((branch) => branch.primary && !branch.off)?.id || snapshot.branches.find((branch) => !branch.off)?.id || ""), subscriptionNo: "SUB-" + String(Date.now()).slice(-8), customer, phone,
-        package: String(packageRow.name || ""), service: String(packageRow.service || ""),
+        id: makeId(), branchId, subscriptionNo: "SUB-" + String(Date.now()).slice(-8), name: String(packageRow.name || ""),
+        customer, phone, package: String(packageRow.name || ""), service: String(packageRow.service || ""),
         partyId, price, totalSessions: sessions, remainingSessions: sessions,
-        startDate: subscriptionStartDate, endDate,
-        status: "غير مسدد", createdAt: new Date().toISOString()
+        startDate: subscriptionStartDate, endDate, status: "غير مسدد", createdAt: new Date().toISOString()
       } as RecordRow;
-      const saved = await issueBookingInvoice({ ...subscription, id: subscription.id } as RecordRow, true);
-      await onCommit("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-11", record: {
-        ...subscription, invoiceId: saved.invoiceId, invoiceCode: saved.invoiceCode, partyId: saved.partyId
-      } });
+      await onCommit("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-11", record: subscription });
       setSubscriptionPackageTarget(null); setSubscriptionCustomer(""); setSubscriptionPhone(""); setSubscriptionEndDate("");
+      await createSubscriptionInvoice(subscription);
       setMessage("تم بيع الباقة وإنشاء فاتورة فعلية واشتراك مرتبط بالعميل. سجّل التحصيل من صفحة الاشتراكات.");
-    } catch (error) { setMessage(getUserFacingError(error, "تعذر بيع الباقة.")); }
+    } catch (error) { setMessage(getUserFacingError(error, "تم حفظ الاشتراك أو تعذر إصدار فاتورته؛ راجع سجل الاشتراكات قبل إعادة المحاولة.")); }
     finally { setBusy(false); }
   };
   const runWorkflowAction = async (row: RecordRow, action: WorkflowAction) => {
