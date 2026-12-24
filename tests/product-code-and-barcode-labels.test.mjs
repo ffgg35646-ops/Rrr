@@ -28,7 +28,7 @@ test("product form starts with equally sized name, description, categories and i
   const end = workspace.indexOf('      </ErpModal>', start);
   assert.ok(start >= 0 && end > start, "product form should exist");
   const form = workspace.slice(start, end);
-  const labels = ["اسم المنتج", "الوصف", "الأقسام", "صورة المنتج"];
+  const labels = ["اسم المنتج", "الوصف", "قسم المنتج", "صورة المنتج"];
   const positions = labels.map(label => form.indexOf('label="' + label + '"'));
   assert.ok(positions.every(position => position >= 0), "all four requested fields should exist");
   assert.deepEqual([...positions].sort((a, b) => a - b), positions, "requested fields should appear in the requested order");
