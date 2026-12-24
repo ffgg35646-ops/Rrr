@@ -500,6 +500,9 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const [form, setForm] = useState<ShopItem | Omit<ShopItem, "id">>(blank());
     const [editing, setEditing] = useState<string | null>(null);
     const [productFormOpen, setProductFormOpen] = useState(false);
+    const [stockBeforeEdit, setStockBeforeEdit] = useState<ShopItem | null>(null);
+    const [stockAdjustment, setStockAdjustment] = useState<Record<string, string>>({});
+    const [stockAdjustmentNote, setStockAdjustmentNote] = useState("");
     const itemSearchIndex = useMemo(() => snapshot.items.map((item) => ({
       item,
       searchText: (item.code + item.n + item.bar + item.cat + Object.values(item.customData || {}).join(" ") + (item.units || []).map((unit) => [unit.name, unit.barcode].join(" ")).join(" ") + (item.variants || []).map((variant) => [variant.code, variant.bar, variant.color, variant.size, variant.model, variant.season].join(" ")).join(" ")).toLowerCase()
@@ -545,6 +548,13 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       }
       const item: ShopItem = {
         ...form,
+        ...(editing && stockBeforeEdit ? {
+          stock: { ...stockBeforeEdit.stock },
+          variants: (form.variants || []).map((variant) => {
+            const original = stockBeforeEdit.variants?.find((entry) => entry.id === variant.id);
+            return original ? { ...variant, stock: { ...original.stock } } : variant;
+          })
+        } : {}),
         id: editing || makeId(),
         code: form.code.trim(),
         n: form.n.trim(),
@@ -559,12 +569,46 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         taxId: String(form.taxId || "")
       };
       if (!(await run("item.save", { item }))) return;
+      if (editing && stockBeforeEdit && item.kind !== "service") {
+        const stockLines = (item.variants?.length
+          ? item.variants.map((variant) => {
+              const original = stockBeforeEdit.variants?.find((entry) => entry.id === variant.id);
+              const current = Number(original?.stock?.[branchId] || 0);
+              const next = stockAdjustment[variant.id] === undefined ? current : Number(stockAdjustment[variant.id]);
+              return { itemId: item.id, variantId: variant.id, quantity: next, changed: Math.abs(next - current) > 0.0000001 };
+            })
+          : (() => {
+              const current = Number(stockBeforeEdit.stock?.[branchId] || 0);
+              const next = stockAdjustment.__item__ === undefined ? current : Number(stockAdjustment.__item__);
+              return [{ itemId: item.id, quantity: next, changed: Math.abs(next - current) > 0.0000001 }];
+            })()
+        ).filter((line) => line.changed);
+        if (stockLines.length) {
+          if (!stockAdjustmentNote.trim()) {
+            feedback("اكتب سبب تعديل المخزون قبل الحفظ.", "error");
+            return;
+          }
+          if (stockLines.some((line) => !Number.isFinite(line.quantity) || line.quantity < 0)) {
+            feedback("أدخل كميات مخزون صحيحة لا تقل عن صفر.", "error");
+            return;
+          }
+          if (!(await run("stock.adjust", { mode: "set", branchId, note: stockAdjustmentNote.trim(), lines: stockLines.map(({ itemId, variantId, quantity }) => ({ itemId, ...(variantId ? { variantId } : {}), quantity })) }))) return;
+        }
+      }
+      setStockBeforeEdit(null);
+      setStockAdjustment({});
+      setStockAdjustmentNote("");
       setForm(blank([...snapshot.items.filter((entry) => entry.id !== item.id), item]));
       setEditing(null);
       setProductFormOpen(false);
     };
     const edit = (item: ShopItem) => {
       setEditing(item.id);
+      setStockBeforeEdit({ ...item, stock: { ...item.stock }, variants: (item.variants || []).map((variant) => ({ ...variant, stock: { ...variant.stock } })) });
+      setStockAdjustment(item.variants?.length
+        ? Object.fromEntries(item.variants.map((variant) => [variant.id, String(Number(variant.stock?.[branchId] || 0))]))
+        : { __item__: String(Number(item.stock?.[branchId] || 0)) });
+      setStockAdjustmentNote("");
       setForm({ ...item, stock: { ...item.stock } });
       setProductFormOpen(true);
     };
@@ -603,6 +647,17 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           <Field label="باركود المصنع (اختياري)"><TextInput value={form.bar} onChange={(e) => set("bar", e.target.value.replace(/[^0-9]/g, ""))} inputMode="numeric" placeholder="اتركه فارغًا للتوليد التلقائي" /></Field>
           <Field label="نوع المنتج"><SelectInput value={form.kind || "stock"} onChange={(e) => set("kind", e.target.value)}><option value="stock">منتج مخزني</option><option value="service">خدمة غير مخزنية</option><option value="composite">منتج مجمع</option></SelectInput></Field>
           {!editing && form.kind !== "service" && <Field label="الكمية بالمخزون (الرصيد الافتتاحي)"><TextInput type="number" min="0" step="any" value={Number(form.stock?.[branchId] ?? 0)} onChange={(event) => set("stock", { ...(form.stock || {}), [branchId]: Math.max(0, Number(event.target.value) || 0) })} placeholder="مثال: 100" /><small className="erp-muted">تُسجل الكمية كرصيد افتتاحي للصنف في الفرع المحدد.</small></Field>}
+          {editing && form.kind !== "service" && <section className="erp-panel" style={{gridColumn:"1 / -1"}}>
+            <div className="erp-page-title"><div><h3>تعديل رصيد المخزون</h3><small>الفرع المحدد: {activeBranches.find((branch) => branch.id === branchId)?.n || "الفرع الحالي"}. أدخل الكمية الفعلية الجديدة؛ سيُسجل الفرق كحركة تسوية مخزنية.</small></div></div>
+            {form.variants?.length ? form.variants.filter((variant) => !variant.off).map((variant) => <Field key={variant.id} label={"الكمية الفعلية · " + variant.color + " · " + variant.size}>
+              <TextInput type="number" min="0" step="any" value={stockAdjustment[variant.id] ?? String(Number(variant.stock?.[branchId] || 0))} onChange={(event) => setStockAdjustment((old) => ({...old,[variant.id]:event.target.value}))} />
+              <small className="erp-muted">الرصيد الحالي: {Number(stockBeforeEdit?.variants?.find((entry) => entry.id === variant.id)?.stock?.[branchId] || 0)}</small>
+            </Field>) : <Field label="الكمية الفعلية الجديدة">
+              <TextInput type="number" min="0" step="any" value={stockAdjustment.__item__ ?? String(Number(stockBeforeEdit?.stock?.[branchId] || 0))} onChange={(event) => setStockAdjustment((old) => ({...old,__item__:event.target.value}))} />
+              <small className="erp-muted">الرصيد الحالي: {Number(stockBeforeEdit?.stock?.[branchId] || 0)}</small>
+            </Field>}
+            <Field label="سبب تعديل المخزون"><TextInput value={stockAdjustmentNote} onChange={(event) => setStockAdjustmentNote(event.target.value)} placeholder="مثال: جرد فعلي أو تصحيح رصيد" /></Field>
+          </section>}
           {Array.isArray(snapshot.systemSettings.productLists) && snapshot.systemSettings.productLists.length > 0 && <Field label="قائمة المنتجات المرتبطة"><SelectInput value={String(form.productList || getBranchProductList(snapshot, branchId))} onChange={(event) => set("productList", event.target.value)}><option value="">بدون قائمة محددة</option>{snapshot.systemSettings.productLists.map((list) => <option key={list} value={list}>{list}</option>)}</SelectInput></Field>}
 
           <Field label="ضريبة المنتج"><SelectInput value={String(form.taxId || "")} onChange={(event) => set("taxId", event.target.value)}><option value="">استخدم الضريبة الافتراضية عند الفاتورة</option>{productTaxRates.map((tax) => <option key={tax.id} value={tax.id}>{tax.name} ({tax.rate}%) {tax.included ? "شاملة" : "غير شاملة"}</option>)}</SelectInput></Field>
