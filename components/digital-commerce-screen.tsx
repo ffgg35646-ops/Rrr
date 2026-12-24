@@ -12,13 +12,13 @@ type MenuItemSetting = { visible: boolean; available: boolean; sortOrder: number
 type MenuConfig = {
  slug: string; title: string; phone: string; address: string; branchId: string; enabled: boolean;
  logoUrl: string; coverUrl: string; primaryColor: string; language: string; acceptingOrders: boolean;
- openingHours: string; serviceModes: { dineIn: boolean; pickup: boolean; delivery: boolean };
+ openingHours: string; openingTime:string; closingTime:string; scheduleEnabled:boolean; timeZone:string; serviceModes: { dineIn: boolean; pickup: boolean; delivery: boolean };
  tables: Table[]; deliveryZones: Zone[]; promotions: Promotion[]; menuItems: Record<string,MenuItemSetting>; categoryOrder: string[];
 };
 type Order = { id: string; customerName: string; phone: string; total: number; status: string; createdAt: string; branchId?: string; invoiceId?: string; invoiceCode?: string; paymentStatus?: string; serviceType?: string; tableName?: string; zoneName?: string; rejectionReason?: string; driver?: string; waiterCalledAt?: string; billRequestedAt?: string; rating?: number; lines: Array<{name:string;quantity:number;price:number}> };
 type Analytics = {ordersCount:number;ordersValue:number;rejectedCount:number;averageRating:number;popularItems:Array<{name:string;count:number}>;busyHours:Array<{hour:string;count:number}>};
 
-const empty: MenuConfig = { slug:"", title:"", phone:"", address:"", branchId:"", enabled:true, logoUrl:"", coverUrl:"", primaryColor:"#6d28d9", language:"ar", acceptingOrders:true, openingHours:"", serviceModes:{dineIn:true,pickup:true,delivery:true}, tables:[], deliveryZones:[], promotions:[], menuItems:{}, categoryOrder:[] };
+const empty: MenuConfig = { slug:"", title:"", phone:"", address:"", branchId:"", enabled:true, logoUrl:"", coverUrl:"", primaryColor:"#6d28d9", language:"ar", acceptingOrders:true, openingHours:"", openingTime:"09:00", closingTime:"23:00", scheduleEnabled:false, timeZone:"Africa/Cairo", serviceModes:{dineIn:true,pickup:true,delivery:true}, tables:[], deliveryZones:[], promotions:[], menuItems:{}, categoryOrder:[] };
 const uid = () => "menu-" + Math.random().toString(36).slice(2,10);
 
 export default function DigitalCommerceScreen({ snapshot, authSession }: { snapshot: ShopSnapshot; authSession?: AuthSession }) {
@@ -59,6 +59,10 @@ export default function DigitalCommerceScreen({ snapshot, authSession }: { snaps
     <label className="erp-field"><span>اللون الأساسي</span><input type="color" value={config.primaryColor} onChange={e=>patch({primaryColor:e.target.value})}/></label>
     <label className="erp-field"><span>اللغة</span><select value={config.language} onChange={e=>patch({language:e.target.value})}><option value="ar">العربية</option><option value="en">English</option></select></label>
     <label className="erp-field"><span>مواعيد استقبال الطلبات</span><input value={config.openingHours} onChange={e=>patch({openingHours:e.target.value})} placeholder="يوميًا 10 صباحًا - 12 مساءً"/></label>
+    <label><input type="checkbox" checked={config.scheduleEnabled} onChange={e=>patch({scheduleEnabled:e.target.checked})}/> تقييد استقبال الطلبات بالمواعيد المحددة</label>
+    <label className="erp-field"><span>يفتح الساعة</span><input type="time" value={config.openingTime} onChange={e=>patch({openingTime:e.target.value})}/></label>
+    <label className="erp-field"><span>يغلق الساعة</span><input type="time" value={config.closingTime} onChange={e=>patch({closingTime:e.target.value})}/></label>
+    <label className="erp-field"><span>المنطقة الزمنية</span><input value={config.timeZone} onChange={e=>patch({timeZone:e.target.value})} placeholder="Africa/Cairo"/></label>
    </div>
    <div className="erp-form-grid">
     <label><input type="checkbox" checked={config.enabled} onChange={e=>patch({enabled:e.target.checked})}/> نشر المنيو</label>
