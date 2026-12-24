@@ -70,7 +70,7 @@ export async function POST(request: Request) {
       : now;
     const key = licenseDeviceKey(platform, deviceId);
     const scopedExisting = await devices.findOne({ _id: key });
-    const legacyBase = platform === "web" && session?.accountId && session?.storeId
+    const legacyBase: { platform: LicensePlatform; accountId: string; storeId: string } | null = platform === "web" && session?.accountId && session?.storeId
       ? { platform: "web", accountId: String(session.accountId), storeId: String(session.storeId) }
       : null;
     const legacyExisting = legacyBase
