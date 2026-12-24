@@ -586,7 +586,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   const bookingCommissionForResource = (resourceName: string) => {
     const resource = (allData["custom-bookings"]?.["module-04"] || []).find((item) => item.name === resourceName);
     const seller = resource?.seller ? snapshot.sellers.find((entry) => entry.n === String(resource.seller)) : undefined;
-    return seller ? bookingCommissionEntries.filter((entry) => entry.sellerId === seller.id).reduce((sum, entry) => sum + Number(entry.accruedAmount ?? entry.amount ?? 0), 0) : 0;
+    return seller ? bookingReportCommissionEntries.filter((entry) => entry.sellerId === seller.id).reduce((sum, entry) => sum + Number(entry.accruedAmount ?? entry.amount ?? 0), 0) : 0;
   };
   const bookingDates = bookingRows.map((row) => String(row.date || "")).filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date)).sort();
   const bookingReportFrom = reportFrom || bookingDates[0] || today();
@@ -604,7 +604,8 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     return sum + Math.max(0, Number(invoice.total || 0) - bookingPaidAmount(invoice) - offsets);
   }, 0);
   const bookingReportInvoiceIds = new Set([...bookingReportInvoices, ...bookingReportReturns].map((invoice) => invoice.id));
-  const bookingReportCommission = commissionEntries.filter((entry) => bookingReportInvoiceIds.has(String(entry.invoiceId || ""))).reduce((sum, entry) => sum + Number(entry.accruedAmount ?? entry.amount ?? 0), 0);
+  const bookingReportCommissionEntries = commissionEntries.filter((entry) => bookingReportInvoiceIds.has(String(entry.invoiceId || "")));
+  const bookingReportCommission = bookingReportCommissionEntries.reduce((sum, entry) => sum + Number(entry.accruedAmount ?? entry.amount ?? 0), 0);
   const subscriptionReportRows = (allData["custom-bookings"]?.["module-11"] || []).filter((row) => String(row.startDate || "") >= bookingReportFrom && String(row.startDate || "") <= bookingReportTo);
   const subscriptionReportInvoices = subscriptionInvoices.filter((invoice) => subscriptionReportRows.some((row) => row.invoiceId === invoice.id));
   const subscriptionReportReturns = subscriptionReturns.filter((entry) => subscriptionReportInvoices.some((invoice) => invoice.id === entry.refId));
