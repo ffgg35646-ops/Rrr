@@ -69,15 +69,36 @@ export async function POST(request: Request) {
       ? requestedStart
       : now;
     const key = licenseDeviceKey(platform, deviceId);
-    const existing = await devices.findOne({ _id: key }) ||
-      (platform === "web" && session?.accountId && session?.storeId
-        ? await devices.findOne({
-            platform: "web",
-            accountId: String(session.accountId),
-            storeId: String(session.storeId),
-            activatedAt: { $exists: true }
-          }, { sort: { activatedAt: 1, lastSeenAt: -1 } })
-        : null);
+    const scopedExisting = await devices.findOne({ _id: key });
+    const legacyBase = platform === "web" && session?.accountId && session?.storeId
+      ? { platform: "web", accountId: String(session.accountId), storeId: String(session.storeId) }
+      : null;
+    const legacyExisting = legacyBase
+      ? await devices.findOne({ ...legacyBase, blockedAt: { $exists: true } }) ||
+        await devices.findOne({ ...legacyBase, activatedAt: { $exists: true } }, { sort: { activatedAt: 1 } }) ||
+        await devices.findOne(legacyBase, { sort: { trialStartedAt: 1, firstSeenAt: 1 } })
+      : null;
+    let existing = scopedExisting || legacyExisting;
+    if (scopedExisting && legacyExisting &&
+        (!scopedExisting.activatedAt || legacyExisting.blockedAt) &&
+        (legacyExisting.activatedAt || legacyExisting.blockedAt ||
+          (legacyExisting.trialStartedAt && (!scopedExisting.trialStartedAt ||
+            legacyExisting.trialStartedAt.getTime() < scopedExisting.trialStartedAt.getTime())))) {
+      const carry = {
+        ...(legacyExisting.activatedAt ? { activatedAt: legacyExisting.activatedAt } : {}),
+        ...(legacyExisting.activationCodeId ? { activationCodeId: legacyExisting.activationCodeId } : {}),
+        ...(legacyExisting.linkStatus ? { linkStatus: legacyExisting.linkStatus } : {}),
+        ...(legacyExisting.linkedAt ? { linkedAt: legacyExisting.linkedAt } : {}),
+        ...(legacyExisting.blockedAt ? { blockedAt: legacyExisting.blockedAt } : {}),
+        ...(legacyExisting.blockedReason ? { blockedReason: legacyExisting.blockedReason } : {}),
+        ...(legacyExisting.trialStartedAt ? { trialStartedAt: legacyExisting.trialStartedAt } : {}),
+        ...(legacyExisting.trialEndsAt ? { trialEndsAt: legacyExisting.trialEndsAt } : {}),
+        ...(legacyExisting.firstSeenAt ? { firstSeenAt: legacyExisting.firstSeenAt } : {}),
+        ...(legacyExisting.status ? { status: legacyExisting.status } : {})
+      };
+      await devices.updateOne({ _id: key }, { $set: carry });
+      existing = { ...scopedExisting, ...carry };
+    }
     const deviceSecretHash = platform === "windows" ? hashSecret(deviceSecret) : undefined;
     if (existing?.deviceSecretHash && deviceSecretHash && existing.deviceSecretHash !== deviceSecretHash) {
       return licenseJson(request, { error: "سر هوية هذا الجهاز غير مطابق للتسجيل السابق." }, { status: 403 });
