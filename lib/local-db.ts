@@ -72,15 +72,21 @@ export async function switchLocalDbScope(accountId: string, storeId: string) {
   const target = databaseFor(targetName);
   await Promise.all([legacy.open(), target.open()]);
 
-  const saved = await legacy.kv.get("auth");
-  const savedSession = saved?.value as AuthSession | undefined;
-  const legacyMatches = String(savedSession?.user?.accountId || "") === account &&
-    String(savedSession?.user?.storeId || "") === store;
-  if (legacyMatches && !(await target.kv.get("auth"))) {
-    // Only migrate the credential whose tenant identity is verified. Legacy
-    // snapshots and queued operations had no tenant marker and may contain
-    // another signed-in account's data, so keep them untouched in the legacy DB.
-    await target.kv.put({ key: "auth", value: savedSession });
+  const migrationMarker = await target.kv.get("legacySessionMigrationComplete");
+  if (!migrationMarker) {
+    const saved = await legacy.kv.get("auth");
+    const savedSession = saved?.value as AuthSession | undefined;
+    const legacyMatches = String(savedSession?.user?.accountId || "") === account &&
+      String(savedSession?.user?.storeId || "") === store;
+    if (legacyMatches && !(await target.kv.get("auth"))) {
+      // Only migrate the credential whose tenant identity is verified. Legacy
+      // snapshots and queued operations had no tenant marker and may contain
+      // another signed-in account's data, so keep them untouched in the legacy DB.
+      await target.kv.put({ key: "auth", value: savedSession });
+    }
+    // This marker also preserves an intentional logout; otherwise the retained
+    // legacy credential would be copied back on the next application start.
+    await target.kv.put({ key: "legacySessionMigrationComplete", value: true });
   }
 
   await legacy.kv.put({ key: "activeTenantScope", value: { accountId: account, storeId: store, databaseName: targetName } });
