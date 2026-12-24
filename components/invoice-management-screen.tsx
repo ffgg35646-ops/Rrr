@@ -126,7 +126,12 @@ export default function InvoiceManagementScreen(props: Props) {
   const salesAccounts = useMemo(() => snapshot.financeAccounts.filter((account) => account.active && account.code.startsWith("4") && !snapshot.financeAccounts.some((child) => child.parent === account.code)), [snapshot.financeAccounts]);
   const inventorySettings = rawPreferences.inventory && typeof rawPreferences.inventory === "object" ? rawPreferences.inventory as Record<string, unknown> : {};
   const defaultTaxId = String(inventorySettings.defaultTaxId || "");
-  const invoices = useMemo(() => snapshot.docs.filter((doc) => !doc.deletedAt && sameKind(doc, name)).slice().sort((a, b) =>
+  const invoices = useMemo(() => snapshot.docs.filter((doc) => {
+    if (doc.deletedAt) return false;
+    if (sameKind(doc, name)) return true;
+    return (name === "المبيعات" && doc.name === "مرتجع مبيعات") ||
+      (name === "المشتريات" && doc.name === "مرتجع مشتريات");
+  }).slice().sort((a, b) =>
     String(b.createdAt || b.date).localeCompare(String(a.createdAt || a.date))
   ), [snapshot.docs, name]);
   const drafts = useMemo(() => (snapshot.invoiceDrafts || []).filter((draft) => draft.name === name).slice().sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), [snapshot.invoiceDrafts, name]);
@@ -1419,10 +1424,10 @@ export default function InvoiceManagementScreen(props: Props) {
                   <details className="rrr-invoice-action-menu"><summary>⋮</summary><div>
                     <button type="button" onClick={() => loadInvoiceForEdit(doc)} disabled={doc.status === "cancelled"}>تعديل الفاتورة</button>
                     <button type="button" onClick={() => openTemplate(doc)}>قالب المستند</button>
-                    {!isReturn && <button type="button" onClick={() => void sendInvoiceToShipping(doc)} disabled={busy || doc.status === "cancelled"}>إرسال للشحن</button>}
+                    {!isReturn && !String(doc.name).startsWith("مرتجع") && <button type="button" onClick={() => void sendInvoiceToShipping(doc)} disabled={busy || doc.status === "cancelled"}>إرسال للشحن</button>}
                     <button type="button" onClick={() => shareInvoice(doc)} disabled={sharePdfDocId === doc.id}>{sharePdfDocId === doc.id ? "تجهيز PDF..." : "مشاركة PDF"}</button>
-                    <button type="button" onClick={() => void createReturnFrom(doc)} disabled={doc.status === "cancelled" || !doc.cart.some((line) => availableReturnQuantityInBranch(doc, line.itemId, line.variantId) > 0)}>إنشاء فاتورة مرتجعات</button>
-                    {!isReturn && <button type="button" onClick={() => duplicateInvoice(doc)} disabled={doc.status === "cancelled"}>تكرار</button>}
+                    {!String(doc.name).startsWith("مرتجع") && <button type="button" onClick={() => void createReturnFrom(doc)} disabled={doc.status === "cancelled" || !doc.cart.some((line) => availableReturnQuantityInBranch(doc, line.itemId, line.variantId) > 0)}>إنشاء فاتورة مرتجعات</button>}
+                    {!isReturn && !String(doc.name).startsWith("مرتجع") && <button type="button" onClick={() => duplicateInvoice(doc)} disabled={doc.status === "cancelled"}>تكرار</button>}
                     {(doc.name === "المبيعات" || doc.name === "المشتريات") && doc.pay === -1 && amount(doc.total) - paidFor(doc) > 0.01 && <button type="button" onClick={() => { setReceiptDocId(doc.id); setReceiptPaymentLines([{ id: makeId(), methodId: paymentMethodsForUI[0]?.id || "cash", treasuryId: "", amount: "" }]); setReceiptNote(""); }}>{doc.name === "المبيعات" ? "تسجيل تحصيل من " + counterpartyLabel : "تسجيل دفعة للمورد"}</button>}
                     <button type="button" className="danger" onClick={() => openCancelInvoice(doc)} disabled={doc.status === "cancelled"}>إلغاء الفاتورة</button>
                     <button type="button" className="danger" onClick={() => void deleteInvoice(doc)} disabled={doc.status === "cancelled"}>حذف الفاتورة</button>
