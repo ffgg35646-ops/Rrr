@@ -413,3 +413,20 @@ test("physical-goods business domains receive stock and warehouse tools while se
     assert.ok(byKey.get(key)?.pageIds.includes("page:المالية والمحاسبة"), key + " is missing finance entry");
   }
 });
+
+
+test("digital menu is an independent built-in domain and is not implicitly assigned to restaurants", () => {
+  const catalog = normalisePlatformCatalog({});
+  const menu = catalog.systems.find(system => system.key === "digital-menu");
+  const restaurant = catalog.systems.find(system => system.key === "restaurant");
+
+  assert.ok(menu, "digital menu domain should be available");
+  assert.ok(menu.pageIds.includes("page:المنيو الإلكتروني"));
+  assert.ok(menu.pageIds.includes("page:نقاط البيع"));
+  assert.ok(menu.pageIds.includes("page:المخزون"));
+  assert.ok(menu.pageIds.includes("page:العملاء"));
+  assert.equal(restaurant?.pageIds.includes("page:المنيو الإلكتروني"), false);
+  assert.equal(pagesForDomain(catalog, "digital-menu").has("page:المنيو الإلكتروني"), true);
+  assert.equal(pagesForDomain(catalog, "restaurant").has("page:المنيو الإلكتروني"), false);
+  assert.equal(catalog.pages.find(page => page.id === "page:المنيو الإلكتروني")?.group, "إدارة المنيو الإلكتروني");
+});
