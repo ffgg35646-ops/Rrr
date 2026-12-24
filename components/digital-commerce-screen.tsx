@@ -42,6 +42,7 @@ export default function DigitalCommerceScreen({ snapshot, authSession }: { snaps
  const addZone=()=>patch({deliveryZones:[...config.deliveryZones,{id:uid(),name:"منطقة جديدة",fee:0,minimum:0,active:true}]});
  const addPromo=()=>patch({promotions:[...config.promotions,{id:uid(),title:"عرض جديد",code:"",kind:"percent",value:10,active:true}]});
  const activeBranches=snapshot.branches.filter(b=>!b.off);
+ const orderedCategories=(config.categoryOrder.length?config.categoryOrder:snapshot.categories).filter(category=>snapshot.categories.includes(category));
  const currentUser=snapshot.users.find(u=>u.user===authSession?.user.username);
  const privileged=["owner","admin","مدير النظام","مدير"].includes(String(authSession?.user.role||"").toLowerCase())||currentUser?.role==="admin";
  const invoices=snapshot.docs.filter(d=>d.name==="المبيعات"&&(privileged||!currentUser?.branchId||currentUser.branchId==="*"||d.branchId===currentUser.branchId)).slice(0,50);
@@ -75,7 +76,7 @@ export default function DigitalCommerceScreen({ snapshot, authSession }: { snaps
   </section>
   <section className="erp-panel"><h2>الأقسام والأصناف المعروضة في المنيو</h2>
    <p className="erp-muted">الأصناف وأسعارها ومخزونها من نفس بيانات السيستم. يمكنك ترتيب الأقسام، وإخفاء الصنف أو إيقاف بيعه مؤقتًا، وإضافة وصف وصورة وإضافات اختيارية.</p>
-   {snapshot.categories.map((category,index)=><div className="erp-form-grid" key={category}><strong>{category}</strong><span>ترتيب القسم: {index+1}</span><button className="erp-action secondary" type="button" disabled={index===0} onClick={()=>moveCategory(category,-1)}>لأعلى</button><button className="erp-action secondary" type="button" disabled={index===snapshot.categories.length-1} onClick={()=>moveCategory(category,1)}>لأسفل</button></div>)}
+   {orderedCategories.map((category,index)=><div className="erp-form-grid" key={category}><strong>{category}</strong><span>ترتيب القسم: {index+1}</span><button className="erp-action secondary" type="button" disabled={index===0} onClick={()=>moveCategory(category,-1)}>لأعلى</button><button className="erp-action secondary" type="button" disabled={index===orderedCategories.length-1} onClick={()=>moveCategory(category,1)}>لأسفل</button></div>)}
    {snapshot.items.map((item,index)=>{const setting=config.menuItems[item.id]||{visible:true,available:true,sortOrder:index,description:item.description||"",imageUrl:item.imageDataUrl||"",addons:[]};return <div key={item.id} className="erp-form-grid" style={{borderTop:"1px solid var(--border)",paddingTop:12,marginTop:12}}>
     <strong>{item.n} · {money(Number(item.price||0))}</strong><span>{item.cat||"عام"} · {item.unit||"قطعة"}</span>
     <label><input type="checkbox" checked={setting.visible} onChange={e=>patch({menuItems:{...config.menuItems,[item.id]:{...setting,visible:e.target.checked}}})}/> ظاهر في المنيو</label>
