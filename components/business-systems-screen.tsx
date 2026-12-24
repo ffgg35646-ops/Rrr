@@ -256,7 +256,7 @@ const moduleFields: Record<string, Field[][]> = {
     [f("customerNo","كود العميل"),f("name","اسم العميل"),f("phone","الهاتف","tel"),f("email","البريد الإلكتروني","email"),f("address","العنوان"),f("notes","ملاحظات","textarea"),f("status","الحالة","select",["نشط","موقوف"])],
     [f("resourceNo","كود المورد/المقدم"),f("name","اسم المورد/مقدم الخدمة"),f("kind","نوع المورد"),f("phone","الهاتف","tel"),f("seller","البائع المسؤول عن العمولة"),f("capacity","السعة المتاحة","number"),f("workingDays","أيام العمل"),f("workStart","بداية الدوام","time"),f("workEnd","نهاية الدوام","time"),f("breaks","فترات الراحة (كل فترة HH:MM-HH:MM)","textarea"),f("status","الحالة","select",["نشط","موقوف"])],
     [f("serviceCode","كود الخدمة"),f("name","اسم الخدمة"),f("category","التصنيف"),f("duration","المدة بالدقائق","number"),f("price","السعر","number"),f("capacity","السعة لكل موعد","number"),f("depositRequired","يتطلب عربون","select",["نعم","لا"]),f("depositPercent","نسبة العربون","number"),f("resourceKind","نوع المورد المطلوب"),f("status","الحالة","select",["متاحة","موقوفة"])],
-    [f("bookingNo","رقم الحجز"),f("customer","العميل"),f("phone","الهاتف","tel"),f("service","الخدمة"),f("resource","المورد/مقدم الخدمة"),f("subscription","اشتراك العميل"),f("date","تاريخ الحجز","date"),f("time","وقت الحجز","time"),f("duration","المدة بالدقائق","number"),f("price","السعر","number"),f("discount","الخصم","number"),f("depositRequired","العربون المطلوب","number"),f("paid","المدفوع","number"),f("total","الإجمالي","number"),f("remaining","المتبقي","number"),f("repeatPattern","تكرار الحجز","select",["مرة واحدة","أسبوعي","شهري"]),f("repeatCount","عدد المواعيد المتكررة","number"),f("status","الحالة","select",["مبدئي","مؤكد","حضر","منتهي","مؤجل","ملغي","لم يحضر"]),f("notes","ملاحظات","textarea")],
+    [f("bookingNo","رقم الحجز"),f("customer","العميل"),f("phone","الهاتف","tel"),f("service","الخدمة"),f("resource","المورد/مقدم الخدمة"),f("subscriptionId","اشتراك العميل"),f("date","تاريخ الحجز","date"),f("time","وقت الحجز","time"),f("duration","المدة بالدقائق","number"),f("price","السعر","number"),f("discount","الخصم","number"),f("depositRequired","العربون المطلوب","number"),f("paid","المدفوع","number"),f("total","الإجمالي","number"),f("remaining","المتبقي","number"),f("repeatPattern","تكرار الحجز","select",["مرة واحدة","أسبوعي","شهري"]),f("repeatCount","عدد المواعيد المتكررة","number"),f("status","الحالة","select",["مبدئي","مؤكد","حضر","منتهي","مؤجل","ملغي","لم يحضر"]),f("notes","ملاحظات","textarea")],
     [f("packageCode","كود الباقة"),f("name","اسم الباقة"),f("service","الخدمة"),f("sessions","عدد الجلسات","number"),f("price","سعر الباقة","number"),f("validityDays","مدة الصلاحية بالأيام","number"),f("status","الحالة","select",["متاحة","موقوفة"])],
     [f("bookingNo","رقم الحجز"),f("customer","العميل"),f("date","تاريخ التحصيل","date"),f("amount","المبلغ","number"),f("kind","نوع الدفعة","select",["عربون","دفعة","استكمال","اشتراك"]),f("method","طريقة الدفع","select",["نقدي","بطاقة","تحويل","محفظة"]),f("account","الحساب/الخزينة"),f("reference","مرجع سند القبض"),f("notes","ملاحظات")],
     [f("bookingNo","رقم الحجز"),f("customer","العميل"),f("date","تاريخ الطلب","date"),f("reason","سبب الإلغاء/الاسترداد","textarea"),f("refundAmount","مبلغ الاسترداد","number"),f("refundMethod","طريقة الاسترداد","select",["نقدي","بطاقة","تحويل","محفظة"]),f("voucherNo","رقم سند الصرف"),f("status","الحالة","select",["طلب","معتمد","مسترد","مرفوض"])],
@@ -343,7 +343,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       "module-08": { memberNo:["module-02","memberNo"] }
     },
     "custom-bookings": {
-      "module-06": { customer:["module-03","name"], service:["module-05","name"], resource:["module-04","name"], subscription:["module-11","subscriptionNo"] },
+      "module-06": { customer:["module-03","name"], service:["module-05","name"], resource:["module-04","name"], subscriptionId:["module-11","subscriptionNo"] },
       "module-07": { service:["module-05","name"] },
       "module-11": { customer:["module-03","name"], package:["module-07","name"], service:["module-05","name"] },
       "module-08": { customer:["module-03","name"], bookingNo:["module-06","bookingNo"] },
@@ -643,6 +643,8 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       if (concurrent.length >= capacity) { setMessage("السعة المتاحة لهذا المورد ممتلئة في الفترة المحددة."); return; }
       const requestedDeposit = Number(form.depositRequired || 0);
       if (requestedDeposit < 0 || requestedDeposit > Number(form.price || service.price || 0)) { setMessage("قيمة العربون يجب ألا تتجاوز سعر الخدمة."); return; }
+      if (String(service.status || "متاحة") !== "متاحة" || String(resource.status || "نشط") !== "نشط") { setMessage("الخدمة أو المورد/مقدم الخدمة موقوف."); return; }
+      if (Number(form.paid || 0) > 0 && (!editing || Number(form.paid || 0) !== Number(editing.paid || 0))) { setMessage("لا تدخل المدفوع يدويًا. أصدر فاتورة الحجز ثم سجّل العربون من قسم المدفوعات حتى يظهر في الخزينة والحسابات."); return; }
     }
     const conflictRules: Record<string, { fields: string[]; message: string }> = {
       "clinic:module-04": { fields: ["doctor","date","time"], message: "لدى الطبيب موعد آخر في نفس الوقت." },
@@ -700,8 +702,39 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       if (["pharmacy:module-09","real-estate:module-08","salon:module-09","flight-booking:module-07"].includes(selected.key + ":" + activeModuleDef.key) && Number(values.amount || 0) <= 0) {
         setMessage("أدخل مبلغًا أكبر من صفر لتسجيل الحركة المالية."); return;
       }
-      await onCommit("business.record.save", { systemKey: selected.key, moduleKey: activeModuleDef.key, record: { ...values, id: editing?.id || makeId(), createdAt: editing?.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() } });
-      setForm({}); setEditing(null); setOrderLines([]); setDraftItemCode(""); setCertificateToPrint(null); setOrderToPrint(null); setRecordFormOpen(false); setMessage("تم حفظ السجل محليًا، وسيتم إدراجه في المزامنة تلقائيًا.");
+      const baseRecord = { ...values, id: editing?.id || makeId(), createdAt: editing?.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() };
+      if (selected.key === "custom-bookings" && activeModuleDef.key === "module-06" && !editing) {
+        const pattern = String(values.repeatPattern || "مرة واحدة");
+        const count = Math.max(1, Math.min(52, Math.trunc(Number(values.repeatCount || 1))));
+        const records: Record<string, unknown>[] = [];
+        for (let index = 0; index < (pattern === "مرة واحدة" ? 1 : count); index++) {
+          const date = new Date(String(values.date) + "T12:00:00");
+          if (index > 0) {
+            if (pattern === "أسبوعي") date.setDate(date.getDate() + index * 7);
+            else if (pattern === "شهري") date.setMonth(date.getMonth() + index);
+          }
+          const dateKey = date.toLocaleDateString("en-CA");
+          const bookingDate = { ...baseRecord, id: index === 0 ? String(baseRecord.id) : makeId(), date: dateKey,
+            bookingNo: index === 0 ? String(values.bookingNo || "") : String(values.bookingNo || "") + "-" + String(index + 1),
+            repeatGroupId: String(baseRecord.id), repeatIndex: index + 1 };
+          if (index > 0) {
+            const existingConflict = [...(allData["custom-bookings"]?.["module-06"] || []), ...(allData["custom-bookings"]?.["module-01"] || [])].some((item) => {
+              if (String(item.date || "") !== dateKey || String(item.resource || "") !== String(values.resource || "") || ["ملغي","لم يحضر","مرفوض"].includes(String(item.status || ""))) return false;
+              const otherStart = String(item.time || "");
+              const otherMinutes = Number(otherStart.slice(0,2))*60 + Number(otherStart.slice(3,5));
+              const newTime = String(values.time || "00:00");
+              const newMinutes = Number(newTime.slice(0,2))*60 + Number(newTime.slice(3,5));
+              return newMinutes < otherMinutes + Number(item.duration || 30) && otherMinutes < newMinutes + Number(values.duration || 30);
+            });
+            if (existingConflict) throw new Error("تعذر إنشاء التكرار في " + dateKey + " بسبب تعارض موعد المورد. قلل عدد المواعيد أو عدّل الجدول.");
+          }
+          records.push(bookingDate);
+        }
+        for (const record of records) await onCommit("business.record.save", { systemKey: selected.key, moduleKey: activeModuleDef.key, record });
+      } else {
+        await onCommit("business.record.save", { systemKey: selected.key, moduleKey: activeModuleDef.key, record: baseRecord });
+      }
+      setForm({}); setEditing(null); setOrderLines([]); setDraftItemCode(""); setCertificateToPrint(null); setOrderToPrint(null); setRecordFormOpen(false); setMessage(selected.key === "custom-bookings" && activeModuleDef.key === "module-06" ? "تم حفظ الحجز ومواعيده المتكررة. أصدر الفاتورة وسجّل العربون من الإجراءات لربطهما بالخزينة." : "تم حفظ السجل محليًا، وسيتم إدراجه في المزامنة تلقائيًا.");
     } catch (error) { setMessage(getUserFacingError(error, "تعذر حفظ السجل.")); }
     finally { setBusy(false); }
   };
@@ -889,7 +922,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     try {
       const subscriptionId = String(row.subscriptionId || "");
       if (subscriptionId) {
-        const subscription = (allData["custom-bookings"]?.["module-11"] || []).find((entry) => entry.id === subscriptionId);
+        const subscription = (allData["custom-bookings"]?.["module-11"] || []).find((entry) => entry.id === subscriptionId || entry.subscriptionNo === subscriptionId);
         if (!subscription || Number(subscription.remainingSessions || 0) <= 0 || !["نشط","مدفوع جزئيًا"].includes(String(subscription.status || ""))) throw new Error("الاشتراك غير نشط أو لا توجد جلسات متبقية.");
         const remaining = Number(subscription.remainingSessions || 0) - 1;
         await onCommit("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-11", record: {
