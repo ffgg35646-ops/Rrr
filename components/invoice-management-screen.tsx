@@ -1418,7 +1418,8 @@ export default function InvoiceManagementScreen(props: Props) {
                   </label>
                   <details className="rrr-invoice-action-menu"><summary>⋮</summary><div>
                     <button type="button" onClick={() => loadInvoiceForEdit(doc)} disabled={doc.status === "cancelled"}>تعديل الفاتورة</button>
-                    <button type="button" onClick={() => openTemplate(doc)}>قالب المستند</button>\n                    {!isReturn && <button type="button" onClick={() => void sendInvoiceToShipping(doc)} disabled={busy || doc.status === "cancelled"}>إرسال للشحن</button>
+                    <button type="button" onClick={() => openTemplate(doc)}>قالب المستند</button>
+                    {!isReturn && <button type="button" onClick={() => void sendInvoiceToShipping(doc)} disabled={busy || doc.status === "cancelled"}>إرسال للشحن</button>}
                     <button type="button" onClick={() => shareInvoice(doc)} disabled={sharePdfDocId === doc.id}>{sharePdfDocId === doc.id ? "تجهيز PDF..." : "مشاركة PDF"}</button>
                     <button type="button" onClick={() => void createReturnFrom(doc)} disabled={doc.status === "cancelled" || !doc.cart.some((line) => availableReturnQuantityInBranch(doc, line.itemId, line.variantId) > 0)}>إنشاء فاتورة مرتجعات</button>
                     {!isReturn && <button type="button" onClick={() => duplicateInvoice(doc)} disabled={doc.status === "cancelled"}>تكرار</button>}
