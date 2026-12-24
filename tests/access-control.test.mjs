@@ -871,3 +871,22 @@ test("booking page access does not bypass separate sales, customer, product or t
   const otherBranchBooking = operation("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-06", record: { id: "booking-3", branchId: "branch-other" } });
   assert.equal(canApplyOperation(snapshot, access, otherBranchBooking), false);
 });
+
+test("booking configuration and resource setup have separate role permissions", () => {
+  const snapshot = configuredSnapshot();
+  const saveSettings = operation("business.record.save", {
+    systemKey: "custom-bookings", moduleKey: "module-02",
+    record: { id: "booking-settings", branchId: "branch-main" }
+  });
+  const saveResource = operation("business.record.save", {
+    systemKey: "custom-bookings", moduleKey: "module-04",
+    record: { id: "booking-resource", branchId: "branch-main" }
+  });
+  assert.equal(permissionModuleForOperation(saveSettings, snapshot), "إعدادات الحجوزات");
+  assert.equal(permissionModuleForOperation(saveResource, snapshot), "موارد الحجوزات");
+  snapshot.systemSettings.roles[0].pages = { "الحجوزات": true };
+  snapshot.systemSettings.roles[0].permissions["إدارة الحجوزات"] = { view: true, add: true, edit: true, delete: false };
+  assert.equal(canApplyOperation(snapshot, access, saveSettings), false);
+  snapshot.systemSettings.roles[0].permissions["إعدادات الحجوزات"] = { view: true, add: true, edit: true, delete: false };
+  assert.equal(canApplyOperation(snapshot, access, saveSettings), true);
+});
