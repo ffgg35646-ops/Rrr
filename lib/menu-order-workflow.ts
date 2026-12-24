@@ -17,6 +17,8 @@ export type PublicMenuOrder = {
   note?: string;
   lines: MenuOrderLine[];
   total: number;
+  discount?: number;
+  deliveryFee?: number;
   status: MenuOrderStatus;
   invoiceId?: string;
   invoiceCode?: string;
@@ -142,8 +144,8 @@ export function transitionPublicMenuOrder(
         partyId: party.id,
         branchId,
         cart,
-        disc: 0,
-        total: gross,
+        disc: Math.max(0, Number(order.discount || 0)),
+        total: Math.max(0, gross - Number(order.discount || 0) + Number(order.deliveryFee || 0)),
         refId: null,
         sellerId: null,
         pay: -1,
