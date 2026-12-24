@@ -73,12 +73,15 @@ test("duplicate custom-domain names keep the first owner's custom-page assignmen
   assert.equal(assigned.has("page:المشتريات"), true);
 });
 
-test("an unconfigured custom name receives no owner-assigned pages", () => {
+test("an unconfigured custom name receives only the built-in bookings page and no owner-assigned pages", () => {
   const catalog = normalisePlatformCatalog({
     customDomains: [{ id: "domain-one", name: "مركز الصيانة", enabled: true, pageIds: ["page:المبيعات"] }]
   });
 
-  assert.equal(pagesForDomain(catalog, "custom", "اسم غير معروف").size, 0);
+  const pages = pagesForDomain(catalog, "custom", "اسم غير معروف");
+  assert.equal(pages.size, 1);
+  assert.equal(pages.has("page:الحجوزات"), true);
+  assert.equal(pages.has("page:المبيعات"), false);
 });
 
 test("malformed HTTP URLs without a hostname are rejected", () => {
