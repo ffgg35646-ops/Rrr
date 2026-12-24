@@ -80,7 +80,7 @@ async function inlineOrRemoveExternalImages(element: HTMLElement) {
   for (const node of [element, ...Array.from(element.querySelectorAll<HTMLElement>("*"))]) {
     const background = node.style.backgroundImage;
     if (!background || !background.includes("url(")) continue;
-    const externalUrl = Array.from(background.matchAll(/url\\(["']?(.*?)["']?\\)/g))
+    const externalUrl = Array.from(background.matchAll(/url\(["']?(.*?)["']?\)/g))
       .some((match) => {
         try {
           return new URL(match[1], window.location.href).origin !== window.location.origin;
