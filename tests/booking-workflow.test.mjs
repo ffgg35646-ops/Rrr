@@ -8,7 +8,7 @@ import {
 
 const resource = {
   id: "room-1", name: "قاعة 1", status: "نشط", capacity: 1,
-  workStart: "09:00", workEnd: "17:00", workingDays: "الإثنين،الثلاثاء،الأربعاء،الخميس،الجمعة",
+  workStart: "09:00", workEnd: "17:00", workingDays: "الإثنين،الأربعاء،الخميس،الجمعة",
   breaks: "12:00-13:00"
 };
 const service = { id: "service-1", name: "جلسة", status: "متاحة", capacity: 1 };
