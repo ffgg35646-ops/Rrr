@@ -426,7 +426,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       ? branchRows.filter((row) => ["نشط","مدفوع جزئيًا"].includes(String(row.status || "")) && Number(row.remainingSessions || 0) > 0 && (!row.endDate || String(row.endDate) >= today()))
       : branchRows;
     const options = eligibleRows.map((row) => String(row[reference[1]] || "").trim()).filter(Boolean);
-    const customLabel = selected.key === "custom-bookings" ? (activeModuleDef.key === "module-03" && field.key === "name" ? String(bookingSettings.customerLabel || "") : activeModuleDef.key === "module-04" && field.key === "name" ? String(bookingSettings.resourceLabel || "") : activeModuleDef.key === "module-05" && field.key === "name" ? String(bookingSettings.serviceLabel || "") : "");
+    const customLabel = selected.key === "custom-bookings" ? (activeModuleDef.key === "module-03" && field.key === "name" || activeModuleDef.key === "module-06" && field.key === "customer" ? String(bookingSettings.customerLabel || "") : activeModuleDef.key === "module-04" && field.key === "name" || activeModuleDef.key === "module-06" && field.key === "resource" ? String(bookingSettings.resourceLabel || "") : activeModuleDef.key === "module-05" && field.key === "name" || activeModuleDef.key === "module-06" && field.key === "service" ? String(bookingSettings.serviceLabel || "") : "");
     return { ...field, ...(options.length ? { options: [...new Set(options)] } : {}), ...(customLabel ? { label: customLabel } : {}) };
   }) : baseActiveFields;
   const coreWorkflowLinks = selected?.key === "custom-bookings" ? ({
