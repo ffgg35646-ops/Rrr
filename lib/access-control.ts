@@ -336,16 +336,18 @@ export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessC
       return Boolean(shift && branchMatches(shift.branchId) && (!payload.branchId || String(payload.branchId) === shift.branchId));
     }
   }
-  if (operation.type === "business.record.delete") {
+  if (operation.type === "business.record.save" || operation.type === "business.record.delete") {
     const systemKey = String(payload.systemKey || "");
     const moduleKey = String(payload.moduleKey || "");
-    const recordId = String(payload.recordId || payload.id || "");
+    const incoming = nested("record");
+    const recordId = String(incoming.id || payload.recordId || payload.id || "");
     const systems = snapshot.businessSystems && typeof snapshot.businessSystems === "object"
       ? snapshot.businessSystems as Record<string, Record<string, Array<Record<string, unknown>>>>
       : {};
     const existing = (systems[systemKey]?.[moduleKey] || []).find((record) => String(record.id || "") === recordId);
     const fallbackBranchId = snapshot.branches.find((branch) => branch.primary && !branch.off)?.id || snapshot.branches.find((branch) => !branch.off)?.id;
-    return Boolean(existing && branchMatches(existing.branchId || fallbackBranchId));
+    if (operation.type === "business.record.delete" && !existing) return false;
+    return branchMatches(incoming.branchId || existing?.branchId || fallbackBranchId);
   }
   const directBranch = payload.branchId || nested("invoice").branchId || nested("purchaseOrder").branchId ||
     nested("quote").branchId || nested("deliveryOrder").branchId || nested("order").branchId ||
