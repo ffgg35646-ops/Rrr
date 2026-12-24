@@ -3,6 +3,7 @@ import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { bearerToken, verifySession } from "@/lib/auth";
 import { getActiveDevice } from "@/lib/device-sync-auth";
+import { accountLicenseDeviceId } from "@/lib/license-device";
 
 export const runtime = "nodejs";
 
@@ -29,7 +30,7 @@ async function getIdentity(request: Request) {
       userId: String(session.sub || ""),
       legacyOwner: Boolean(session.legacyOwner),
       side: "web" as const,
-      clientId: String(session.deviceId || request.headers.get("x-rrr-client-id") || "web-legacy").slice(0, 120)
+      clientId: accountLicenseDeviceId(String(session.accountId || ""), String(session.storeId))
     };
   }
 
