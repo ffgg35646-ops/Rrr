@@ -890,3 +890,14 @@ test("booking configuration and resource setup have separate role permissions", 
   snapshot.systemSettings.roles[0].permissions["إعدادات الحجوزات"] = { view: true, add: true, edit: true, delete: false };
   assert.equal(canApplyOperation(snapshot, access, saveSettings), true);
 });
+
+test("generated non-stock booking service items use booking permissions instead of general product permissions", () => {
+  const snapshot = configuredSnapshot();
+  snapshot.systemSettings.roles[0].pages = { "الحجوزات": true };
+  snapshot.systemSettings.roles[0].permissions["إدارة الحجوزات"] = { view: true, add: true, edit: true, delete: false };
+  const generatedService = operation("item.save", {
+    item: { id: "booking-service", code: "BKG-BK-1", cat: "خدمات الحجوزات", kind: "service", branchId: "branch-main" }
+  });
+  assert.equal(permissionModuleForOperation(generatedService, snapshot), "إدارة الحجوزات");
+  assert.equal(canApplyOperation(snapshot, access, generatedService), true);
+});
