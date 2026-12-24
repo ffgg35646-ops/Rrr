@@ -583,16 +583,12 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
             })()
         ).filter((line) => line.changed)
         : [];
-      if (stockLines.length && !stockAdjustmentNote.trim()) {
-        feedback("اكتب سبب تعديل المخزون قبل الحفظ.", "error");
-        return;
-      }
       if (stockLines.some((line) => !Number.isFinite(line.quantity) || line.quantity < 0)) {
         feedback("أدخل كميات مخزون صحيحة لا تقل عن صفر.", "error");
         return;
       }
       if (!(await run("item.save", { item }))) return;
-      if (stockLines.length && !(await run("stock.adjust", { mode: "set", branchId, note: stockAdjustmentNote.trim(), lines: stockLines.map(({ itemId, variantId, quantity }) => ({ itemId, ...(variantId ? { variantId } : {}), quantity })) }))) return;
+      if (stockLines.length && !(await run("stock.adjust", { mode: "set", branchId, note: stockAdjustmentNote.trim() || "لم يحدد السبب", lines: stockLines.map(({ itemId, variantId, quantity }) => ({ itemId, ...(variantId ? { variantId } : {}), quantity })) }))) return;
       setStockBeforeEdit(null);
       setStockAdjustment({});
       setStockAdjustmentNote("");
@@ -654,7 +650,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
               <TextInput type="number" min="0" step="any" value={stockAdjustment.__item__ ?? String(Number(stockBeforeEdit?.stock?.[branchId] || 0))} onChange={(event) => setStockAdjustment((old) => ({...old,__item__:event.target.value}))} />
               <small className="erp-muted">الرصيد الحالي: {Number(stockBeforeEdit?.stock?.[branchId] || 0)}</small>
             </Field>}
-            <Field label="سبب تعديل المخزون"><TextInput value={stockAdjustmentNote} onChange={(event) => setStockAdjustmentNote(event.target.value)} placeholder="مثال: جرد فعلي أو تصحيح رصيد" /></Field>
+            <Field label="سبب تعديل المخزون (اختياري)"><TextInput value={stockAdjustmentNote} onChange={(event) => setStockAdjustmentNote(event.target.value)} placeholder="مثال: جرد فعلي أو تصحيح رصيد" /><small className="erp-muted">إذا تركت السبب فارغًا، سيُسجل: لم يحدد السبب.</small></Field>
           </section>}
           {Array.isArray(snapshot.systemSettings.productLists) && snapshot.systemSettings.productLists.length > 0 && <Field label="قائمة المنتجات المرتبطة"><SelectInput value={String(form.productList || getBranchProductList(snapshot, branchId))} onChange={(event) => set("productList", event.target.value)}><option value="">بدون قائمة محددة</option>{snapshot.systemSettings.productLists.map((list) => <option key={list} value={list}>{list}</option>)}</SelectInput></Field>}
 
