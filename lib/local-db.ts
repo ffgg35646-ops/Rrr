@@ -25,8 +25,8 @@ class RrrDatabase extends Dexie {
   kv!: Table<StoredValue, string>;
   pending!: Table<LocalOperation, string>;
   localUsers!: Table<LocalUserRecord, string>;
-  constructor() {
-    super("REE_Local_Store");
+  constructor(name = "REE_Local_Store") {
+    super(name);
     this.version(1).stores({ kv: "key", pending: "id, createdAt" });
     this.version(2).stores({ kv: "key", pending: "id, createdAt", localUsers: "id, username, role, active" });
   }
@@ -48,15 +48,13 @@ export function localDb() {
   return databaseFor(activeDatabaseName);
 }
 
-function tenantDatabaseName(accountId: string, storeId: string) {
-  // Stable, non-reversible scope name; the actual tenant identifiers stay in the session.
-  const value = accountId + ":" + storeId;
-  let hash = 2166136261;
-  for (let index = 0; index < value.length; index++) {
-    hash ^= value.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-  return "REE_Local_Store_" + (hash >>> 0).toString(16);
+async function tenantDatabaseName(accountId: string, storeId: string) {
+  const bytes = new Uint8Array(await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(accountId + ":" + storeId)
+  ));
+  const hash = Array.from(bytes).map(value => value.toString(16).padStart(2, "0")).join("");
+  return "REE_Local_Store_" + hash;
 }
 
 /**
@@ -70,7 +68,7 @@ export async function switchLocalDbScope(accountId: string, storeId: string) {
   const store = String(storeId || "").trim();
   if (!account || !store) throw new Error("لا يمكن فصل بيانات الحساب دون هوية الحساب والمنشأة.");
   const legacy = databaseFor("REE_Local_Store");
-  const targetName = tenantDatabaseName(account, store);
+  const targetName = await tenantDatabaseName(account, store);
   const target = databaseFor(targetName);
   await Promise.all([legacy.open(), target.open()]);
 
@@ -78,23 +76,11 @@ export async function switchLocalDbScope(accountId: string, storeId: string) {
   const savedSession = saved?.value as AuthSession | undefined;
   const legacyMatches = String(savedSession?.user?.accountId || "") === account &&
     String(savedSession?.user?.storeId || "") === store;
-  if (legacyMatches) {
-    const [legacyKvCount, legacyPendingCount, legacyUsersCount, targetKvCount, targetPendingCount, targetUsersCount] = await Promise.all([
-      legacy.kv.count(), legacy.pending.count(), legacy.localUsers.count(),
-      target.kv.count(), target.pending.count(), target.localUsers.count()
-    ]);
-    // Copy once into an empty tenant database. Never merge ambiguous legacy data
-    // into an already-used account database and never delete the source.
-    if (targetKvCount === 0 && targetPendingCount === 0 && targetUsersCount === 0) {
-      const [kvRows, pendingRows, userRows] = await Promise.all([
-        legacy.kv.toArray(), legacy.pending.toArray(), legacy.localUsers.toArray()
-      ]);
-      await target.transaction("rw", target.kv, target.pending, target.localUsers, async () => {
-        if (kvRows.length) await target.kv.bulkPut(kvRows);
-        if (pendingRows.length) await target.pending.bulkPut(pendingRows);
-        if (userRows.length) await target.localUsers.bulkPut(userRows);
-      });
-    }
+  if (legacyMatches && !(await target.kv.get("auth"))) {
+    // Only migrate the credential whose tenant identity is verified. Legacy
+    // snapshots and queued operations had no tenant marker and may contain
+    // another signed-in account's data, so keep them untouched in the legacy DB.
+    await target.kv.put({ key: "auth", value: savedSession });
   }
 
   await legacy.kv.put({ key: "activeTenantScope", value: { accountId: account, storeId: store, databaseName: targetName } });
