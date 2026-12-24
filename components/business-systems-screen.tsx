@@ -279,7 +279,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   const selected = systems.find((system) => system.name === page);
   const selectedSystemKey = selected?.key || "";
   const isBookingSystem = selectedSystemKey === "custom-bookings" || selectedSystemKey === "playgrounds";
-  const dataSystemKey = selectedSystemKey === "playgrounds" ? "custom-bookings" : selectedSystemKey;
+  const dataSystemKey = selectedSystemKey;
   const [activeModule, setActiveModule] = useState(selected?.modules[0]?.key || "");
   const [editing, setEditing] = useState<RecordRow | null>(null);
   const [form, setForm] = useState<Record<string, string>>({});
