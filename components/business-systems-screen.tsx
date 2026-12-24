@@ -1748,9 +1748,44 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       <p className="erp-muted">يُحسب المبلغ من أول حقل مالي متاح في كل سجل، حسب بنية القسم؛ والسجلات بلا تاريخ لا تدخل عند تحديد فترة زمنية.</p>
     </section>}
     {activeModuleDef && activeModuleDef.key !== "module-01" && !isReportModule && <section className="erp-panel">
-      <div className="erp-page-title"><div><span>{selected.english}</span><h2>{activeModuleDef.label}</h2>{selected.key === "restaurant" && activeModuleDef.key === "module-06" && <small>تذاكر المطبخ تُنشأ تلقائيًا من الطلبات وتُدار من هذه الشاشة.</small>}</div>{isBookingSystem && activeModuleDef.key === "module-07" ? <button type="button" className="erp-action primary" onClick={() => { setSubscriptionPackageTarget(null); setSubscriptionCustomer(""); setSubscriptionPhone(""); setSubscriptionStartDate(today()); setSubscriptionEndDate(""); setRecordFormOpen(false); }}>بيع باقة</button> : !bookingReadOnlyModule && !(selected.key === "restaurant" && activeModuleDef.key === "module-06") ? <button type="button" className="erp-action primary" onClick={openNew}>إضافة سجل جديد</button> : null}</div>
+      <div className="erp-page-title"><div><span>{selected.english}</span><h2>{activeModuleDef.label}</h2>{selected.key === "restaurant" && activeModuleDef.key === "module-06" && <small>تذاكر المطبخ تُنشأ تلقائيًا من الطلبات وتُدار من هذه الشاشة.</small>}</div>{isBookingSystem && activeModuleDef.key === "module-07" ? <button type="button" className="erp-action primary" onClick={() => { setSubscriptionPackageTarget(null); setSubscriptionCustomer(""); setSubscriptionPhone(""); setSubscriptionStartDate(today()); setSubscriptionEndDate(""); setRecordFormOpen(false); }}>بيع باقة</button> : !bookingReadOnlyModule && !(selected.key === "restaurant" && activeModuleDef.key === "module-06") ? <button type="button" className="erp-action primary" onClick={openNew}>{selected.key === "shipping" && activeModuleDef.key === "module-02" ? "شحنة جديدة" : selected.key === "shipping" && activeModuleDef.key === "module-03" ? "إضافة كشف توزيع" : "إضافة سجل جديد"}</button> : null}</div>
       {message && <div className="erp-message" role="status">{message}</div>}
-      <label className="erp-field"><span>بحث داخل السجلات</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="ابحث بالاسم أو الرقم أو الحالة..." /></label>
+      <label className="erp-field"><span>{selected.key === "shipping" && activeModuleDef.key === "module-02" ? "بحث برقم التتبع أو موبايل المستلم" : "بحث داخل السجلات"}</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="ابحث بالاسم أو الرقم أو الحالة..." /></label>
+      {selected.key === "shipping" && activeModuleDef.key === "module-02" && <>
+        <div className="erp-form-grid no-print">
+          <label className="erp-field"><span>الحالة</span><select value={shippingFilters.status} onChange={(event) => setShippingFilters((v) => ({...v,status:event.target.value}))}><option value="">كل الحالات</option>{["جديدة","في المخزن","جاهزة للتوزيع","مع المندوب","تم التسليم","تسليم جزئي","مؤجلة","مرتجع","ملغاة"].map((v) => <option key={v}>{v}</option>)}</select></label>
+          <label className="erp-field"><span>التاجر</span><select value={shippingFilters.merchant} onChange={(event) => setShippingFilters((v) => ({...v,merchant:event.target.value}))}><option value="">كل التجار</option>{(allData.shipping?.["module-06"] || []).map((v) => <option key={v.id} value={String(v.name || "")}>{String(v.name || "")}</option>)}</select></label>
+          <label className="erp-field"><span>المندوب</span><select value={shippingFilters.courier} onChange={(event) => setShippingFilters((v) => ({...v,courier:event.target.value}))}><option value="">كل المناديب</option>{(snapshot.hrms?.employees || []).map((v) => <option key={v.id} value={String(v.name || "")}>{String(v.name || "")}</option>)}</select></label>
+          <label className="erp-field"><span>المنطقة</span><select value={shippingFilters.region} onChange={(event) => setShippingFilters((v) => ({...v,region:event.target.value}))}><option value="">كل المناطق</option>{(allData.shipping?.["module-07"] || []).map((v) => <option key={v.id} value={String(v.name || "")}>{String(v.name || "")}</option>)}</select></label>
+          <label className="erp-field"><span>من تاريخ</span><input type="date" value={shippingFilters.from} onChange={(event) => setShippingFilters((v) => ({...v,from:event.target.value}))}/></label>
+          <label className="erp-field"><span>إلى تاريخ</span><input type="date" value={shippingFilters.to} min={shippingFilters.from || undefined} onChange={(event) => setShippingFilters((v) => ({...v,to:event.target.value}))}/></label>
+        </div>
+        <div className="erp-form-actions no-print">
+          <button type="button" className="erp-action secondary" onClick={() => setShippingFilters({status:"",merchant:"",courier:"",region:"",from:"",to:""})}>مسح الفلاتر</button>
+          <label className="erp-action secondary" style={{display:"inline-flex",alignItems:"center",gap:8,cursor:"pointer"}}>استيراد Excel (CSV)<input type="file" accept=".csv,text/csv" hidden onChange={async (event) => {
+            const file = event.target.files?.[0]; event.target.value = ""; if (!file) return;
+            try {
+              const raw = await file.text(); const lines = raw.replace(/^\uFEFF/,"").split(/\r?\n/).filter((line) => line.trim());
+              if (lines.length < 2) throw new Error("الملف لا يحتوي على صفوف بيانات.");
+              const parse = (line: string) => { const out: string[] = []; let value = "", quoted = false; for (let i=0;i<line.length;i++) { const ch=line[i]; if (ch === '"' && line[i+1] === '"' && quoted) { value += '"'; i++; } else if (ch === '"') quoted=!quoted; else if (ch === ',' && !quoted) { out.push(value.trim()); value=""; } else value += ch; } out.push(value.trim()); return out; };
+              const headers = parse(lines[0]).map((v) => v.replace(/^"|"$/g,"").trim());
+              const aliases: Record<string,string> = { "رقم التتبع":"trackingNo","رقم الشحنة":"trackingNo","التاجر":"merchant","اسم التاجر":"merchant","المستلم":"recipient","اسم المستلم":"recipient","الموبايل":"recipientPhone","موبايل المستلم":"recipientPhone","المنطقة":"region","مبلغ التحصيل":"collectionAmount","التحصيل":"collectionAmount","الوزن":"weight","رسوم الشحن":"shippingFee" };
+              let imported = 0;
+              for (const line of lines.slice(1)) {
+                const cells = parse(line); const row: Record<string,string> = {};
+                headers.forEach((header,index) => { const key = aliases[header] || header; row[key] = cells[index] || ""; });
+                if (!row.recipient || !row.region) continue;
+                const trackingNo = row.trackingNo || ("SH-" + Date.now().toString().slice(-8) + "-" + imported);
+                await onCommit("business.record.save", { systemKey:"shipping", moduleKey:"module-02", record:{...row,id:makeId(),trackingNo,createdAt:today(),status:"جديدة",collectionAmount:Number(row.collectionAmount || 0),weight:Number(row.weight || 1),shippingFee:Number(row.shippingFee || 0),returnFee:0,movementHistory:[]} });
+                imported++;
+              }
+              setMessage("تم استيراد " + imported + " شحنة. راجع الأسعار والمبالغ قبل التوزيع.");
+            } catch (error) { setMessage(getUserFacingError(error,"تعذر استيراد ملف الشحن.")); }
+          }}/></label>
+          <button type="button" className="erp-action secondary" onClick={() => window.print()}>طباعة بوالص الشحن</button>
+        </div>
+      </>}
+
       {isBookingSystem && activeModuleDef.key === "module-06" && <section className="erp-panel">
         <div className="erp-page-title"><div><h3>{bookingCalendarMode === "day" ? "جدول المواعيد اليومي" : "جدول المواعيد الأسبوعي"}</h3><p className="erp-muted">عرض الحجوزات حسب اليوم والوقت ومقدم الخدمة. الأيام والساعات المتاحة تُطبق من الإعدادات.</p></div>
           <div className="erp-form-actions"><button type="button" className={"erp-action " + (bookingCalendarMode === "day" ? "primary" : "secondary")} onClick={() => setBookingCalendarMode("day")}>اليوم</button><button type="button" className={"erp-action " + (bookingCalendarMode === "week" ? "primary" : "secondary")} onClick={() => setBookingCalendarMode("week")}>الأسبوع</button><button type="button" className="erp-action secondary" onClick={() => { const date = new Date(bookingCalendarDate + "T12:00:00"); date.setDate(date.getDate()-(bookingCalendarMode === "day" ? 1 : 7)); setBookingCalendarDate(date.toLocaleDateString("en-CA")); }}>{bookingCalendarMode === "day" ? "اليوم السابق" : "الأسبوع السابق"}</button><input aria-label="تاريخ العرض" type="date" value={bookingCalendarDate} onChange={(event) => setBookingCalendarDate(event.target.value)} /><button type="button" className="erp-action secondary" onClick={() => { const date = new Date(bookingCalendarDate + "T12:00:00"); date.setDate(date.getDate()+(bookingCalendarMode === "day" ? 1 : 7)); setBookingCalendarDate(date.toLocaleDateString("en-CA")); }}>{bookingCalendarMode === "day" ? "اليوم التالي" : "الأسبوع التالي"}</button></div>
