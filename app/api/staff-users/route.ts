@@ -18,7 +18,7 @@ async function requireOwner(request: Request) {
     accountId: session.accountId,
     storeId: session.storeId
   });
-  if (actor?.active === false) return { error: "تم إيقاف هذا الحساب.", status: 403 as const };
+  if (actor?.active === false || actor?.accountBlocked === true) return { error: "تم إيقاف هذا الحساب أو المؤسسة.", status: 403 as const };
   const actorRole = String(actor?.role || "").trim().toLowerCase();
   const allowed = Boolean(session.legacyOwner) || Boolean(actor && ["owner", "admin"].includes(actorRole));
   if (!allowed) return { error: "ليس لديك صلاحية إدارة حسابات المستخدمين.", status: 403 as const };
