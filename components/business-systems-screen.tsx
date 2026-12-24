@@ -672,6 +672,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     if (selected?.key === "custom-bookings" && activeModuleDef?.key === "module-03") initial.status = "نشط";
     if (selected?.key === "custom-bookings" && activeModuleDef?.key === "module-04") { initial.capacity = "1"; initial.status = "نشط"; }
     if (selected?.key === "custom-bookings" && activeModuleDef?.key === "module-05") { initial.duration = "30"; initial.capacity = "1"; initial.status = "متاحة"; }
+    if (selected?.key === "custom-bookings" && activeModuleDef?.key === "module-07") initial.status = "متاحة";
     if (selected?.key === "custom-bookings" && activeModuleDef?.key === "module-06") { initial.repeatPattern = "مرة واحدة"; initial.repeatCount = "1"; }
     if (selected?.key === "custom-bookings" && activeModuleDef?.key === "module-11") { initial.subscriptionNo = "SUB-" + String(Date.now()).slice(-8); initial.remainingSessions = "0"; initial.totalSessions = "0"; initial.status = "غير مسدد"; }
     if (selected?.key === "clinic" && activeModuleDef?.key === "module-07") initial.status = "مطلوب";
@@ -1249,6 +1250,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     const phone = subscriptionPhone.trim();
     const sessions = Math.max(1, Math.trunc(Number(packageRow.sessions || 0)));
     const price = Number(packageRow.price || 0);
+    if (String(packageRow.status || "متاحة") !== "متاحة") { setMessage("هذه الباقة موقوفة ولا يمكن بيعها."); return; }
     if (!customer || !Number.isFinite(price) || price <= 0 || sessions <= 0) { setMessage("أدخل اسم العميل وتأكد من سعر الباقة وعدد جلساتها."); return; }
     setBusy(true); setMessage("");
     try {
