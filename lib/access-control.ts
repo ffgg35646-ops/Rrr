@@ -335,7 +335,8 @@ export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessC
   const directBranch = payload.branchId || nested("invoice").branchId || nested("purchaseOrder").branchId ||
     nested("quote").branchId || nested("deliveryOrder").branchId || nested("order").branchId ||
     nested("request").branchId || nested("shift").branchId || nested("seller").branchId ||
-    nested("user").branchId || nested("party").branchId || nested("partner").branchId || nested("movement").branchId;
+    nested("user").branchId || nested("party").branchId || nested("partner").branchId || nested("movement").branchId ||
+    nested("record").branchId;
   if (directBranch && !branchMatches(directBranch)) return false;
   if (operation.type === "invoice.cancel" || operation.type === "invoice.replace") {
     const invoice = snapshot.docs.find((entry) => entry.id === String(payload.invoiceId || ""));
