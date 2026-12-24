@@ -543,6 +543,8 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     } catch (error) { setMessage(getUserFacingError(error, "تعذر حفظ حد الخصم.")); }
     finally { setBusy(false); }
   };
+  const bookingBranchId = (row: RecordRow) => String(row.branchId || snapshot.branches.find((branch) => branch.primary && !branch.off)?.id || snapshot.branches.find((branch) => !branch.off)?.id || "");
+  const bookingPaidAmount = (invoice: ShopSnapshot["docs"][number]) => Number(invoice.paidAmount ?? (Array.isArray(invoice.paymentParts) ? invoice.paymentParts.reduce((sum, part) => sum + Number(part.amount || 0), 0) : Number(invoice.pay) >= 0 ? invoice.total : 0));
   const filteredRows = useMemo(() => rows.filter((row) => !query || Object.values(row).some((value) => String(value ?? "").toLowerCase().includes(query.toLowerCase()))), [rows, query]);
   const visibleFields = selected?.key === "custom-bookings" && activeModuleDef?.key === "module-06" ? activeFields.filter((field) => ["bookingNo","customer","service","resource","date","time","status","total","remaining"].includes(field.key)) : activeFields.slice(0, 6);
   const bookingInvoices = snapshot.docs.filter((doc) => doc.name === "المبيعات" && doc.status !== "cancelled" && doc.sourceSystem === activityScopeKey && String(doc.notes || "").includes("حجز رقم"));
@@ -747,8 +749,6 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     } catch (error) { setMessage(getUserFacingError(error, "تعذر حفظ السجل.")); }
     finally { setBusy(false); }
   };
-  const bookingBranchId = (row: RecordRow) => String(row.branchId || snapshot.branches.find((branch) => branch.primary && !branch.off)?.id || snapshot.branches.find((branch) => !branch.off)?.id || "");
-  const bookingPaidAmount = (invoice: ShopSnapshot["docs"][number]) => Number(invoice.paidAmount ?? (Array.isArray(invoice.paymentParts) ? invoice.paymentParts.reduce((sum, part) => sum + Number(part.amount || 0), 0) : Number(invoice.pay) >= 0 ? invoice.total : 0));
   const bookingParty = async (name: string, phone: string, branchId: string) => {
     const cleanName = name.trim(), cleanPhone = phone.trim();
     if (!cleanName) throw new Error("اسم العميل مطلوب.");
