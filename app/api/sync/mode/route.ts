@@ -109,7 +109,7 @@ export async function GET(request: Request) {
       side: identity.side,
       linked: Boolean(linkedDevice),
       otherOnline: Boolean(lastSeenAt && Date.now() - lastSeenAt.getTime() < 60_000),
-      isOwner: Boolean(record && record.mode !== "manual" && record.ownerSide === identity.side && record.ownerClientId === identity.clientId),
+      isOwner: Boolean(record && record.mode !== "manual" && record.ownerSide === identity.side && (identity.side === "web" || record.ownerClientId === identity.clientId)),
       serverTime: new Date().toISOString()
     });
   } catch {
@@ -144,7 +144,7 @@ export async function POST(request: Request) {
     // Only the side that enabled automatic mode may turn it off. The other
     // side's three controls stay disabled until the owner returns and stops it.
     const currentOwnerClientId = current?.ownerClientId || "";
-    if (currentMode !== "manual" && (currentOwner !== identity.side || currentOwnerClientId !== identity.clientId)) {
+    if (currentMode !== "manual" && (currentOwner !== identity.side || (identity.side !== "web" && currentOwnerClientId !== identity.clientId))) {
       return NextResponse.json({
         error: currentOwner === "web"
           ? "التحديث التلقائي مفعّل من الويب. أوقفه من الموقع أولًا قبل تغيير الوضع."
