@@ -114,3 +114,64 @@ export function buildBookingCalendarWeek(dateValue: string): string[] {
     return formatDate(day);
   });
 }
+
+export type BookingOccupancyResource = {
+  name?: string;
+  capacity?: number | string;
+  workingDays?: string;
+  workStart?: string;
+  workEnd?: string;
+  breaks?: string;
+};
+export type BookingOccupancyInput = {
+  resources: BookingOccupancyResource[];
+  bookings: BookingScheduleRecord[];
+  settings?: BookingScheduleSettings;
+  fromDate: string;
+  toDate: string;
+};
+export type BookingOccupancyResult = {
+  resourceName: string;
+  bookingCount: number;
+  bookedMinutes: number;
+  availableMinutes: number;
+  occupancyPercent: number;
+};
+export function calculateBookingOccupancy(input: BookingOccupancyInput): BookingOccupancyResult[] {
+  const from = new Date(input.fromDate + "T12:00:00");
+  const to = new Date(input.toDate + "T12:00:00");
+  if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || from > to) return [];
+  const dayNames = ["الأحد","الإثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
+  const holidays = list(input.settings?.holidays);
+  return input.resources.map((resource) => {
+    const start = minutes(String(resource.workStart || input.settings?.workStart || "00:00"));
+    const end = minutes(String(resource.workEnd || input.settings?.workEnd || "23:59"));
+    const breaks = String(resource.breaks || "").split(/[،,\n]+/).map((part) => part.trim()).filter(Boolean);
+    const breakMinutes = breaks.reduce((sum, period) => {
+      const [fromBreak, toBreak] = period.split("-").map((part) => minutes(part.trim()));
+      return fromBreak !== undefined && toBreak !== undefined && fromBreak !== null && toBreak !== null
+        ? sum + Math.max(0, Math.min(end ?? 0, toBreak) - Math.max(start ?? 0, fromBreak)) : sum;
+    }, 0);
+    const configuredDays = list(resource.workingDays || input.settings?.workingDays);
+    let workingDays = 0;
+    const cursor = new Date(from);
+    let guard = 0;
+    while (cursor <= to && guard < 3661) {
+      const key = formatDate(cursor);
+      if (!holidays.includes(key) && (!configuredDays.length || configuredDays.includes(dayNames[cursor.getDay()]) || configuredDays.includes(String(cursor.getDay())))) workingDays++;
+      cursor.setDate(cursor.getDate() + 1);
+      guard++;
+    }
+    const capacity = Math.max(1, Number(resource.capacity || 1));
+    const availableMinutes = start !== null && end !== null && end > start
+      ? Math.max(0, end - start - breakMinutes) * workingDays * capacity : 0;
+    const matched = input.bookings.filter((booking) => booking.resource === resource.name &&
+      String(booking.date || "") >= input.fromDate && String(booking.date || "") <= input.toDate &&
+      !["ملغي","لم يحضر","مرفوض"].includes(String(booking.status || "")));
+    const bookedMinutes = matched.reduce((sum, booking) => sum + Math.max(0, Number(booking.duration || 0)), 0);
+    return {
+      resourceName: String(resource.name || "—"), bookingCount: matched.length, bookedMinutes,
+      availableMinutes, occupancyPercent: availableMinutes > 0 ? Math.round(bookedMinutes / availableMinutes * 1000) / 10 : 0
+    };
+  });
+}
