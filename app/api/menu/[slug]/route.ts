@@ -44,7 +44,7 @@ export async function GET(request: Request, context: { params: Promise<{ slug: s
   const orderId = new URL(request.url).searchParams.get("orderId");
   if (menu.enabled === false && !orderId) return NextResponse.json({ error: "المنيو غير متاح." }, { status: 404 });
   if (orderId) {
-    const order = await db.collection("menu_orders").findOne({ _id: orderId, storeId: String(menu.storeId) }, { projection: { status: 1, updatedAt: 1, rejectionReason: 1, driver: 1 } });
+    const order = await db.collection<{ _id: string; storeId: string } & Record<string, unknown>>("menu_orders").findOne({ _id: orderId, storeId: String(menu.storeId) }, { projection: { status: 1, updatedAt: 1, rejectionReason: 1, driver: 1 } });
     if (!order) return NextResponse.json({ error: "الطلب غير موجود." }, { status: 404 });
     const labels: Record<string, string> = { "جديد": "اتبعث", "مقبول": "اتقبل", "قيد التجهيز": "بيتحضر", "جاهز": "جاهز", "تم التسليم": "اتسلم", "ملغي": "ملغي" };
     return NextResponse.json({ status: labels[String(order.status)] || String(order.status), rejectionReason: order.rejectionReason || "", driver: order.driver || "", updatedAt: order.updatedAt || null }, { headers: { "Cache-Control": "no-store" } });
@@ -129,17 +129,17 @@ export async function POST(request: Request, context: { params: Promise<{ slug: 
   const action = String(body.action || "");
   if (action === "waiter-call" || action === "request-bill" || action === "rate-order") {
     const orderId = String(body.orderId || "").slice(0, 80);
-    const order = orderId ? await db.collection("menu_orders").findOne({ _id: orderId, storeId: String(menu.storeId) }) : null;
+    const order = orderId ? await db.collection<{ _id: string; storeId: string } & Record<string, unknown>>("menu_orders").findOne({ _id: orderId, storeId: String(menu.storeId) }) : null;
     if (!order) return NextResponse.json({ error: "الطلب غير موجود." }, { status: 404 });
     if ((action === "waiter-call" || action === "request-bill") && order.serviceType !== "dineIn") return NextResponse.json({ error: "الخدمة متاحة لطلبات الصالة فقط." }, { status: 409 });
     if (action === "waiter-call" || action === "request-bill") {
       const field = action === "waiter-call" ? "waiterCalledAt" : "billRequestedAt";
-      await db.collection("menu_orders").updateOne({ _id: orderId, storeId: String(menu.storeId) }, { $set: { [field]: new Date(), updatedAt: new Date() } });
+      await db.collection<{ _id: string; storeId: string } & Record<string, unknown>>("menu_orders").updateOne({ _id: orderId, storeId: String(menu.storeId) }, { $set: { [field]: new Date(), updatedAt: new Date() } });
       return NextResponse.json({ ok: true, message: action === "waiter-call" ? "تم إرسال نداء الويتر." : "تم إرسال طلب الحساب." });
     }
     const rating = Number(body.rating);
     if (!Number.isInteger(rating) || rating < 1 || rating > 5) return NextResponse.json({ error: "اختر تقييمًا من نجمة إلى خمس نجوم." }, { status: 400 });
-    const rated = await db.collection("menu_orders").updateOne({ _id: orderId, storeId: String(menu.storeId), status: "تم التسليم" }, { $set: { rating, review: String(body.review || "").slice(0, 500), ratedAt: new Date() } });
+    const rated = await db.collection<{ _id: string; storeId: string } & Record<string, unknown>>("menu_orders").updateOne({ _id: orderId, storeId: String(menu.storeId), status: "تم التسليم" }, { $set: { rating, review: String(body.review || "").slice(0, 500), ratedAt: new Date() } });
     if (!rated.matchedCount) return NextResponse.json({ error: "يمكن تقييم الطلب بعد تسليمه فقط." }, { status: 409 });
     return NextResponse.json({ ok: true });
   }
