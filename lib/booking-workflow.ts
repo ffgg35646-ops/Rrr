@@ -9,6 +9,8 @@ export type BookingScheduleRecord = {
 export type BookingScheduleDefinition = {
   id?: string;
   name?: string;
+  kind?: string;
+  resourceKind?: string;
   status?: string;
   capacity?: number | string;
   workingDays?: string;
