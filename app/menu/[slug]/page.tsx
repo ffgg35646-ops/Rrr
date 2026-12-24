@@ -1,5 +1,5 @@
 "use client";
-import { useEffect,useMemo,useState } from "react";
+import { useEffect,useMemo,useState, type CSSProperties } from "react";
 import { formatMoney } from "@/lib/shop-data";
 type Variant={id:string;name:string;price:number;stock:number};
 type Addon={id:string;name:string;price:number};
@@ -33,8 +33,8 @@ export default function PublicMenu({params}:{params:Promise<{slug:string}>}) {
  const pageDir=menu.language==="en"?"ltr":"rtl";
  const visibleItems=items.filter(i=>(category==="الكل"||i.category===category)&&(!search||i.name.includes(search)||i.description.includes(search)));
  const itemCount=lines.reduce((sum,line)=>sum+line.quantity,0);
- const inputStyle:React.CSSProperties={width:"100%",boxSizing:"border-box",padding:"12px 14px",border:"1px solid #e5e7eb",borderRadius:12,fontSize:14,background:"#fff"};
- const panelStyle:React.CSSProperties={background:"#fff",border:"1px solid #ececf1",borderRadius:20,padding:18,boxShadow:"0 8px 28px rgba(24,24,40,.04)"};
+ const inputStyle:CSSProperties={width:"100%",boxSizing:"border-box",padding:"12px 14px",border:"1px solid #e5e7eb",borderRadius:12,fontSize:14,background:"#fff"};
+ const panelStyle:CSSProperties={background:"#fff",border:"1px solid #ececf1",borderRadius:20,padding:18,boxShadow:"0 8px 28px rgba(24,24,40,.04)"};
  return <main lang={menu.language||"ar"} dir={pageDir} style={{minHeight:"100vh",background:"#f7f7fb",fontFamily:"Arial,sans-serif",color:"#202333",paddingBottom:30}}>
  <div style={{maxWidth:1120,margin:"auto",padding:"18px 16px 36px"}}>
    <header style={{borderRadius:24,overflow:"hidden",background:"#fff",border:"1px solid #ececf1",boxShadow:"0 12px 34px rgba(24,24,40,.06)",marginBottom:22}}>
