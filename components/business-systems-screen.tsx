@@ -399,7 +399,13 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       .map((row) => String(row[reference[1]] || "").trim()).filter(Boolean);
     return options.length ? { ...field, options: [...new Set(options)] } : field;
   }) : baseActiveFields;
-  const coreWorkflowLinks = selected?.key === "clothing-commerce" ? ({
+  const coreWorkflowLinks = selected?.key === "custom-bookings" ? ({
+    "module-03": [{ label: "فتح سجل العملاء الرئيسي", page: "العملاء" }],
+    "module-06": [{ label: "فتح فواتير البيع", page: "المبيعات" }, { label: "فتح حساب العميل والتحصيل", page: "إضافة عملية دفع عميل" }],
+    "module-08": [{ label: "تسجيل سند قبض في الخزينة", page: "الخزينة" }, { label: "فتح المالية والمحاسبة", page: "المالية والمحاسبة" }],
+    "module-09": [{ label: "فتح سندات الصرف والخزينة", page: "الخزينة" }, { label: "فتح المالية والمحاسبة", page: "المالية والمحاسبة" }],
+    "module-10": [{ label: "فتح مركز التقارير", page: "مركز التقارير" }]
+  } as Record<string, Array<{ label: string; page: string }>>) : selected?.key === "clothing-commerce" ? ({
     "module-02": [{ label: "فتح كتالوج الأصناف المرتبط بالمخزون والفواتير", page: "الأصناف" }],
     "module-04": [{ label: "فتح المخزون والباركود", page: "المخزون" }],
     "module-05": [{ label: "إنشاء فاتورة بيع", page: "المبيعات" }, { label: "تسجيل مرتجع مبيعات", page: "مرتجع مبيعات" }],
@@ -539,6 +545,10 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     if (selected?.key === "clinic" && activeModuleDef?.key === "module-04") initial.status = "جديد";
     if (selected?.key === "gym" && activeModuleDef?.key === "module-04") initial.status = "نشط";
     if (selected?.key === "salon" && activeModuleDef?.key === "module-03") initial.status = "محجوز";
+    if (selected?.key === "custom-bookings" && activeModuleDef?.key === "module-06") { initial.status = "مبدئي"; initial.bookingNo = "BK-" + String(Date.now()).slice(-8); initial.discount = "0"; initial.paid = "0"; initial.depositRequired = "0"; }
+    if (selected?.key === "custom-bookings" && activeModuleDef?.key === "module-03") initial.status = "نشط";
+    if (selected?.key === "custom-bookings" && activeModuleDef?.key === "module-04") { initial.capacity = "1"; initial.status = "نشط"; }
+    if (selected?.key === "custom-bookings" && activeModuleDef?.key === "module-05") { initial.duration = "30"; initial.capacity = "1"; initial.status = "متاحة"; }
     if (selected?.key === "clinic" && activeModuleDef?.key === "module-07") initial.status = "مطلوب";
     if (selected?.key === "flight-booking" && activeModuleDef?.key === "module-03") initial.status = "طلب جديد";
     if (selected?.key === "flight-booking" && activeModuleDef?.key === "module-04") initial.status = "طلب";
