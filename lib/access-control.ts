@@ -347,6 +347,8 @@ export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessC
     const existing = (systems[systemKey]?.[moduleKey] || []).find((record) => String(record.id || "") === recordId);
     const fallbackBranchId = snapshot.branches.find((branch) => branch.primary && !branch.off)?.id || snapshot.branches.find((branch) => !branch.off)?.id;
     if (operation.type === "business.record.delete" && !existing) return false;
+    if (existing?.branchId && !branchMatches(existing.branchId)) return false;
+    if (incoming.branchId && !branchMatches(incoming.branchId)) return false;
     return branchMatches(incoming.branchId || existing?.branchId || fallbackBranchId);
   }
   const directBranch = payload.branchId || nested("invoice").branchId || nested("purchaseOrder").branchId ||
