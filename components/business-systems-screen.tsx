@@ -923,52 +923,65 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   };
   const cancelBooking = async (row: RecordRow) => {
     if (busy || String(row.status || "") === "ملغي") return;
-    if (!window.confirm("سيتم إلغاء الحجز وإعادة إتاحة الموعد. إذا كانت له فاتورة، سيُنشأ مرتجع ويُرد المبلغ المحصل من الحساب المناسب. هل تريد المتابعة؟")) return;
+    if (!window.confirm("سيتم إلغاء الحجز وإعادة إتاحة الموعد. تُحسب قيمة الاسترداد حسب مهلة الإلغاء ونسبة الاسترداد المحددة في إعدادات الحجز. هل تريد المتابعة؟")) return;
     setBusy(true); setMessage("");
     try {
       const source = snapshot.docs.find((doc) => doc.id === String(row.invoiceId || ""));
       let refundInvoiceId = "";
       let refundAmount = 0;
       if (source && source.status !== "cancelled") {
-        const paid = bookingPaidAmount(source);
-        refundAmount = paid;
-        let paymentParts: Array<{ account: 0 | 1 | 2; amount: number; treasuryId: string; treasuryName: string }> = [];
-        if (paid > 0.009) {
-          const treasury = snapshot.treasuries.find((entry) => entry.active && entry.issue && entry.branchId === String(source.branchId || "") &&
-            entry.type === "cash" && Number(snapshot.balances[0] || 0) >= paid) ||
-            snapshot.treasuries.find((entry) => entry.active && entry.issue && entry.branchId === String(source.branchId || "") &&
-              entry.type === "bank" && Number(snapshot.balances[1] || 0) >= paid) ||
-            snapshot.treasuries.find((entry) => entry.active && entry.issue && entry.branchId === String(source.branchId || "") &&
-              entry.type === "wallet" && Number(snapshot.balances[2] || 0) >= paid);
-          if (!treasury) throw new Error("لا توجد خزينة/حساب نشط يسمح بالصرف ورصيده يكفي لرد المبلغ المحصل.");
-          const account = treasury.type === "bank" ? 1 : treasury.type === "wallet" ? 2 : 0;
-          paymentParts = [{ account, amount: paid, treasuryId: treasury.id, treasuryName: treasury.name }];
-        }
-        refundInvoiceId = makeId();
-        const returnInvoice = {
-          id: refundInvoiceId, code: "RET-" + String(source.code || row.bookingNo || row.id),
-          name: "مرتجع مبيعات", partyId: source.partyId, branchId: source.branchId,
-          cart: source.cart.map((line) => ({ ...line })), disc: Number(source.disc || 0), total: Number(source.total || 0),
-          refId: source.id, sellerId: source.sellerId, pay: -1, paymentParts,
-          date: today(), hour: new Date().getHours(), createdAt: new Date().toISOString(),
-          sourceSystem: source.sourceSystem, taxAmount: Number(source.taxAmount || 0),
-          taxIncludedAmount: Number(source.taxIncludedAmount || 0), invoiceDiscountAmount: Number(source.invoiceDiscountAmount || 0),
-          settlementAmount: Number(source.settlementAmount || 0), shippingFee: Number(source.shippingFee || 0),
-          reason: "إلغاء حجز " + String(row.bookingNo || "")
-        };
-        await onCommit("invoice.create", { invoice: returnInvoice, autoCode: true });
+        const minHours = Math.max(0, Number(bookingSettings.cancellationHours || 0));
+        const appointmentAt = new Date(String(row.date || "") + "T" + String(row.time || "00:00") + ":00");
+        const hoursUntil = (appointmentAt.getTime() - Date.now()) / 3600000;
+        const lateCancellation = minHours > 0 && hoursUntil < minHours;
+        const configuredPercent = row.status === "لم يحضر" || lateCancellation
+          ? Number(bookingSettings.noShowRefundPercent ?? 0)
+          : Number(bookingSettings.refundPercent ?? 100);
+        const returned = await createBookingReturnInvoice(source, row,
+          "إلغاء حجز " + String(row.bookingNo || "") + (lateCancellation ? " · إلغاء متأخر" : ""),
+          Number.isFinite(configuredPercent) ? configuredPercent : 0);
+        refundInvoiceId = returned.refundInvoiceId;
+        refundAmount = returned.refundAmount;
       }
       await onCommit("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-06", record: {
         ...row, status: "ملغي", refundInvoiceId, refundAmount, updatedAt: new Date().toISOString()
       } });
       await onCommit("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-09", record: {
         id: makeId(), bookingNo: String(row.bookingNo || ""), customer: String(row.customer || ""), date: today(),
-        reason: "إلغاء الحجز", refundAmount, refundMethod: "حسب الخزينة/الحساب المحدد", voucherNo: refundInvoiceId,
-        status: refundAmount > 0 ? "مسترد" : "معتمد", invoiceId: source?.id || "", refundInvoiceId,
-        createdAt: new Date().toISOString()
+        reason: "إلغاء الحجز وفق سياسة النشاط", refundAmount, refundMethod: "حساب الخزينة وفق السياسة",
+        voucherNo: refundInvoiceId, status: refundInvoiceId ? (refundAmount > 0 ? "مسترد" : "معتمد") : "معتمد",
+        invoiceId: source?.id || "", refundInvoiceId, createdAt: new Date().toISOString()
       } });
-      setMessage(refundAmount > 0 ? "تم إلغاء الحجز وإنشاء فاتورة مرتجع فعلية ورد المبلغ المحصل من الخزينة/الحساب." : "تم إلغاء الحجز وإعادة إتاحة الموعد دون مبالغ مستحقة للاسترداد.");
+      setMessage(refundAmount > 0 ? "تم إلغاء الحجز وإنشاء مرتجع محاسبي ورد المبلغ المستحق حسب السياسة." : "تم إلغاء الحجز وتحديث رصيد العميل حسب سياسة الإلغاء وإعادة إتاحة الموعد.");
     } catch (error) { setMessage(getUserFacingError(error, "تعذر إلغاء الحجز أو رد المبلغ.")); }
+    finally { setBusy(false); }
+  };
+  const cancelSubscription = async (row: RecordRow) => {
+    if (busy || ["ملغي","مستهلك"].includes(String(row.status || ""))) return;
+    if (Number(row.remainingSessions || 0) !== Number(row.totalSessions || 0)) {
+      setMessage("لا يمكن إلغاء واسترداد اشتراك بعد استخدام جلسات؛ يجب تسوية الجلسات المستخدمة أولًا.");
+      return;
+    }
+    if (!window.confirm("سيتم إلغاء الاشتراك وإنشاء مرتجع مرتبط بفاتورته ورد المبلغ حسب سياسة النشاط. هل تريد المتابعة؟")) return;
+    setBusy(true); setMessage("");
+    try {
+      const source = snapshot.docs.find((doc) => doc.id === String(row.invoiceId || ""));
+      let refundInvoiceId = "", refundAmount = 0;
+      if (source && source.status !== "cancelled") {
+        const returned = await createBookingReturnInvoice(source, row, "إلغاء اشتراك " + String(row.subscriptionNo || ""), Number(bookingSettings.refundPercent ?? 100));
+        refundInvoiceId = returned.refundInvoiceId; refundAmount = returned.refundAmount;
+      }
+      await onCommit("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-11", record: {
+        ...row, status: "ملغي", refundInvoiceId, refundAmount, updatedAt: new Date().toISOString()
+      } });
+      await onCommit("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-09", record: {
+        id: makeId(), bookingNo: String(row.subscriptionNo || ""), customer: String(row.customer || ""), date: today(),
+        reason: "إلغاء اشتراك قبل استخدام الجلسات", refundAmount, refundMethod: "حساب الخزينة وفق السياسة",
+        voucherNo: refundInvoiceId, status: refundInvoiceId ? (refundAmount > 0 ? "مسترد" : "معتمد") : "معتمد",
+        invoiceId: source?.id || "", refundInvoiceId, createdAt: new Date().toISOString()
+      } });
+      setMessage(refundAmount > 0 ? "تم إلغاء الاشتراك وإنشاء مرتجع ورد المبلغ المحصل." : "تم إلغاء الاشتراك وتسوية الفاتورة دون مبلغ نقدي مسترد.");
+    } catch (error) { setMessage(getUserFacingError(error, "تعذر إلغاء الاشتراك.")); }
     finally { setBusy(false); }
   };
   const completeBooking = async (row: RecordRow) => {
