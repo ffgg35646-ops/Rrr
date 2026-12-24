@@ -24,6 +24,7 @@ test("booking slot accepts an available time inside resource hours", () => {
 
 test("booking slot rejects malformed dates, times and non-positive durations", () => {
   assert.match(findBookingSlotIssue({ ...base, date: "28-12-2026" }) || "", /تاريخ/);
+  assert.match(findBookingSlotIssue({ ...base, date: "2026-02-31" }) || "", /تاريخ/);
   assert.match(findBookingSlotIssue({ ...base, time: "25:70" }) || "", /وقت/);
   assert.match(findBookingSlotIssue({ ...base, duration: 0 }) || "", /مدة/);
 });
