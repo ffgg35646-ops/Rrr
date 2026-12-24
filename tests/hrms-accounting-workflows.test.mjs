@@ -147,6 +147,15 @@ test("leave decisions cannot be changed after approval or rejection, and a paid 
   })), /تم الصرف بالفعل/);
 });
 
+test("HRMS forms only require fields essential to each workflow", () => {
+  const screen = readFileSync(new URL("../components/hrms-screen.tsx", import.meta.url), "utf8");
+  assert.match(screen, /requiredFields:Record<string,string\[\]>=\{employees:\["name"\],applicants:\["name"\],shifts:\["name","start","end"\],leaves:\["type","from","days"\],loans:\["amount","installments"\]\}/);
+  assert.match(screen, /required=\{required\}/);
+  assert.match(screen, /required=\{!isEmployee\}/);
+  assert.match(screen, /يمكن استكمال باقي بياناته لاحقًا/);
+  assert.match(screen, /else delete record\.score/);
+});
+
 test("linked online administrators keep the same privileged HRMS access on Windows while unlinked local users do not inherit it", () => {
   const screen = readFileSync(new URL("../components/hrms-screen.tsx", import.meta.url), "utf8");
   assert.match(screen, /Boolean\(authSession\.remoteStaff\)/);
@@ -494,8 +503,8 @@ test("employee creation requires only the employee name and treats department as
   const screen = readFileSync(new URL("../components/hrms-screen.tsx", import.meta.url), "utf8");
   const settings = readFileSync(new URL("../components/system-settings-screen.tsx", import.meta.url), "utf8");
   const workspace = readFileSync(new URL("../components/erp-workspace.tsx", import.meta.url), "utf8");
-  assert.ok(screen.includes('required={!isEmployeeForm||key==="name"}'));
-  assert.ok(screen.includes('required={!isEmployeeForm}'));
+  assert.match(screen, /requiredFields:Record<string,string\[\]>=\{employees:\["name"\]/);
+  assert.ok(screen.includes('required={!isEmployee}'));
   assert.ok(screen.includes('value="">{isEmployeeForm?"بدون قسم":"اختر القسم"}'));
   assert.ok(screen.includes("اسم الموظف مطلوب، وباقي البيانات الأساسية اختيارية"));
   assert.ok(screen.includes("الحقول الإضافية المحددة كإلزامية في الإعدادات تظل مطلوبة"));
