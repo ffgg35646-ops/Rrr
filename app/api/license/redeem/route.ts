@@ -5,7 +5,7 @@ import { bearerToken, verifySession } from "@/lib/auth";
 import { getActiveDevice, hashSecret } from "@/lib/device-sync-auth";
 import { hashOwnerCode } from "@/lib/owner-admin";
 import { rateLimitExceeded, requestIp } from "@/lib/rate-limit";
-import { type LicenseDeviceRecord, type LicensePlatform, licenseDeviceKey } from "@/lib/license-device";
+import { accountLicenseDeviceId, type LicenseDeviceRecord, type LicensePlatform, licenseDeviceKey } from "@/lib/license-device";
 
 export const runtime = "nodejs";
 
@@ -15,7 +15,7 @@ export async function POST(request: Request) {
   try {
     const body = await request.json() as { code?: string; deviceId?: string; deviceSecret?: string; platform?: string; username?: string };
     const code = String(body.code || "").replace(/\s/g, "").toUpperCase();
-    const deviceId = String(body.deviceId || "");
+    let deviceId = String(body.deviceId || "");
     const deviceSecret = String(body.deviceSecret || "");
     const platform = body.platform === "web" || body.platform === "windows" ? body.platform as LicensePlatform : null;
     if (!/^[A-F0-9]{40}$/.test(code) || !platform || !/^[a-zA-Z0-9_-]{12,120}$/.test(deviceId) || (platform === "windows" && (deviceSecret.length < 32 || deviceSecret.length > 180))) {
@@ -54,6 +54,7 @@ export async function POST(request: Request) {
       accountId = String(sessionUser.accountId || "");
       storeId = String(sessionUser.storeId || "");
       username = String(sessionUser.username || actor.username || "").trim().slice(0, 80);
+      deviceId = accountLicenseDeviceId(accountId, storeId);
     } else {
       accountId = String(linkedDevice?.accountId || "");
       storeId = String(linkedDevice?.storeId || "");
@@ -70,9 +71,7 @@ export async function POST(request: Request) {
     if (platform === "windows" && currentDevice.deviceSecretHash !== hashSecret(deviceSecret)) {
       return licenseJson(request, { error: "سر هوية جهاز Windows غير مطابق." }, { status: 403 });
     }
-    if (platform === "web" && sessionUser?.deviceId && sessionUser.deviceId !== deviceId) {
-      return licenseJson(request, { error: "هوية متصفح الويب غير مطابقة لجلسة الدخول." }, { status: 403 });
-    }
+
     if (currentDevice.blockedAt) return licenseJson(request, { error: "هذا الجهاز محظور ولا يمكن تفعيله." }, { status: 403 });
     if (currentDevice.activatedAt) return licenseJson(request, { error: "هذا الجهاز مفعل بالفعل." }, { status: 409 });
 
