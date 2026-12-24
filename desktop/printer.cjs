@@ -616,22 +616,39 @@ ipcMain.handle("rrr:print:pdf-file", async (event, payload = {}) => {
   }
 });
 
-ipcMain.handle("rrr:print:pdf", async (event) => {
+ipcMain.handle("rrr:print:pdf", async (event, options = {}) => {
   try {
     trusted(event);
+    const hasPrintPurpose = Boolean(options.purpose || options.settings?.purpose);
+    const settings = queueSafeSettings({
+      ...(options.settings || {}),
+      purpose: options.purpose || options.settings?.purpose || "a4"
+    });
+    const requestedFileName = path.basename(String(options.fileName || (settings.purpose === "label" ? "RRR-barcode-label.pdf" : "RRR-document.pdf")));
+    const safeFileName = requestedFileName
+      .replace(/[<>:"/\\\\|?*\\u0000-\\u001f]/g, "-")
+      .replace(/\\.pdf$/i, "")
+      .slice(0, 100)
+      .trim() || "RRR-document";
     const choice = await dialog.showSaveDialog(BrowserWindow.fromWebContents(event.sender), {
-      title: "حفظ المستند بصيغة PDF",
-      defaultPath: path.join(app.getPath("documents"), "RRR-document.pdf"),
+      title: settings.purpose === "label" ? "حفظ ملصق الباركود بصيغة PDF" : "حفظ المستند بصيغة PDF",
+      defaultPath: path.join(app.getPath("documents"), safeFileName + ".pdf"),
       filters: [{ name: "PDF", extensions: ["pdf"] }]
     });
     if (choice.canceled || !choice.filePath) return { ok: false, canceled: true };
-    const data = await event.sender.printToPDF({
-      printBackground: true,
-      preferCSSPageSize: true,
-      margins: { top: 0, bottom: 0, left: 0, right: 0 }
-    });
+    let data;
+    try {
+      if (hasPrintPurpose) await preparePageForPrinting(event.sender, settings);
+      data = await event.sender.printToPDF({
+        printBackground: true,
+        preferCSSPageSize: true,
+        margins: { top: 0, bottom: 0, left: 0, right: 0 }
+      });
+    } finally {
+      if (hasPrintPurpose) await removePrintProfile(event.sender);
+    }
     fs.writeFileSync(choice.filePath, data);
-    log("تم حفظ المستند الحالي بصيغة PDF.", { filePath: choice.filePath, bytes: data.length });
+    log("تم حفظ المستند الحالي بصيغة PDF.", { purpose: settings.purpose, filePath: choice.filePath, bytes: data.length });
     return { ok: true, filePath: choice.filePath };
   } catch (error) {
     reportError("تعذر حفظ المستند الحالي بصيغة PDF.", error);
