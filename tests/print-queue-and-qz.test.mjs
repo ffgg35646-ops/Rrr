@@ -47,7 +47,7 @@ test("printing profile drives each printer type and subsequent invoice prints ar
   assert.match(printer, /purpose: options\.purpose \|\| options\.settings\?\.purpose \|\| "a4"/);
   assert.match(printer, /if \(hasPrintPurpose\) await preparePageForPrinting\(event\.sender, settings\)/);
   assert.match(printer, /if \(hasPrintPurpose\) await removePrintProfile\(event\.sender\)/);
-  assert.match(printer, /safeFileName \+ "\\.pdf"/);
+  assert.match(printer, /safeFileName \+ "\.pdf"/);
   assert.match(qzClient, /content\.classList\.remove\("barcode-print-output"\)/);
   assert.match(qzClient, /min-height:" \+ labelHeight \+ "mm/);
 });
