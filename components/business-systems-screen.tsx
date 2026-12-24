@@ -548,6 +548,19 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   const bookingRevenue = bookingInvoices.reduce((sum, doc) => sum + Number(doc.total || 0), 0);
   const bookingCollected = bookingInvoices.reduce((sum, doc) => sum + bookingPaidAmount(doc), 0);
   const bookingOutstanding = bookingInvoices.reduce((sum, doc) => sum + Math.max(0, Number(doc.total || 0) - bookingPaidAmount(doc)), 0);
+  const calendarAnchor = new Date(String(bookingCalendarDate || today()) + "T12:00:00");
+  calendarAnchor.setDate(calendarAnchor.getDate() - calendarAnchor.getDay());
+  const bookingWeekDates = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(calendarAnchor);
+    date.setDate(calendarAnchor.getDate() + index);
+    return date.toLocaleDateString("en-CA");
+  });
+  const bookingWeekRows = bookingRows.filter((row) => bookingWeekDates.includes(String(row.date || "")))
+    .sort((a,b) => String(a.date || "").localeCompare(String(b.date || "")) || String(a.time || "").localeCompare(String(b.time || "")));
+  const bookingReadOnlyModule = selected?.key === "custom-bookings" && ["module-08","module-09","module-11"].includes(activeModuleDef?.key || "");
+  const bookingPaymentBranch = bookingPaymentTarget ? bookingBranchId(bookingPaymentTarget.row) : "";
+  const bookingPaymentTreasuries = snapshot.treasuries.filter((entry) => entry.active && entry.receive && (!bookingPaymentBranch || entry.branchId === bookingPaymentBranch));
+
   const isReportModule = Boolean(activeModuleDef && /تقارير|التقارير/.test(activeModuleDef.label));
   const liveReport = useMemo(() => {
     if (!selected || !isReportModule) return null;
@@ -1201,14 +1214,44 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       <p className="erp-muted">يُحسب المبلغ من أول حقل مالي متاح في كل سجل، حسب بنية القسم؛ والسجلات بلا تاريخ لا تدخل عند تحديد فترة زمنية.</p>
     </section>}
     {activeModuleDef && activeModuleDef.key !== "module-01" && !isReportModule && <section className="erp-panel">
-      <div className="erp-page-title"><div><span>{selected.english}</span><h2>{activeModuleDef.label}</h2>{selected.key === "restaurant" && activeModuleDef.key === "module-06" && <small>تذاكر المطبخ تُنشأ تلقائيًا من الطلبات وتُدار من هذه الشاشة.</small>}</div>{!(selected.key === "restaurant" && activeModuleDef.key === "module-06") && <button type="button" className="erp-action primary" onClick={openNew}>إضافة سجل جديد</button>}</div>
+      <div className="erp-page-title"><div><span>{selected.english}</span><h2>{activeModuleDef.label}</h2>{selected.key === "restaurant" && activeModuleDef.key === "module-06" && <small>تذاكر المطبخ تُنشأ تلقائيًا من الطلبات وتُدار من هذه الشاشة.</small>}</div>{selected.key === "custom-bookings" && activeModuleDef.key === "module-07" ? <button type="button" className="erp-action primary" onClick={() => { setSubscriptionPackageTarget(null); setSubscriptionCustomer(""); setSubscriptionPhone(""); setSubscriptionStartDate(today()); setSubscriptionEndDate(""); setRecordFormOpen(false); }}>بيع باقة</button> : !bookingReadOnlyModule && !(selected.key === "restaurant" && activeModuleDef.key === "module-06") ? <button type="button" className="erp-action primary" onClick={openNew}>إضافة سجل جديد</button> : null}</div>
       {message && <div className="erp-message" role="status">{message}</div>}
       <label className="erp-field"><span>بحث داخل السجلات</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="ابحث بالاسم أو الرقم أو الحالة..." /></label>
+      {selected.key === "custom-bookings" && activeModuleDef.key === "module-06" && <section className="erp-panel">
+        <div className="erp-page-title"><div><h3>جدول المواعيد الأسبوعي</h3><p className="erp-muted">عرض الحجوزات حسب اليوم والوقت ومقدم الخدمة. الأيام والساعات المتاحة تُطبق من الإعدادات.</p></div>
+          <div className="erp-form-actions"><button type="button" className="erp-action secondary" onClick={() => { const date = new Date(bookingCalendarDate + "T12:00:00"); date.setDate(date.getDate()-7); setBookingCalendarDate(date.toLocaleDateString("en-CA")); }}>الأسبوع السابق</button><input aria-label="تاريخ الأسبوع" type="date" value={bookingCalendarDate} onChange={(event) => setBookingCalendarDate(event.target.value)} /><button type="button" className="erp-action secondary" onClick={() => { const date = new Date(bookingCalendarDate + "T12:00:00"); date.setDate(date.getDate()+7); setBookingCalendarDate(date.toLocaleDateString("en-CA")); }}>الأسبوع التالي</button></div>
+        </div>
+        <div className="erp-summary-grid">{bookingWeekDates.map((date) => <article className="erp-summary" key={date}><small>{new Date(date + "T12:00:00").toLocaleDateString("ar-EG",{weekday:"long",day:"numeric",month:"short"})}</small><strong>{bookingWeekRows.filter((row) => row.date === date && row.status !== "ملغي").length}</strong><span className="erp-muted">حجز</span></article>)}</div>
+        <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>التاريخ</th><th>الوقت</th><th>العميل</th><th>الخدمة</th><th>المورد/مقدم الخدمة</th><th>الحالة</th><th>المتبقي</th></tr></thead><tbody>
+          {bookingWeekRows.map((row) => <tr key={row.id}><td>{String(row.date || "—")}</td><td>{String(row.time || "—")}</td><td>{String(row.customer || "—")}</td><td>{String(row.service || "—")}</td><td>{String(row.resource || "—")}</td><td>{String(row.status || "—")}</td><td>{Number(row.remaining || 0).toLocaleString("ar-EG")} {currencyLabel}</td></tr>)}
+          {!bookingWeekRows.length && <tr><td colSpan={7} className="erp-empty">لا توجد حجوزات خلال هذا الأسبوع.</td></tr>}
+        </tbody></table></div>
+      </section>}
       {coreWorkflowLinks?.[activeModuleDef.key] && <section className="erp-panel">
         {selected.key === "clothing-commerce" && <p className="erp-muted">لإكمال دورة الملابس على المخزون والفواتير والحسابات المشتركة، استخدم الشاشة المرتبطة أدناه. السجل العام هنا لا يتحول تلقائيًا إلى صنف مخزني أو فاتورة بيع.</p>}
         {selected.key === "cashier" && <p className="erp-muted">شاشات الكاشير والفواتير الرئيسية تستخدم سلة بيع ومخزونًا وحسابات مشتركة؛ افتح الشاشة الفعلية لإكمال العملية وحفظ أثرها.</p>}
         <div className="erp-form-actions">{coreWorkflowLinks[activeModuleDef.key].map((link) => <button key={link.page} type="button" className="erp-action primary" onClick={() => onNavigate(link.page)}>{link.label}</button>)}</div>
       </section>}
+      {bookingPaymentTarget && <ErpModal title="تسجيل عربون / دفعة حجز" description="سيتم إنشاء سند قبض فعلي وتوزيعه على فاتورة الحجز وتحديث حساب العميل والخزينة." onClose={() => { if (!busy) setBookingPaymentTarget(null); }} wide>
+        <div className="erp-form-grid">
+          <label className="erp-field"><span>المبلغ</span><input type="number" min="0.01" step="0.01" value={bookingPaymentAmount} onChange={(event) => setBookingPaymentAmount(event.target.value)} /></label>
+          <label className="erp-field"><span>الخزينة / الحساب المستلم</span><select value={bookingPaymentTreasuryId} onChange={(event) => setBookingPaymentTreasuryId(event.target.value)}><option value="">اختر الحساب</option>{bookingPaymentTreasuries.map((treasury) => <option key={treasury.id} value={treasury.id}>{treasury.name} · {treasury.type === "bank" ? "بنك" : treasury.type === "wallet" ? "محفظة" : "خزينة"}</option>)}</select></label>
+        </div>
+        {!bookingPaymentTreasuries.length && <p className="erp-message">لا توجد خزينة أو حساب نشط يسمح بالاستلام في فرع هذا الحجز. أضف الحساب من إعدادات الخزينة أولًا.</p>}
+        <div className="erp-form-actions"><button type="button" className="erp-action secondary" disabled={busy} onClick={() => setBookingPaymentTarget(null)}>إلغاء</button><button type="button" className="erp-action primary" disabled={busy || !bookingPaymentTreasuries.length} onClick={() => void submitBookingPayment()}>تسجيل سند القبض</button></div>
+      </ErpModal>}
+      {subscriptionPackageTarget && <ErpModal title="بيع باقة وإنشاء اشتراك" description="يُنشأ حساب عميل وفاتورة بيع واشتراك بعدد الجلسات المحدد في تعريف الباقة." onClose={() => { if (!busy) setSubscriptionPackageTarget(null); }} wide>
+        <div className="erp-form-grid">
+          <label className="erp-field"><span>الباقة</span><input value={String(subscriptionPackageTarget.name || "")} readOnly /></label>
+          <label className="erp-field"><span>السعر</span><input value={String(subscriptionPackageTarget.price || 0)} readOnly /></label>
+          <label className="erp-field"><span>عدد الجلسات</span><input value={String(subscriptionPackageTarget.sessions || 0)} readOnly /></label>
+          <label className="erp-field"><span>اسم العميل</span><input value={subscriptionCustomer} onChange={(event) => setSubscriptionCustomer(event.target.value)} /></label>
+          <label className="erp-field"><span>الهاتف</span><input value={subscriptionPhone} onChange={(event) => setSubscriptionPhone(event.target.value)} /></label>
+          <label className="erp-field"><span>بداية الاشتراك</span><input type="date" value={subscriptionStartDate} onChange={(event) => setSubscriptionStartDate(event.target.value)} /></label>
+          <label className="erp-field"><span>نهاية الاشتراك</span><input type="date" min={subscriptionStartDate} value={subscriptionEndDate} onChange={(event) => setSubscriptionEndDate(event.target.value)} /></label>
+        </div>
+        <div className="erp-form-actions"><button type="button" className="erp-action secondary" disabled={busy} onClick={() => setSubscriptionPackageTarget(null)}>إلغاء</button><button type="button" className="erp-action primary" disabled={busy} onClick={() => void sellBookingPackage()}>إنشاء الاشتراك والفاتورة</button></div>
+      </ErpModal>}
       {recordFormOpen && <ErpModal title={editing ? "تعديل السجل" : "إضافة سجل جديد"} description={activeModuleDef.label + " · يتم حفظ البيانات في سجلات النشاط الفعلية."} onClose={() => { if (!busy) { setRecordFormOpen(false); setEditing(null); setForm({}); } }} wide><form className="erp-form-grid" onSubmit={save}>
         {isRestaurantOrder && <section className="erp-panel restaurant-order-lines">
           <div className="erp-panel-heading"><h3>أصناف الطلب</h3><small>{orderLines.length} أصناف</small></div>
