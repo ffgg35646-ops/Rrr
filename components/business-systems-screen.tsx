@@ -318,6 +318,16 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     custom: { title: "الحجوزات", description: "إدارة إعدادات الحجز والعملاء والموارد والخدمات والمواعيد والاشتراكات والتحصيل.", customerLabel: "العميل", resourceLabel: "مقدم الخدمة / المورد", serviceLabel: "الخدمة" }
   };
   const bookingProfile = bookingDomainProfile[activeBookingDomain] || bookingDomainProfile.custom;
+  const bookingModuleLabels: Record<string, Record<string, string>> = {
+    clinic: { "module-03": "المرضى", "module-04": "الأطباء والتخصصات", "module-05": "الكشوف والخدمات الطبية", "module-06": "مواعيد المرضى", "module-07": "الباقات العلاجية", "module-08": "مدفوعات المرضى", "module-09": "إلغاء واسترداد المواعيد", "module-10": "تقارير العيادة", "module-11": "اشتراكات المرضى" },
+    teachers: { "module-03": "الطلاب", "module-04": "المدرسون", "module-05": "المواد والحصص", "module-06": "جدول الحصص", "module-07": "الباقات التعليمية", "module-08": "مدفوعات الطلاب", "module-09": "إلغاء واسترداد الحصص", "module-10": "تقارير التعليم", "module-11": "اشتراكات الطلاب" },
+    "law-office": { "module-03": "الموكلون", "module-04": "المحامون", "module-05": "الاستشارات والخدمات القانونية", "module-06": "مواعيد الموكلين والجلسات", "module-07": "باقات الاستشارات", "module-08": "الأتعاب والدفعات", "module-09": "إلغاء واسترداد المواعيد", "module-10": "تقارير المكتب", "module-11": "اتفاقيات الأتعاب" },
+    "flight-booking": { "module-03": "المسافرون", "module-04": "شركات الطيران والناقلون", "module-05": "الرحلات وخدمات السفر", "module-06": "حجوزات الرحلات", "module-07": "عروض السفر", "module-08": "مدفوعات الحجوزات", "module-09": "إلغاء واسترداد التذاكر", "module-10": "تقارير السفر", "module-11": "برامج العملاء" },
+    "driving-school": { "module-03": "المتدربون", "module-04": "المدربون والمركبات", "module-05": "الدروس والاختبارات", "module-06": "جدول دروس القيادة", "module-07": "باقات التدريب", "module-08": "رسوم التدريب", "module-09": "إلغاء واسترداد الدروس", "module-10": "تقارير التدريب", "module-11": "اشتراكات المتدربين" },
+    playgrounds: { "module-03": "الفرق والعملاء", "module-04": "الملاعب", "module-05": "أنواع الحجز", "module-06": "جدول حجوزات الملاعب", "module-07": "باقات الملاعب", "module-08": "المدفوعات والعربون", "module-09": "الإلغاء والاسترداد", "module-10": "تقارير الإشغال", "module-11": "اشتراكات العملاء" },
+    "real-estate": { "module-03": "العملاء", "module-04": "مندوبو المعاينة", "module-05": "العقارات والوحدات", "module-06": "جدول معاينات العملاء" }
+  };
+  const bookingModuleLabel = (key: string, fallback: string) => bookingModuleLabels[activeBookingDomain]?.[key] || fallback;
   const bookingPageTitle = isBookingSystem ? bookingProfile.title : selected?.name || page;
   const bookingPageDescription = isBookingSystem ? bookingProfile.description : selected?.description || "";
   const dataSystemKey = selectedSystemKey;
@@ -1659,7 +1669,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
 
   return <div className="erp-workspace">
     <section className="erp-panel"><div className="erp-page-title"><div><span>{selected.english}</span><h1>{bookingPageTitle}</h1></div></div><p className="erp-muted">{bookingPageDescription}</p>{selected.note && <p className="erp-message">{selected.note}</p>}</section>
-    <section className="erp-panel"><h2>أقسام النظام</h2><div className="erp-tabs">{(isRealEstateViewing ? shippingAllowedModules.filter((item) => ["module-01","module-02","module-03","module-04","module-05","module-06"].includes(item.key)) : shippingAllowedModules).map((item) => <button type="button" key={item.key} className={"erp-tab " + (activeModule === item.key ? "active" : "")} onClick={() => { setActiveModule(item.key); setEditing(null); setForm({}); setOrderLines([]); setDraftItemCode(""); setCertificateToPrint(null); setOrderToPrint(null); setKitchenToPrint(null); setQuery(""); setMessage(""); }}>{item.label} <small>({(allData[dataSystemKey]?.[item.key] || []).length})</small></button>)}</div></section>
+    <section className="erp-panel"><h2>أقسام النظام</h2><div className="erp-tabs">{(isRealEstateViewing ? shippingAllowedModules.filter((item) => ["module-01","module-02","module-03","module-04","module-05","module-06"].includes(item.key)) : shippingAllowedModules).map((item) => <button type="button" key={item.key} className={"erp-tab " + (activeModule === item.key ? "active" : "")} onClick={() => { setActiveModule(item.key); setEditing(null); setForm({}); setOrderLines([]); setDraftItemCode(""); setCertificateToPrint(null); setOrderToPrint(null); setKitchenToPrint(null); setQuery(""); setMessage(""); }}>{isBookingSystem ? bookingModuleLabel(item.key, item.label) : item.label} <small>({(allData[dataSystemKey]?.[item.key] || []).length})</small></button>)}</div></section>
     {activeModuleDef?.key === "module-01" && <section className="erp-panel">
       <h2>ملخص النشاط</h2>
       {selectedSystemKey === "shipping" && (() => {
@@ -1779,7 +1789,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     </section>}
     {activeModuleDef && isReportModule && liveReport && <section className="erp-panel">
       <div className="erp-page-title">
-        <div><span>{selected.english}</span><h2>{activeModuleDef.label}</h2></div>
+        <div><span>{selected.english}</span><h2>{isBookingSystem ? bookingModuleLabel(activeModuleDef.key, activeModuleDef.label) : activeModuleDef.label}</h2></div>
         <button type="button" className="erp-action secondary no-print" onClick={() => void printDocument()}>طباعة التقرير</button>
       </div>
       <p className="erp-muted">تقرير مباشر من سجلات {selected.name} المحفوظة. لا تُنشأ سجلات تقارير وهمية؛ يتم احتساب النتائج من بيانات الأقسام الفعلية.</p>
