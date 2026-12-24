@@ -23,6 +23,8 @@ export type PlatformSystem = {
   name: string;
   targetPage: string;
   enabled: boolean;
+  maintenanceMode?: boolean;
+  maintenanceMessage?: string;
   pageIds: string[];
   pageLabels?: Record<string, string>;
   businessNameLabel?: string;
@@ -276,7 +278,7 @@ export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
     const identityLabels = defaultBusinessIdentityLabels(item.key);
     const pageLabels = { ...(item.pageLabels || {}), ...normalisePageLabels(saved?.pageLabels, pageIds, pages) };
     if (!saved) return { ...item, pageIds, businessNameLabel: identityLabels.name, businessSpecializationLabel: identityLabels.specialization, pageLabels };
-    return { ...item, ...saved, key: item.key, targetPage: item.targetPage, pageIds, businessNameLabel: String(saved.businessNameLabel || identityLabels.name).trim().slice(0, 60) || identityLabels.name, businessSpecializationLabel: String(saved.businessSpecializationLabel || identityLabels.specialization).trim().slice(0, 60) || identityLabels.specialization, pageLabels, dashboardCards: Array.isArray(saved.dashboardCards) ? saved.dashboardCards.filter((card) => card && typeof card.id === "string" && typeof card.label === "string" && typeof card.targetPage === "string").map((card) => ({ ...card, icon: String(card.icon || "▣"), enabled: card.enabled !== false })) : item.dashboardCards };
+    return { ...item, ...saved, key: item.key, targetPage: item.targetPage, maintenanceMode: saved.maintenanceMode === true, maintenanceMessage: typeof saved.maintenanceMessage === "string" ? saved.maintenanceMessage : "", pageIds, businessNameLabel: String(saved.businessNameLabel || identityLabels.name).trim().slice(0, 60) || identityLabels.name, businessSpecializationLabel: String(saved.businessSpecializationLabel || identityLabels.specialization).trim().slice(0, 60) || identityLabels.specialization, pageLabels, dashboardCards: Array.isArray(saved.dashboardCards) ? saved.dashboardCards.filter((card) => card && typeof card.id === "string" && typeof card.label === "string" && typeof card.targetPage === "string").map((card) => ({ ...card, icon: String(card.icon || "▣"), enabled: card.enabled !== false })) : item.dashboardCards };
   });
   for (const raw of savedSystems) {
     if (!raw || typeof raw !== "object") continue;
