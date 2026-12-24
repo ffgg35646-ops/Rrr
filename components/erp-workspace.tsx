@@ -540,6 +540,8 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       : snapshot.items).filter((item) => isItemAvailableInBranch(snapshot, item, branchId)),
       [itemSearchIndex, searchTerm, snapshot.items, snapshot, branchId]
     );
+    const categoryGroups = Array.from(new Set(visible.map((item) => item.cat?.trim() ? categoryDisplay(snapshot, item.cat.trim()) : "بدون تصنيف")))
+      .sort((left, right) => left.localeCompare(right, "ar"));
     const set = (key: string, value: unknown) => setForm((old) => ({ ...old, [key]: value }));
     const addCategory = async () => {
       const name = newCategoryName.trim();
@@ -705,16 +707,19 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       <Panel title="قائمة المنتجات" hint={visible.length + " منتج"}>
         <div className="erp-toolbar"><div className="erp-form-actions"><Action type="button" onClick={() => { setForm(blank()); setEditing(null); setShowCategoryCreator(false); setProductFormOpen(true); }}>＋ إضافة صنف</Action></div><Field label="الفرع"><SelectInput value={branchId} onChange={(event) => setBranchId(event.target.value)}>{activeBranches.map((branch)=><option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field><Field label="بحث بالاسم أو الكود أو الباركود"><TextInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder="اكتب كلمة البحث..." /></Field></div>
         <DataTable headers={["الكود", "المنتج", "النوع", "القسم", "المتغيرات", ...(canViewPurchaseCost?["سعر الشراء"]:[]), "سعر البيع", "المخزون", "الإجراءات"]}>
-          {visible.map((item) => <tr key={item.id}>
-            <td>{item.code}</td><td>{item.n}</td><td>{item.kind === "service" ? "خدمة" : item.kind === "composite" ? "منتج مجمع" : "مخزني"}</td><td>{item.cat ? categoryDisplay(snapshot, item.cat) : "—"}</td>
-            <td>{item.kind === "composite" ? (item.components?.length || 0) + " مكوّن" : item.variants?.length ? item.variants.length + " متغير" : "—"}</td>
-            {canViewPurchaseCost&&<td>{formatMoney(item.cost)}</td>}<td>{formatMoney(item.price)}</td><td>{getItemStock(item, branchId)}</td>
-            <td className="erp-actions">
-              <Action kind="secondary" onClick={() => edit(item)}>تعديل</Action>
-              <Action kind={item.off ? "secondary" : "danger"} onClick={() => run("item.toggle", { itemId: item.id, off: !item.off })}>{item.off ? "تفعيل" : "إيقاف"}</Action>
-              <Action kind="danger" onClick={() => void remove(item)}>حذف نهائي</Action>
-            </td>
-          </tr>)}
+          {categoryGroups.flatMap((category) => [
+            <tr key={"category-" + category} className="erp-category-heading"><td colSpan={canViewPurchaseCost ? 9 : 8}><strong>قسم {category}</strong><span>{visible.filter((item) => (item.cat?.trim() ? categoryDisplay(snapshot, item.cat.trim()) : "بدون تصنيف") === category).length} صنف</span></td></tr>,
+            ...visible.filter((item) => (item.cat?.trim() ? categoryDisplay(snapshot, item.cat.trim()) : "بدون تصنيف") === category).map((item) => <tr key={item.id}>
+              <td>{item.code}</td><td>{item.n}</td><td>{item.kind === "service" ? "خدمة" : item.kind === "composite" ? "منتج مجمع" : "مخزني"}</td><td>{item.cat ? categoryDisplay(snapshot, item.cat) : "—"}</td>
+              <td>{item.kind === "composite" ? (item.components?.length || 0) + " مكوّن" : item.variants?.length ? item.variants.length + " متغير" : "—"}</td>
+              {canViewPurchaseCost&&<td>{formatMoney(item.cost)}</td>}<td>{formatMoney(item.price)}</td><td>{getItemStock(item, branchId)}</td>
+              <td className="erp-actions">
+                <Action kind="secondary" onClick={() => edit(item)}>تعديل</Action>
+                <Action kind={item.off ? "secondary" : "danger"} onClick={() => run("item.toggle", { itemId: item.id, off: !item.off })}>{item.off ? "تفعيل" : "إيقاف"}</Action>
+                <Action kind="danger" onClick={() => void remove(item)}>حذف نهائي</Action>
+              </td>
+            </tr>)
+          ])}
           {!visible.length && <Empty />}
         </DataTable>
       </Panel>
