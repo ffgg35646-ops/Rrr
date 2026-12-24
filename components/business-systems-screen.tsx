@@ -369,7 +369,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
   useEffect(() => {
     setActiveModule(selectedSystemKey ? "module-01" : "");
     setEditing(null); setForm({}); setRecordFormOpen(false); setQuery(""); setOrderLines([]); setAdminCommerceTab("offers");
-  }, [selectedSystemKey]);
+  }, [selectedSystemKey, activeBookingDomain]);
   const allData = snapshot.businessSystems && typeof snapshot.businessSystems === "object"
     ? snapshot.businessSystems as Record<string, Record<string, RecordRow[]>>
     : {};
@@ -1683,12 +1683,13 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
         </div></>;
       })()}
       {isBookingSystem && <section className="erp-panel">
-        <h3>مؤشرات الحجوزات والتحصيل</h3>
+        <h3>{isRealEstateViewing ? "مؤشرات معاينات العملاء" : "مؤشرات الحجوزات والتحصيل"}</h3>
         <div className="erp-summary-grid">
           <article className="erp-summary"><small>إجمالي الحجوزات</small><strong>{bookingRows.length.toLocaleString("ar-EG")}</strong></article>
           <article className="erp-summary"><small>حجوزات مؤكدة / مبدئية</small><strong>{bookingRows.filter((row) => ["مبدئي","مؤكد"].includes(String(row.status || ""))).length.toLocaleString("ar-EG")}</strong></article>
           <article className="erp-summary"><small>حجوزات مكتملة</small><strong>{bookingRows.filter((row) => row.status === "منتهي").length.toLocaleString("ar-EG")}</strong></article>
           <article className="erp-summary"><small>ملغاة / لم يحضر</small><strong>{bookingRows.filter((row) => ["ملغي","لم يحضر"].includes(String(row.status || ""))).length.toLocaleString("ar-EG")}</strong></article>
+          {!isRealEstateViewing && <>
           <article className="erp-summary"><small>قيمة فواتير الحجوزات</small><strong>{bookingRevenue.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
           <article className="erp-summary"><small>المحصل فعليًا</small><strong>{bookingCollected.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
           <article className="erp-summary"><small>المتبقي على العملاء</small><strong>{bookingOutstanding.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
@@ -1698,6 +1699,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
           <article className="erp-summary"><small>المتبقي من الاشتراكات</small><strong>{subscriptionReportOutstanding.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
           <article className="erp-summary"><small>عمولات الحجوزات</small><strong>{bookingCommissionTotal.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
           <article className="erp-summary"><small>المتبقي من الاشتراكات</small><strong>{subscriptionOutstanding.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
+          </>}
         </div>
         <h3>أقرب الحجوزات القادمة</h3>
         <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>رقم الحجز</th><th>التاريخ</th><th>الوقت</th><th>العميل</th><th>الخدمة</th><th>مقدم الخدمة</th><th>الحالة</th></tr></thead><tbody>
@@ -1705,6 +1707,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
           {!bookingRows.some((row) => String(row.date || "") >= today() && !["ملغي","لم يحضر","منتهي"].includes(String(row.status || ""))) && <tr><td colSpan={7} className="erp-empty">لا توجد حجوزات قادمة.</td></tr>}
         </tbody></table></div>
       </section>}
+      {!isBookingSystem && <>
       <div className="erp-summary-grid">
         <article className="erp-summary"><small>فواتير المبيعات</small><strong>{domainSales.length.toLocaleString("ar-EG")}</strong><span className="erp-muted">صافي المبيعات · {salesRevenue.toLocaleString("en-US",{maximumFractionDigits:2})} {currencyLabel}</span></article>
         <article className="erp-summary"><small>مبيعات الشهر الحالي</small><strong>{domainMonthRevenue.toLocaleString("en-US",{maximumFractionDigits:2})} {currencyLabel}</strong><span className="erp-muted">بعد خصم مرتجعات الشهر</span></article>
@@ -1771,6 +1774,8 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
         </div>
         <CommerceOperationsScreen key={selected.key + ":" + effectiveAdminCommerceTab} snapshot={snapshot} onCommit={onCommit} onNavigate={onNavigate} viewMode="management" initialTab={effectiveAdminCommerceTab} sourceSystem={activityScopeKey} businessLabel={selected.name} enableShipping={shippingManagementKeys.has(selected.key)} />
       </section>
+      </>}
+
     </section>}
     {activeModuleDef && isReportModule && liveReport && <section className="erp-panel">
       <div className="erp-page-title">
