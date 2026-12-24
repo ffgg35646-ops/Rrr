@@ -268,7 +268,7 @@ ipcMain.handle("rrr:save-device-identity", (_event, identity) => saveDeviceIdent
 
 app.on("before-quit", () => { scaleService.stop(); printerService.stopQueueProcessor?.(); });
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   if (!hasSingleInstanceLock) return;
   desktopLog("بدأ تشغيل السيستم.", { version: app.getVersion(), packaged: app.isPackaged, platform: process.platform });
   printerService.startQueueProcessor?.();
@@ -413,20 +413,21 @@ app.whenReady().then(() => {
   try {
     app.setAppUserModelId("com.rrr.shop");
     registerLocalApplication();
+    // Check once at launch and finish any available update before exposing the app.
+    // If the network is unavailable, continue normally with the installed offline version.
+    try {
+      const updateResult = await portableUpdater.checkForWindowsUpdate();
+      if (updateResult && updateResult.restarting) {
+        desktopLog("تم تنزيل التحديث تلقائيًا وسيُعاد تشغيل البرنامج بالإصدار الجديد.", updateResult);
+        return;
+      }
+      if (updateResult && updateResult.updateAvailable) {
+        desktopLog("تم العثور على تحديث Windows.", updateResult);
+      }
+    } catch (error) {
+      desktopError("تعذر فحص أو تنزيل تحديث Windows. سيستمر البرنامج بالإصدار المحلي.", error);
+    }
     createMainWindow();
-    const checkWindowsUpdates = () => {
-      if (portableUpdateCheckRunning || !mainWindow || mainWindow.isDestroyed()) return;
-      portableUpdateCheckRunning = true;
-      portableUpdater.checkForWindowsUpdate({ window: mainWindow }).then((result) => {
-        if (result && result.updateAvailable) desktopLog("يتوفر تحديث للنسخة المحمولة.", result);
-      }).catch((error) => {
-        desktopError("تعذر فحص تحديثات Windows. سيستمر البرنامج بالإصدار المحلي.", error);
-      }).finally(() => { portableUpdateCheckRunning = false; });
-    };
-    // The update check is optional; it never delays local startup or offline work.
-    setTimeout(checkWindowsUpdates, 8000);
-    setInterval(checkWindowsUpdates, 60 * 60 * 1000);
-    app.on("browser-window-focus", checkWindowsUpdates);
   } catch (error) {
     dialog.showErrorBox("تعذر تشغيل النسخة المحلية", String(error && error.message || error));
     app.quit();
