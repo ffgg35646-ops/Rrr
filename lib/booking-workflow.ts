@@ -17,6 +17,8 @@ export type BookingScheduleDefinition = {
   breaks?: string;
 };
 export type BookingScheduleSettings = {
+  workStart?: string;
+  workEnd?: string;
   holidays?: string;
   workingDays?: string;
   slotBuffer?: number | string;
@@ -38,6 +40,8 @@ function minutes(value: string): number | null {
   const hour = Number(match[1]), minute = Number(match[2]);
   return hour <= 23 && minute <= 59 ? hour * 60 + minute : null;
 }
+function settingsWorkStart(settings?: BookingScheduleSettings): string { return String(settings?.workStart || "00:00"); }
+function settingsWorkEnd(settings?: BookingScheduleSettings): string { return String(settings?.workEnd || "23:59"); }
 function list(value: unknown): string[] {
   return String(value || "").split(/[،,\s\n]+/).map((part) => part.trim()).filter(Boolean);
 }
@@ -49,6 +53,10 @@ export function findBookingSlotIssue(input: BookingSlotInput): string | null {
   if (String(input.resource.status || "نشط") !== "نشط") return "المورد/مقدم الخدمة موقوف.";
   if (String(input.service.status || "متاحة") !== "متاحة") return "الخدمة موقوفة.";
   const end = start + input.duration;
+  const businessStart = minutes(String(settingsWorkStart(input.settings) || "00:00"));
+  const businessEnd = minutes(String(settingsWorkEnd(input.settings) || "23:59"));
+  if (businessStart === null || businessEnd === null || start < businessStart || end > businessEnd) return "الموعد خارج ساعات عمل النشاط المحددة في الإعدادات.";
+  if (input.service.resourceKind && input.resource.kind && String(input.service.resourceKind) !== String(input.resource.kind)) return "نوع المورد المحدد لا يناسب الخدمة المختارة.";
   const resourceStart = minutes(String(input.resource.workStart || "00:00"));
   const resourceEnd = minutes(String(input.resource.workEnd || "23:59"));
   if (resourceStart === null || resourceEnd === null || start < resourceStart || end > resourceEnd) return "الموعد خارج ساعات عمل المورد/مقدم الخدمة.";
