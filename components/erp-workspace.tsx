@@ -27,6 +27,7 @@ import type { AuthSession } from "@/lib/local-db";
 import { getHRMSTabForNavigationPage, HRMS_NAVIGATION_PAGE_TABS } from "@/lib/access-control";
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type FormEvent, type ChangeEvent, type ReactNode, type InputHTMLAttributes, type SelectHTMLAttributes, type ButtonHTMLAttributes, Fragment, createContext, useContext } from "react";
 import { createPortal } from "react-dom";
+import { calculateAnnualLeaveBalance } from "@/lib/hrms-annual-leave-balances";
 import {
   formatMoney as formatMoneyBase, getAvailableReturnQuantity, getItemStock,
   getBranchProductList, getBranchPartnerList, isItemAvailableInBranch, isPartyAvailableInBranch, getPartyBranchBalance,
@@ -4679,6 +4680,8 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const [category, setCategory] = useState("hr");
     const [from, setFrom] = useState(today().slice(0, 7) + "-01");
     const [to, setTo] = useState(today());
+    const [leaveBalanceYear, setLeaveBalanceYear] = useState(today().slice(0, 4));
+    const leaveBalanceYears = Array.from({ length: 9 }, (_, index) => String(Number(today().slice(0, 4)) - 4 + index));
     const [period, setPeriod] = useState("month");
     const [branchId, setBranchId] = useState("all");
     const [partyId, setPartyId] = useState("");
@@ -4695,7 +4698,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         { key: "hr_contracts", label: "تقرير العقود" }, { key: "hr_employees", label: "تقرير الموظفين" },
         { key: "hr_attendance", label: "تقرير الحضور" }, { key: "hr_salaries", label: "تقرير المرتبات" },
         { key: "hr_leaves_detailed", label: "تقرير الإجازات" }, { key: "hr_leaves_summary", label: "ملخص الإجازات" },
-        { key: "hr_leave_balances", label: "تقرير أرصدة الإجازات" }, { key: "hr_advances_detailed", label: "تقرير السلف" },
+        { key: "hr_leave_balances", label: "أرصدة الإجازات السنوية حسب الموظف" }, { key: "hr_advances_detailed", label: "تقرير السلف" },
         { key: "hr_advances_summary", label: "ملخص السلف" }
       ]},
       { key: "inventory", label: "المخزون", reports: [
@@ -5237,19 +5240,41 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           summary = [["عدد الطلبات",records.length],["الأيام المعتمدة",sum(records.filter((record) => record.status === "معتمد").map((record) => Number(record.days || 0)))],["الأيام المعلقة",sum(records.filter((record) => record.status === "معلق").map((record) => Number(record.days || 0)))]];
         }
       } else if (report === "hr_leave_balances") {
+        const year = Number(leaveBalanceYear);
         const employees = hr.employees.filter((employee) => employeeInBranch(employee.id));
-        const balanceYear=(to||today()).slice(0,4);
-        const values = employees.map((employee) => {
-          const records = hr.leaves.filter((record) => record.employeeId === employee.id && String(record.from||"").slice(0,4)===balanceYear && (!to || String(record.from||"")<=to));
-          const approved= sum(records.filter((record) => record.status === "معتمد" && String(record.deductAnnualBalance||"نعم")!=="لا").map((record) => Number(record.days || 0)));
-          const pending= sum(records.filter((record) => record.status === "معلق" && String(record.deductAnnualBalance||"نعم")!=="لا").map((record) => Number(record.days || 0)));
-          const entitlement=employee.annualLeaveDays;
-          return {employee,approved,pending,entitlement,remaining:entitlement===undefined||entitlement===null?null:Math.max(0,Number(entitlement)-approved)};
-        });
-        headers = ["الموظف","القسم","الاستحقاق السنوي","أيام معتمدة مستخدمة","أيام معلقة","المتبقي"];
-        rows = values.map((record) => <tr key={record.employee.id}><td>{String(record.employee.name || record.employee.code || "—")}</td><td>{String(record.employee.department || "—")}</td><td>{record.entitlement===undefined||record.entitlement===null?"غير محدد":Number(record.entitlement)}</td><td>{record.approved}</td><td>{record.pending}</td><td>{record.remaining===null?"غير محدد":record.remaining}</td></tr>);
-        csvRows = values.map((record) => [String(record.employee.name || record.employee.code || ""),String(record.employee.department || ""),record.entitlement===undefined||record.entitlement===null?"غير محدد":Number(record.entitlement),record.approved,record.pending,record.remaining===null?"غير محدد":record.remaining]);
-        summary = [["عدد الموظفين",values.length],["إجمالي الأيام المعتمدة المستخدمة",sum(values.map((record) => record.approved))],["إجمالي الأيام المعلقة",sum(values.map((record) => record.pending))],["سنة الرصيد",balanceYear]];
+        const values = employees.map((employee) => ({
+          employee,
+          ...calculateAnnualLeaveBalance(employee, hr.leaves, year)
+        }));
+        const knownEntitlements = values.filter((record) => record.entitlement !== null);
+        headers = ["الموظف","القسم","السنة","الاستحقاق السنوي","إجازات سنوية معتمدة","المتبقي","طلبات سنوية معلقة"];
+        rows = values.map((record) => <tr key={record.employee.id}>
+          <td>{String(record.employee.name || record.employee.code || "—")}</td>
+          <td>{String(record.employee.department || "—")}</td>
+          <td>{record.year}</td>
+          <td>{record.entitlement === null ? "غير محدد" : record.entitlement}</td>
+          <td>{record.approvedDays}</td>
+          <td>{record.remainingDays === null ? "غير محدد" : record.remainingDays}</td>
+          <td>{record.pendingDays}</td>
+        </tr>);
+        csvRows = values.map((record) => [
+          String(record.employee.name || record.employee.code || ""),
+          String(record.employee.department || ""),
+          record.year,
+          record.entitlement === null ? "غير محدد" : record.entitlement,
+          record.approvedDays,
+          record.remainingDays === null ? "غير محدد" : record.remainingDays,
+          record.pendingDays
+        ]);
+        summary = [
+          ["السنة", year],
+          ["عدد الموظفين", values.length],
+          ["موظفون باستحقاق مسجل", knownEntitlements.length],
+          ["إجمالي الاستحقاق السنوي", sum(knownEntitlements.map((record) => Number(record.entitlement)))],
+          ["إجمالي الإجازات السنوية المعتمدة", sum(values.map((record) => record.approvedDays))],
+          ["إجمالي الرصيد المتبقي", sum(knownEntitlements.map((record) => Number(record.remainingDays)))],
+          ["الطلبات السنوية المعلقة", sum(values.map((record) => record.pendingDays))]
+        ];
       } else if (report === "hr_advances_summary" || report === "hr_advances_detailed" || report === "hr_advances") {
         const records = hr.loans.filter((record) => inRange(String(record.date || "")) && employeeInBranch(String(record.employeeId || "")));
         const values = records.map((record) => ({...record,remaining:Math.max(0,Number(record.amount || 0)-Number(record.paid || 0))}));
@@ -5287,9 +5312,11 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           <nav className="erp-tabs" aria-label="أقسام التقارير">{reportGroups.map((group)=><button key={group.key} type="button" className={"erp-tab "+(category===group.key?"active":"")} onClick={()=>selectCategory(group.key)}>{group.label}</button>)}</nav>
           <div className="erp-tabs" aria-label="أنواع التقارير">{activeReportGroup.reports.map((entry)=><button key={entry.key} type="button" className={"erp-tab "+(report===entry.key?"active":"")} onClick={()=>selectReport(entry.key)}>{entry.label}</button>)}</div>
           {(!hrReport || report !== "hr_hub") && <>
-            <Field label="الفترة"><SelectInput value={period} onChange={(e)=>{const value=e.target.value;setPeriod(value);if(value==="month"){const date=today();setFrom(date.slice(0,7)+"-01");setTo(date);}else{setFrom("");setTo("");}}}><option value="month">الشهر الحالي</option><option value="custom">مخصص</option></SelectInput></Field>
-            <Field label="من تاريخ"><TextInput type="date" value={from} onChange={(e)=>{setFrom(e.target.value);setPeriod("custom");}} /></Field>
-            <Field label="إلى تاريخ"><TextInput type="date" value={to} onChange={(e)=>{setTo(e.target.value);setPeriod("custom");}} /></Field>
+            {report === "hr_leave_balances" ? <Field label="سنة رصيد الإجازات"><SelectInput value={leaveBalanceYear} onChange={(e)=>setLeaveBalanceYear(e.target.value)}>{leaveBalanceYears.map((year)=><option key={year} value={year}>{year}</option>)}</SelectInput></Field> : <>
+              <Field label="الفترة"><SelectInput value={period} onChange={(e)=>{const value=e.target.value;setPeriod(value);if(value==="month"){const date=today();setFrom(date.slice(0,7)+"-01");setTo(date);}else{setFrom("");setTo("");}}}><option value="month">الشهر الحالي</option><option value="custom">مخصص</option></SelectInput></Field>
+              <Field label="من تاريخ"><TextInput type="date" value={from} onChange={(e)=>{setFrom(e.target.value);setPeriod("custom");}} /></Field>
+              <Field label="إلى تاريخ"><TextInput type="date" value={to} onChange={(e)=>{setTo(e.target.value);setPeriod("custom");}} /></Field>
+            </>}
             <Field label="الفرع"><SelectInput value={branchId} onChange={(e)=>setBranchId(e.target.value)}><option value="all">كل الفروع</option>{activeBranches.map((b)=><option key={b.id} value={b.id}>{b.n}</option>)}</SelectInput></Field>
           </>}
           {hrReport && report!=="hr_hub" && <>
@@ -5310,7 +5337,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         {report === "tax_report" && <p className="erp-muted">هذا كشف استرشادي لقيم الضريبة المسجلة في المستندات المحفوظة، ويعرض أثر المرتجعات بالسالب. لا يحل محل الإقرار الضريبي أو مراجعة المعالجة الضريبية المعتمدة.</p>}
         {report === "trial_balance" && <p className="erp-muted">يعتمد التقرير على القيود المرحلة للحسابات غير النقدية وعلى سجل حركة الخزائن والبنوك والمحافظ للحسابات النقدية. بعض الحركات التشغيلية القديمة قد لا يكون لها قيد مقابل مستقل؛ لذلك لا يُعد التقرير ميزانًا قانونيًا مكتملًا قبل استكمال ترحيل جميع تلك الحركات.</p>}
         {report === "balance_sheet" && <p className="erp-muted">المركز المالي يجمع أرصدة النقدية والعملاء والموردين والمخزون التشغيلي مع أرصدة الحسابات المرحلة حتى التاريخ المحدد. قيمة المخزون تقديرية بالتكلفة الحالية، وأي فرق ظاهر يحتاج تسوية أو استكمال أرصدة افتتاحية؛ لا يتم إخفاؤه بإضافة رقم موازن تلقائي.</p>}
-        {report === "hr_leave_balances" && <p className="erp-muted">يُحسب المتبقي من استحقاق الإجازة السنوي المسجل لكل موظف، ويُخصم منه المعتمد فقط والمحدد عليه الخصم من الرصيد. الموظف الذي لم يُحدد له استحقاق يظهر رصيده «غير محدد».</p>}{report.startsWith("hr_advances") && <p className="erp-muted">المتبقي محسوب من قيمة السلفة ناقص المبالغ المسددة المسجلة؛ بيانات السداد الفعلية تُحدّث من شاشة السلف والقروض.</p>}
+        {report === "hr_leave_balances" && <p className="erp-muted">يُحسب المتبقي من الاستحقاق السنوي المسجل لكل موظف بعد خصم الإجازات المعتمدة التي تحمل خيار «خصم من الرصيد السنوي». الطلبات المعلقة والإجازات غير المخصومة تظهر منفصلة ولا تُخصم من الرصيد.</p>}{report.startsWith("hr_advances") && <p className="erp-muted">المتبقي محسوب من قيمة السلفة ناقص المبالغ المسددة المسجلة؛ بيانات السداد الفعلية تُحدّث من شاشة السلف والقروض.</p>}
         <DataTable headers={headers}>{rows || <Empty>لا توجد بيانات مطابقة.</Empty>}</DataTable>
       </Panel>
       {templateOpen && <div className="erp-modal-backdrop"><div className="erp-modal"><h3>اختر قالب المستند</h3><Field label="القالب"><SelectInput value={template} onChange={(e)=>setTemplate(e.target.value)}><option>قالب عام عربي</option></SelectInput></Field><div className="erp-form-actions"><Action kind="secondary" onClick={()=>setTemplateOpen(false)}>إلغاء</Action><Action onClick={()=>{
