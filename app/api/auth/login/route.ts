@@ -64,6 +64,9 @@ export async function POST(request: Request) {
       }
     }
 
+    if (user?.accountBlocked === true) return NextResponse.json(
+      { error: String(user.accountBlockedReason || "تم إيقاف حساب المؤسسة بواسطة مالك النظام.") }, { status: 403 }
+    );
     if (user?.active === false) return NextResponse.json(
       { error: "تم إيقاف هذا الحساب. تواصل مع مدير المنشأة." }, { status: 403 }
     );
