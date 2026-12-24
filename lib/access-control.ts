@@ -53,6 +53,10 @@ export function permissionModuleForOperation(operation: ShopOperation, snapshot?
   const hrKind = String(operation.payload?.kind || "");
   if (operation.type.startsWith("hrms.payroll.") || ((operation.type === "hrms.save" || operation.type === "hrms.status") && ["payroll", "rewards"].includes(hrKind))) return "المرتبات";
   if (operation.type.startsWith("commission.")) return "العمولات";
+  if (operation.type === "item.save") {
+    const item = operation.payload?.item && typeof operation.payload.item === "object" ? operation.payload.item as Record<string, unknown> : {};
+    if (String(item.code || "").startsWith("BKG-") && String(item.cat || "") === "خدمات الحجوزات") return "إدارة الحجوزات";
+  }
   if (operation.type === "voucher.create") {
     const voucher = operation.payload?.voucher && typeof operation.payload.voucher === "object" ? operation.payload.voucher as Record<string, unknown> : {};
     if (voucher.shiftId) return "نقاط البيع";
