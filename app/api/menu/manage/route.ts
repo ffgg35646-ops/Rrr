@@ -180,10 +180,10 @@ export async function POST(request: Request) {
     const id = String(body.id || "");
     const driver = String(body.driver || "").trim().slice(0, 100);
     if (!id || !driver) return NextResponse.json({ error: "أدخل اسم الطيار." }, { status: 400 });
-    const order = await db.collection("menu_orders").findOne({ _id: id, storeId });
+    const order = await db.collection<{ _id: string; storeId: string } & Record<string, unknown>>("menu_orders").findOne({ _id: id, storeId });
     if (!order) return NextResponse.json({ error: "الطلب غير موجود." }, { status: 404 });
     if (!access.privileged && access.branchId !== "*" && String(order.branchId || "") !== access.branchId) return NextResponse.json({ error: "لا يمكنك إدارة طلب تابع لفرع آخر." }, { status: 403 });
-    await db.collection("menu_orders").updateOne({ _id: id, storeId }, { $set: { driver, driverAssignedAt: new Date(), updatedAt: new Date() } });
+    await db.collection<{ _id: string; storeId: string } & Record<string, unknown>>("menu_orders").updateOne({ _id: id, storeId }, { $set: { driver, driverAssignedAt: new Date(), updatedAt: new Date() } });
     return NextResponse.json({ ok: true, driver });
   }
 
