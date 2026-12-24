@@ -69,7 +69,15 @@ export async function POST(request: Request) {
       ? requestedStart
       : now;
     const key = licenseDeviceKey(platform, deviceId);
-    const existing = await devices.findOne({ _id: key });
+    const existing = await devices.findOne({ _id: key }) ||
+      (platform === "web" && session?.accountId && session?.storeId
+        ? await devices.findOne({
+            platform: "web",
+            accountId: String(session.accountId),
+            storeId: String(session.storeId),
+            activatedAt: { $exists: true }
+          }, { sort: { activatedAt: 1, lastSeenAt: -1 } })
+        : null);
     const deviceSecretHash = platform === "windows" ? hashSecret(deviceSecret) : undefined;
     if (existing?.deviceSecretHash && deviceSecretHash && existing.deviceSecretHash !== deviceSecretHash) {
       return licenseJson(request, { error: "سر هوية هذا الجهاز غير مطابق للتسجيل السابق." }, { status: 403 });
@@ -88,10 +96,16 @@ export async function POST(request: Request) {
           ...(linkedDevice ? { accountId: linkedDevice.accountId, storeId: linkedDevice.storeId } : {})
         },
         $setOnInsert: {
-          firstSeenAt: initialTrialStart,
-          trialStartedAt: initialTrialStart,
-          trialEndsAt: new Date(initialTrialStart.getTime() + trialMs),
-          status: "trial"
+          firstSeenAt: existing?.firstSeenAt || initialTrialStart,
+          trialStartedAt: existing?.trialStartedAt || initialTrialStart,
+          trialEndsAt: existing?.trialEndsAt || new Date(initialTrialStart.getTime() + trialMs),
+          ...(existing?.activatedAt ? { activatedAt: existing.activatedAt } : {}),
+          ...(existing?.activationCodeId ? { activationCodeId: existing.activationCodeId } : {}),
+          ...(existing?.linkStatus ? { linkStatus: existing.linkStatus } : {}),
+          ...(existing?.linkedAt ? { linkedAt: existing.linkedAt } : {}),
+          ...(existing?.blockedAt ? { blockedAt: existing.blockedAt } : {}),
+          ...(existing?.blockedReason ? { blockedReason: existing.blockedReason } : {}),
+          status: existing?.status || "trial"
         }
       },
       { upsert: true }
