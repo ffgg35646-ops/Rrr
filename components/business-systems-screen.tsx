@@ -402,6 +402,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       "module-10": { marketer:["module-08","name"] },
     }
   };
+  const bookingSettings = (allData["custom-bookings"]?.["module-02"] || [])[0] || {};
   const baseActiveFields = selected && moduleIndex >= 0 ? (moduleFields[selected.key]?.[moduleIndex] || selected.fields) : [];
   const activeFields = selected && activeModuleDef ? baseActiveFields.map((field) => {
     const reference = dynamicFieldRefs[selected.key]?.[activeModuleDef.key]?.[field.key];
@@ -411,7 +412,8 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     }
     const options = (allData[selected.key]?.[reference[0]] || [])
       .map((row) => String(row[reference[1]] || "").trim()).filter(Boolean);
-    return options.length ? { ...field, options: [...new Set(options)] } : field;
+    const customLabel = selected.key === "custom-bookings" ? (activeModuleDef.key === "module-03" && field.key === "name" ? String(bookingSettings.customerLabel || "") : activeModuleDef.key === "module-04" && field.key === "name" ? String(bookingSettings.resourceLabel || "") : activeModuleDef.key === "module-05" && field.key === "name" ? String(bookingSettings.serviceLabel || "") : "");
+    return { ...field, ...(options.length ? { options: [...new Set(options)] } : {}), ...(customLabel ? { label: customLabel } : {}) };
   }) : baseActiveFields;
   const coreWorkflowLinks = selected?.key === "custom-bookings" ? ({
     "module-03": [{ label: "فتح سجل العملاء الرئيسي", page: "العملاء" }],
@@ -432,7 +434,8 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     "module-04": [{ label: "فتح شاشة الدفع والتحصيل", page: "نقاط البيع" }],
     "module-05": [{ label: "عرض فواتير البيع", page: "المبيعات" }, { label: "عرض مرتجعات البيع", page: "مرتجع مبيعات" }]
   } as Record<string, Array<{ label: string; page: string }>>) : null;
-  const rows = selected && activeModuleDef ? (selected.key === "custom-bookings" && activeModuleDef.key === "module-06" ? [...(allData[selected.key]?.["module-06"] || []), ...(allData[selected.key]?.["module-01"] || []).filter((legacy) => !(allData[selected.key]?.["module-06"] || []).some((current) => current.id === legacy.id))] : Array.isArray(allData[selected.key]?.[activeModuleDef.key]) ? allData[selected.key][activeModuleDef.key] : EMPTY_ROWS) : EMPTY_ROWS;
+  const bookingRows = [...(allData["custom-bookings"]?.["module-06"] || []), ...(allData["custom-bookings"]?.["module-01"] || []).filter((legacy) => !(allData["custom-bookings"]?.["module-06"] || []).some((current) => current.id === legacy.id))];
+  const rows = selected && activeModuleDef ? (selected.key === "custom-bookings" && activeModuleDef.key === "module-06" ? bookingRows : Array.isArray(allData[selected.key]?.[activeModuleDef.key]) ? allData[selected.key][activeModuleDef.key] : EMPTY_ROWS) : EMPTY_ROWS;
   const isRestaurantOrder = selected?.key === "restaurant" && ["module-04", "module-05"].includes(activeModuleDef?.key || "");
   const restaurantMenu = allData.restaurant?.["module-03"] || [];
   const availableRestaurantMenu = useMemo(() => restaurantMenu.filter((item) => String(item.available || "نعم") !== "لا"), [restaurantMenu]);
@@ -540,6 +543,11 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     finally { setBusy(false); }
   };
   const filteredRows = useMemo(() => rows.filter((row) => !query || Object.values(row).some((value) => String(value ?? "").toLowerCase().includes(query.toLowerCase()))), [rows, query]);
+  const visibleFields = selected?.key === "custom-bookings" && activeModuleDef?.key === "module-06" ? activeFields.filter((field) => ["bookingNo","customer","service","resource","date","time","status","total","remaining"].includes(field.key)) : activeFields.slice(0, 6);
+  const bookingInvoices = snapshot.docs.filter((doc) => doc.name === "المبيعات" && doc.status !== "cancelled" && doc.sourceSystem === activityScopeKey && String(doc.notes || "").includes("حجز رقم"));
+  const bookingRevenue = bookingInvoices.reduce((sum, doc) => sum + Number(doc.total || 0), 0);
+  const bookingCollected = bookingInvoices.reduce((sum, doc) => sum + bookingPaidAmount(doc), 0);
+  const bookingOutstanding = bookingInvoices.reduce((sum, doc) => sum + Math.max(0, Number(doc.total || 0) - bookingPaidAmount(doc)), 0);
   const isReportModule = Boolean(activeModuleDef && /تقارير|التقارير/.test(activeModuleDef.label));
   const liveReport = useMemo(() => {
     if (!selected || !isReportModule) return null;
