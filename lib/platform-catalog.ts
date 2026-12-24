@@ -320,7 +320,7 @@ export function pagesForDomain(catalogValue: unknown, domainKey: string, customD
       entry.name.trim().toLocaleLowerCase() === name ||
       (entry.aliases || []).some((alias) => alias.trim().toLocaleLowerCase() === name)
     ));
-    return new Set([...(rule?.pageIds || []), "page:الحجوزات"]);
+    return new Set(rule ? [...(rule.pageIds || []), "page:الحجوزات"] : []);
   }
   const system = catalog.systems.find((entry) => entry.key === domainKey && entry.enabled);
   return new Set(system?.pageIds || []);
