@@ -4,7 +4,7 @@ import { formatMoney } from "@/lib/shop-data";
 type Variant={id:string;name:string;price:number;stock:number};
 type Addon={id:string;name:string;price:number};
 type Item={id:string;name:string;description:string;imageUrl:string;category:string;price:number;unit:string;stock:number;available:boolean;addons:Addon[];variants:Variant[]};
-type Menu={title:string;phone:string;address:string;branchName?:string;currencyCode?:string;logoUrl?:string;coverUrl?:string;primaryColor?:string;acceptingOrders?:boolean;openingHours?:string;openingTime?:string;closingTime?:string;scheduleEnabled?:boolean;serviceModes?:{dineIn:boolean;pickup:boolean;delivery:boolean};tables:Array<{id:string;name:string}>;deliveryZones:Array<{id:string;name:string;fee:number;minimum:number}>;promotions:Array<{id:string;title:string;code:string;kind:string;value:number}>};
+type Menu={title:string;phone:string;address:string;language?:string;branchName?:string;currencyCode?:string;logoUrl?:string;coverUrl?:string;primaryColor?:string;acceptingOrders?:boolean;openingHours?:string;openingTime?:string;closingTime?:string;scheduleEnabled?:boolean;serviceModes?:{dineIn:boolean;pickup:boolean;delivery:boolean};tables:Array<{id:string;name:string}>;deliveryZones:Array<{id:string;name:string;fee:number;minimum:number}>;promotions:Array<{id:string;title:string;code:string;kind:string;value:number}>};
 type Line={itemId:string;variantId?:string;quantity:number;addons:Addon[];note:string};
 export default function PublicMenu({params}:{params:Promise<{slug:string}>}) {
  const [slug,setSlug]=useState("");const [menu,setMenu]=useState<Menu|null>(null);const [items,setItems]=useState<Item[]>([]);
