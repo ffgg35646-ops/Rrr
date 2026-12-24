@@ -847,6 +847,8 @@ test("booking page access does not bypass separate sales, customer, product or t
   assert.equal(canApplyOperation(snapshot, access, receipt), false);
   snapshot.systemSettings.roles[0].permissions["المبيعات"] = { view: true, add: true, edit: true, delete: false };
   snapshot.systemSettings.roles[0].permissions["الخزينة والبنوك"] = { view: true, add: true, edit: true, delete: false };
+  snapshot.systemSettings.roles[0].pages["إضافة فاتورة"] = true;
+  snapshot.systemSettings.roles[0].pages["الخزينة"] = true;
   assert.equal(canApplyOperation(snapshot, access, invoice), true);
   assert.equal(canApplyOperation(snapshot, access, receipt), true);
   const otherBranchBooking = operation("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-06", record: { id: "booking-3", branchId: "branch-other" } });
