@@ -256,7 +256,7 @@ export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
     return [...new Set(["page:الرئيسية", ...enabledSharedPageIds, ...requestedIds])];
   };
   const normaliseCustomAssignedPageIds = (candidate: unknown): string[] => {
-    const rawIds = Array.isArray(candidate) ? candidate.filter((id): id is string => typeof id === "string") : [];
+    const rawIds = Array.isArray(candidate) ? candidate.filter((id): id is string => typeof id === "string" && id !== "page:المنيو الإلكتروني") : [];
     const specializedPageIds = pages.filter((page) => page.group === "الأنظمة المتخصصة" && page.enabled !== false).map((page) => page.id);
     const selectedSpecialized = rawIds.filter((id) => specializedPageIds.includes(id));
     // Older catalogue versions automatically persisted every specialty for every
