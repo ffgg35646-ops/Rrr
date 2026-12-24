@@ -16,7 +16,7 @@ contextBridge.exposeInMainWorld("rrrDesktop", {
   retryPrintJob: (jobId) => ipcRenderer.invoke("rrr:print:queue:retry", { jobId }),
   removePrintJob: (jobId) => ipcRenderer.invoke("rrr:print:queue:remove", { jobId }),
   printPdf: (payload) => ipcRenderer.invoke("rrr:print:pdf-file", payload || {}),
-  saveCurrentPagePdf: () => ipcRenderer.invoke("rrr:print:pdf"),
+  saveCurrentPagePdf: (options) => ipcRenderer.invoke("rrr:print:pdf", options || {}),
   printRaw: (payload) => ipcRenderer.invoke("rrr:print:raw", payload || {}),
   openCashDrawer: (payload) => ipcRenderer.invoke("rrr:drawer:kick", payload || {}),
   getAppVersion: () => ipcRenderer.invoke("rrr:get-app-version"),
