@@ -1027,7 +1027,7 @@ test("business management is a selectable domain inside the specialized-systems 
   assert.match(app, /"الموارد البشرية": HRMS_NAVIGATION_PAGES/);
   assert.doesNotMatch(app, /"الموارد البشرية": \["نظام إدارة الموارد البشرية \(HRMS\)"\]/);
   assert.match(app, /domainPageIds\.has\("page:" \+ system\.targetPage\)/);
-  assert.match(app, /setActivePage\(selectedDomain\?\.targetPage \|\| "الرئيسية"\)/);
+  assert.match(app, /setActivePage\("الرئيسية"\)/);
 });
 
 test("invoice cancellation uses an in-app reason dialog and errors are broadcast above dialogs", () => {
@@ -1046,13 +1046,13 @@ test("invoice cancellation uses an in-app reason dialog and errors are broadcast
 });
 
 
-test("login and browser refresh always restore the dashboard while domain changes open their configured start page", () => {
+test("login, browser refresh and domain changes return to the dashboard", () => {
   const app = read("../app/page.tsx");
   assert.match(app, /const getDomainLandingPage =/);
   assert.match(app, /const startupCatalog = savedCatalog\?\.value \? normalisePlatformCatalog\(savedCatalog\.value\) : DEFAULT_PLATFORM_CATALOG/);
   assert.match(app, /setAuth\(restoredSession\);\s*\/\/ Always return to the dashboard after a browser refresh\.\s*setActivePage\("الرئيسية"\);/);
   assert.doesNotMatch(app, /if \(landing\) setActivePage\("الرئيسية"\)/);
-  assert.match(app, /setActivePage\(selectedDomain\?\.targetPage \|\| "الرئيسية"\)/);
+  assert.match(app, /setShowDomainChooser\(false\);\s*setActivePage\("الرئيسية"\)/);
 });
 
 test("messages from specialized, management, approvals and settings screens reach the global overlay", () => {

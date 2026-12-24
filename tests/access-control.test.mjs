@@ -818,3 +818,115 @@ test("POS-only cashiers receive branch treasury routing references and only sess
   assert.deepEqual(restricted.financeAccounts, []);
 });
 
+
+test("custom bookings require the dedicated bookings page permission and specialized-system access", () => {
+  const snapshot = configuredSnapshot();
+  snapshot.systemSettings.roles[0].permissions["إدارة الحجوزات"] = { view: true, add: true, edit: true, delete: false };
+  snapshot.systemSettings.roles[0].pages = { "الحجوزات": true };
+  const saveBooking = operation("business.record.save", {
+    systemKey: "custom-bookings", moduleKey: "module-06",
+    record: { id: "booking-1", branchId: "branch-main", bookingNo: "BK-1" }
+  });
+  assert.equal(canApplyOperation(snapshot, access, saveBooking), true);
+  snapshot.systemSettings.roles[0].pages["الحجوزات"] = false;
+  assert.equal(canApplyOperation(snapshot, access, saveBooking), false);
+  snapshot.systemSettings.roles[0].pages["الحجوزات"] = true;
+  snapshot.systemSettings.roles[0].permissions["إدارة الحجوزات"].add = false;
+  assert.equal(canApplyOperation(snapshot, access, saveBooking), false);
+});
+
+test("booking page access does not bypass separate sales, customer, product or treasury permissions", () => {
+  const snapshot = configuredSnapshot();
+  snapshot.systemSettings.roles[0].permissions["إدارة الحجوزات"] = { view: true, add: true, edit: true, delete: false };
+  snapshot.systemSettings.roles[0].pages = { "الحجوزات": true };
+  const booking = operation("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-06", record: { id: "booking-2", branchId: "branch-main" } });
+  const invoice = operation("invoice.create", { invoice: { id: "booking-invoice", name: "المبيعات", branchId: "branch-main", cart: [], total: 1 } });
+  const receipt = operation("voucher.create", { voucher: { id: "booking-receipt", type: "قبض من عميل", branchId: "branch-main" } });
+  const customer = operation("party.save", { party: { id: "booking-customer", n: "عميل الحجز", branchId: "branch-main" } });
+  const product = operation("item.save", { item: { id: "item-1", code: "100", n: "صنف", bar: "", cat: "", unit: "قطعة", cost: 1, price: 2, min: 0, stock: { "branch-main": 1 } } });
+  const bookingServiceItem = operation("item.save", { item: {
+    id: "booking-service", code: "BKG-BOOK-1", n: "خدمة حجز", cat: "خدمات الحجوزات",
+    kind: "service", cost: 0, price: 100, stock: { "branch-main": 0 }
+  } });
+  const permissions = snapshot.systemSettings.roles[0].permissions;
+  permissions["المبيعات"] = { view: false, add: false, edit: false, delete: false };
+  permissions["العملاء"] = { view: false, add: false, edit: false, delete: false };
+  permissions["المنتجات"] = { view: false, add: false, edit: false, delete: false };
+  permissions["الخزينة والبنوك"] = { view: false, add: false, edit: false, delete: false };
+  snapshot.systemSettings.roles[0].pages["إضافة فاتورة"] = false;
+  snapshot.systemSettings.roles[0].pages["الخزينة"] = false;
+  assert.equal(canApplyOperation(snapshot, access, booking), true);
+  assert.equal(permissionModuleForOperation(bookingServiceItem, snapshot), "إدارة الحجوزات");
+  assert.equal(canApplyOperation(snapshot, access, bookingServiceItem), true);
+  assert.equal(canAccessBranchOperation(snapshot, access, bookingServiceItem), true);
+  assert.equal(canApplyOperation(snapshot, access, invoice), false);
+  assert.equal(canApplyOperation(snapshot, access, receipt), false);
+  assert.equal(canApplyOperation(snapshot, access, customer), false);
+  assert.equal(canApplyOperation(snapshot, access, product), false);
+  permissions["المبيعات"] = { view: true, add: true, edit: true, delete: false };
+  permissions["الخزينة والبنوك"] = { view: true, add: true, edit: true, delete: false };
+  snapshot.systemSettings.roles[0].pages["إضافة فاتورة"] = true;
+  snapshot.systemSettings.roles[0].pages["الخزينة"] = true;
+  assert.equal(canApplyOperation(snapshot, access, invoice), true);
+  assert.equal(canApplyOperation(snapshot, access, receipt), true);
+  assert.equal(canApplyOperation(snapshot, access, customer), false);
+  assert.equal(canApplyOperation(snapshot, access, product), false);
+  permissions["العملاء"] = { view: true, add: true, edit: true, delete: false };
+  permissions["المنتجات"] = { view: true, add: true, edit: true, delete: false };
+  snapshot.systemSettings.roles[0].pages["العملاء والموردون"] = true;
+  snapshot.systemSettings.roles[0].pages["المنتجات"] = true;
+  assert.equal(canApplyOperation(snapshot, access, customer), true);
+  assert.equal(canApplyOperation(snapshot, access, product), true);
+  const otherBranchBooking = operation("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-06", record: { id: "booking-3", branchId: "branch-other" } });
+  assert.equal(canAccessBranchOperation(snapshot, access, otherBranchBooking), false);
+  snapshot.businessSystems = {
+    ...snapshot.businessSystems,
+    "custom-bookings": {
+      ...(snapshot.businessSystems?.["custom-bookings"] || {}),
+      "module-06": [{ id: "booking-other-branch", branchId: "branch-other" }]
+    }
+  };
+  const updateOtherBranchBooking = operation("business.record.save", {
+    systemKey: "custom-bookings", moduleKey: "module-06", record: { id: "booking-other-branch", status: "مؤكد" }
+  });
+  assert.equal(canAccessBranchOperation(snapshot, access, updateOtherBranchBooking), false);
+  const moveOtherBranchBooking = operation("business.record.save", {
+    systemKey: "custom-bookings", moduleKey: "module-06",
+    record: { id: "booking-other-branch", branchId: "branch-main", status: "مؤكد" }
+  });
+  assert.equal(canAccessBranchOperation(snapshot, access, moveOtherBranchBooking), false);
+  const deleteOtherBranchBooking = operation("business.record.delete", {
+    systemKey: "custom-bookings", moduleKey: "module-06", recordId: "booking-other-branch"
+  });
+  assert.equal(canAccessBranchOperation(snapshot, access, deleteOtherBranchBooking), false);
+});
+
+test("booking configuration and resource setup have separate role permissions", () => {
+  const snapshot = configuredSnapshot();
+  const saveSettings = operation("business.record.save", {
+    systemKey: "custom-bookings", moduleKey: "module-02",
+    record: { id: "booking-settings", branchId: "branch-main" }
+  });
+  const saveResource = operation("business.record.save", {
+    systemKey: "custom-bookings", moduleKey: "module-04",
+    record: { id: "booking-resource", branchId: "branch-main" }
+  });
+  assert.equal(permissionModuleForOperation(saveSettings, snapshot), "إعدادات الحجوزات");
+  assert.equal(permissionModuleForOperation(saveResource, snapshot), "موارد الحجوزات");
+  snapshot.systemSettings.roles[0].pages = { "الحجوزات": true };
+  snapshot.systemSettings.roles[0].permissions["إدارة الحجوزات"] = { view: true, add: true, edit: true, delete: false };
+  assert.equal(canApplyOperation(snapshot, access, saveSettings), false);
+  snapshot.systemSettings.roles[0].permissions["إعدادات الحجوزات"] = { view: true, add: true, edit: true, delete: false };
+  assert.equal(canApplyOperation(snapshot, access, saveSettings), true);
+});
+
+test("generated non-stock booking service items use booking permissions instead of general product permissions", () => {
+  const snapshot = configuredSnapshot();
+  snapshot.systemSettings.roles[0].pages = { "الحجوزات": true };
+  snapshot.systemSettings.roles[0].permissions["إدارة الحجوزات"] = { view: true, add: true, edit: true, delete: false };
+  const generatedService = operation("item.save", {
+    item: { id: "booking-service", code: "BKG-BK-1", cat: "خدمات الحجوزات", kind: "service", branchId: "branch-main" }
+  });
+  assert.equal(permissionModuleForOperation(generatedService, snapshot), "إدارة الحجوزات");
+  assert.equal(canApplyOperation(snapshot, access, generatedService), true);
+});

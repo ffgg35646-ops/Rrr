@@ -53,9 +53,23 @@ export function permissionModuleForOperation(operation: ShopOperation, snapshot?
   const hrKind = String(operation.payload?.kind || "");
   if (operation.type.startsWith("hrms.payroll.") || ((operation.type === "hrms.save" || operation.type === "hrms.status") && ["payroll", "rewards"].includes(hrKind))) return "المرتبات";
   if (operation.type.startsWith("commission.")) return "العمولات";
+  if (operation.type === "item.save") {
+    const item = operation.payload?.item && typeof operation.payload.item === "object" ? operation.payload.item as Record<string, unknown> : {};
+    if (String(item.code || "").startsWith("BKG-") && String(item.cat || "") === "خدمات الحجوزات") return "إدارة الحجوزات";
+  }
   if (operation.type === "voucher.create") {
     const voucher = operation.payload?.voucher && typeof operation.payload.voucher === "object" ? operation.payload.voucher as Record<string, unknown> : {};
     if (voucher.shiftId) return "نقاط البيع";
+  }
+  if (["business.record.save","business.record.delete"].includes(operation.type) && String(operation.payload?.systemKey || "") === "custom-bookings") {
+    const bookingModules: Record<string, string> = {
+      "module-02": "إعدادات الحجوزات", "module-03": "عملاء الحجوزات",
+      "module-04": "موارد الحجوزات", "module-05": "خدمات الحجوزات",
+      "module-06": "إدارة الحجوزات", "module-07": "باقات الحجوزات",
+      "module-08": "إدارة الحجوزات", "module-09": "إدارة الحجوزات",
+      "module-11": "اشتراكات الحجوزات"
+    };
+    return bookingModules[String(operation.payload?.moduleKey || "")] || "إدارة الحجوزات";
   }
   if (operation.type === "expense.create" && operation.payload?.shiftId) return "نقاط البيع";
   if (operation.type === "invoice.cancel" || operation.type === "invoice.replace") {
@@ -322,10 +336,28 @@ export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessC
       return Boolean(shift && branchMatches(shift.branchId) && (!payload.branchId || String(payload.branchId) === shift.branchId));
     }
   }
+  if (operation.type === "business.record.save" || operation.type === "business.record.delete") {
+    const systemKey = String(payload.systemKey || "");
+    const moduleKey = String(payload.moduleKey || "");
+    const incoming = nested("record");
+    const recordId = String(incoming.id || payload.recordId || payload.id || "");
+    const systems = snapshot.businessSystems && typeof snapshot.businessSystems === "object"
+      ? snapshot.businessSystems as Record<string, Record<string, Array<Record<string, unknown>>>>
+      : {};
+    const existing = (systems[systemKey]?.[moduleKey] || []).find((record) => String(record.id || "") === recordId);
+    const financeId = "business-finance:" + systemKey + ":" + recordId;
+    if (recordId && snapshot.expenses.some((entry) => entry.id === financeId)) return false;
+    const fallbackBranchId = snapshot.branches.find((branch) => branch.primary && !branch.off)?.id || snapshot.branches.find((branch) => !branch.off)?.id;
+    if (operation.type === "business.record.delete" && !existing) return false;
+    if (existing?.branchId && !branchMatches(existing.branchId)) return false;
+    if (incoming.branchId && !branchMatches(incoming.branchId)) return false;
+    if (!branchMatches(incoming.branchId || existing?.branchId || fallbackBranchId)) return false;
+  }
   const directBranch = payload.branchId || nested("invoice").branchId || nested("purchaseOrder").branchId ||
     nested("quote").branchId || nested("deliveryOrder").branchId || nested("order").branchId ||
     nested("request").branchId || nested("shift").branchId || nested("seller").branchId ||
-    nested("user").branchId || nested("party").branchId || nested("partner").branchId || nested("movement").branchId;
+    nested("user").branchId || nested("party").branchId || nested("partner").branchId || nested("movement").branchId ||
+    nested("record").branchId;
   if (directBranch && !branchMatches(directBranch)) return false;
   if (operation.type === "invoice.cancel" || operation.type === "invoice.replace") {
     const invoice = snapshot.docs.find((entry) => entry.id === String(payload.invoiceId || ""));
@@ -335,6 +367,11 @@ export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessC
   if (operation.type === "item.save") {
     const incoming = nested("item");
     const existing = snapshot.items.find((row) => row.id === String(incoming.id || ""));
+    const isBookingServiceItem = (item: Record<string, unknown>) =>
+      String(item.code || "").startsWith("BKG-") && String(item.cat || "") === "خدمات الحجوزات" &&
+      String(item.kind || "") === "service" && !Array.isArray(item.variants) &&
+      Object.values(item.stock && typeof item.stock === "object" ? item.stock as Record<string, unknown> : {}).every((quantity) => Number(quantity || 0) === 0);
+    if (isBookingServiceItem(incoming)) return !existing || isBookingServiceItem(existing);
     // Product details and variants are shared by all branches; branch users may only update their own stock quantities.
     if (!existing) return false;
     const stripStock = (value: Record<string, unknown>) => {
@@ -477,6 +514,10 @@ function operationPageForPermission(snapshot: ShopSnapshot, operation: ShopOpera
       ? operation.payload.invoice as Record<string, unknown> : {};
     return invoice.shiftId ? "نقاط البيع" : "إضافة فاتورة";
   }
+  if (type === "item.save") {
+    const item = operation.payload?.item && typeof operation.payload.item === "object" ? operation.payload.item as Record<string, unknown> : {};
+    if (String(item.code || "").startsWith("BKG-") && String(item.cat || "") === "خدمات الحجوزات") return "الحجوزات";
+  }
   if (type === "invoice.cancel" || type === "invoice.replace") {
     const invoice = snapshot.docs.find((entry) => entry.id === String(operation.payload?.invoiceId || ""));
     if (invoice?.shiftId) return "نقاط البيع";
@@ -522,7 +563,7 @@ function operationPageForPermission(snapshot: ShopSnapshot, operation: ShopOpera
       "law-office": "نظام إدارة مكاتب المحاماة", "spare-parts": "نظام إدارة قطع الغيار",
       salon: "نظام إدارة صالونات الحلاقة", "flight-booking": "نظام إدارة حجز الطيران",
       "driving-school": "نظام إدارة مدارس تعليم القيادة", restaurant: "نظام إدارة المطاعم",
-      cashier: "نظام الكاشير", "clothing-commerce": "نظام إدارة الملابس"
+      cashier: "نظام الكاشير", "clothing-commerce": "نظام إدارة الملابس", "custom-bookings": "الحجوزات"
     };
     return names[String(operation.payload?.systemKey || "")] || null;
   }
