@@ -61,7 +61,12 @@ export async function GET(request: Request) {
   return NextResponse.json({
     menu: menu ? {
       slug: menu.slug, title: menu.title, enabled: menu.enabled,
-      phone: menu.phone || "", address: menu.address || "", branchId: menu.branchId || ""
+      phone: menu.phone || "", address: menu.address || "", branchId: menu.branchId || "",
+      logoUrl: menu.logoUrl || "", coverUrl: menu.coverUrl || "", primaryColor: menu.primaryColor || "#6d28d9",
+      language: menu.language || "ar", acceptingOrders: menu.acceptingOrders !== false,
+      serviceModes: menu.serviceModes || { dineIn: true, pickup: true, delivery: true },
+      openingHours: menu.openingHours || "", tables: menu.tables || [], deliveryZones: menu.deliveryZones || [],
+      promotions: menu.promotions || [],
     } : null,
     orders: orders.map(({ _id, storeId, ...order }) => ({ id: String(_id), ...order }))
   }, { headers: { "Cache-Control": "no-store" } });
@@ -97,7 +102,38 @@ export async function POST(request: Request) {
     if (conflict) return NextResponse.json({ error: "الرابط مستخدم بالفعل." }, { status: 409 });
     await db.collection("public_menus").updateOne({ storeId }, { $set: {
       storeId, slug, title, branchId, enabled: body.enabled !== false,
-      phone: String(body.phone || "").slice(0, 40), address: String(body.address || "").slice(0, 200), updatedAt: new Date()
+      phone: String(body.phone || "").slice(0, 40), address: String(body.address || "").slice(0, 200),
+      logoUrl: String(body.logoUrl || "").slice(0, 1000), coverUrl: String(body.coverUrl || "").slice(0, 1000),
+      primaryColor: /^#[0-9a-fA-F]{6}$/.test(String(body.primaryColor || "")) ? String(body.primaryColor) : "#6d28d9",
+      language: body.language === "en" ? "en" : "ar",
+      acceptingOrders: body.acceptingOrders !== false,
+      serviceModes: {
+        dineIn: (body.serviceModes as Record<string, unknown> | undefined)?.dineIn !== false,
+        pickup: (body.serviceModes as Record<string, unknown> | undefined)?.pickup !== false,
+        delivery: (body.serviceModes as Record<string, unknown> | undefined)?.delivery !== false
+      },
+      openingHours: String(body.openingHours || "").slice(0, 300),
+      tables: Array.isArray(body.tables) ? (body.tables as Array<Record<string, unknown>>).slice(0, 200).map((table, index) => ({
+        id: String(table.id || "table-" + index).slice(0, 80),
+        name: String(table.name || "").trim().slice(0, 60),
+        active: table.active !== false
+      })).filter((table) => table.name) : [],
+      deliveryZones: Array.isArray(body.deliveryZones) ? (body.deliveryZones as Array<Record<string, unknown>>).slice(0, 100).map((zone, index) => ({
+        id: String(zone.id || "zone-" + index).slice(0, 80),
+        name: String(zone.name || "").trim().slice(0, 80),
+        fee: Math.max(0, Number(zone.fee || 0)),
+        minimum: Math.max(0, Number(zone.minimum || 0)),
+        active: zone.active !== false
+      })).filter((zone) => zone.name && Number.isFinite(zone.fee) && Number.isFinite(zone.minimum)) : [],
+      promotions: Array.isArray(body.promotions) ? (body.promotions as Array<Record<string, unknown>>).slice(0, 100).map((promo, index) => ({
+        id: String(promo.id || "promo-" + index).slice(0, 80),
+        title: String(promo.title || "").trim().slice(0, 100),
+        code: String(promo.code || "").trim().toUpperCase().slice(0, 30),
+        kind: promo.kind === "fixed" ? "fixed" : "percent",
+        value: Math.max(0, Number(promo.value || 0)),
+        active: promo.active !== false
+      })).filter((promo) => promo.title && Number.isFinite(promo.value)) : [],
+      updatedAt: new Date()
     } }, { upsert: true });
     return NextResponse.json({ ok: true, slug, branchId });
   }
