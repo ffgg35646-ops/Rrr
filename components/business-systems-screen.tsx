@@ -892,37 +892,54 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     const due = Math.max(0, Number(source.total || 0) - paid);
     const refundAmount = Math.round(paid * Math.max(0, Math.min(100, refundPercent)) / 100 * 100) / 100;
     const returnAmount = Math.round((due + refundAmount) * 100) / 100;
-    if (returnAmount <= 0.009) return { refundInvoiceId: "", refundAmount: 0 };
-    let paymentParts: Array<{ account: 0 | 1 | 2; amount: number; treasuryId: string; treasuryName: string }> = [];
-    if (refundAmount > 0.009) {
+    if (returnAmount <= 0.009) return { refundInvoiceId: "", refundVoucherId: "", refundAmount: 0 };
+    const voucherNote = "رد حجز/اشتراك · " + reason + " · " + source.id;
+    const existingReturn = snapshot.docs.find((doc) => doc.name === "مرتجع مبيعات" && doc.refId === source.id && doc.status !== "cancelled" && String(doc.notes || "") === reason);
+    const existingVoucher = snapshot.vouchers.find((voucher) => voucher.type === "رد لعميل" && !voucher.off && !voucher.cancelledAt && String(voucher.note || "") === voucherNote);
+    let treasury: (typeof snapshot.treasuries)[number] | undefined;
+    let account: 0 | 1 | 2 = 0;
+    if (refundAmount > 0.009 && !existingVoucher) {
       const choices = [
         { type: "cash", account: 0 as const, balance: Number(snapshot.balances[0] || 0) },
         { type: "bank", account: 1 as const, balance: Number(snapshot.balances[1] || 0) },
         { type: "wallet", account: 2 as const, balance: Number(snapshot.balances[2] || 0) }
       ];
-      const treasury = choices.map((choice) => ({ ...choice, treasury: snapshot.treasuries.find((entry) =>
+      const selected = choices.map((choice) => ({ ...choice, treasury: snapshot.treasuries.find((entry) =>
         entry.active && entry.issue && entry.branchId === String(source.branchId || "") && entry.type === choice.type && choice.balance >= refundAmount
       ) })).find((choice) => choice.treasury);
-      if (!treasury?.treasury) throw new Error("لا توجد خزينة أو حساب نشط يسمح بالصرف ورصيده يكفي لرد المبلغ حسب سياسة الإلغاء.");
-      paymentParts = [{ account: treasury.account, amount: refundAmount, treasuryId: treasury.treasury.id, treasuryName: treasury.treasury.name }];
+      if (!selected?.treasury) throw new Error("لا توجد خزينة أو حساب نشط يسمح بالصرف ورصيده يكفي لرد المبلغ حسب سياسة الإلغاء.");
+      treasury = selected.treasury;
+      account = selected.account;
     }
     const ratio = returnAmount / Math.max(0.01, Number(source.total || 0));
-    const refundInvoiceId = makeId();
-    const returnInvoice = {
-      id: refundInvoiceId, code: "RET-" + String(source.code || row.bookingNo || row.subscriptionNo || row.id),
-      name: "مرتجع مبيعات", partyId: source.partyId, branchId: source.branchId,
-      cart: source.cart.map((line) => ({ ...line, q: Number(line.q || 0) * ratio })),
-      disc: Number(source.disc || 0) * ratio, refId: source.id, sellerId: source.sellerId,
-      pay: -1, paymentParts, date: today(), hour: new Date().getHours(), createdAt: new Date().toISOString(),
-      sourceSystem: source.sourceSystem, taxAmount: Number(source.taxAmount || 0) * ratio,
-      taxIncludedAmount: Number(source.taxIncludedAmount || 0) * ratio,
-      invoiceDiscountAmount: Number(source.invoiceDiscountAmount || 0) * ratio,
-      settlementAmount: Number(source.settlementAmount || 0) * ratio,
-      shippingFee: Number(source.shippingFee || 0) * ratio,
-      notes: reason
-    };
-    await onCommit("invoice.create", { invoice: returnInvoice, autoCode: true });
-    return { refundInvoiceId, refundAmount };
+    const refundInvoiceId = existingReturn?.id || makeId();
+    if (!existingReturn) {
+      const returnInvoice = {
+        id: refundInvoiceId, code: "RET-" + String(source.code || row.bookingNo || row.subscriptionNo || row.id),
+        name: "مرتجع مبيعات", partyId: source.partyId, branchId: source.branchId,
+        cart: source.cart.map((line) => ({ ...line, q: Number(line.q || 0) * ratio })),
+        disc: Number(source.disc || 0) * ratio, refId: source.id, sellerId: source.sellerId,
+        pay: -1, date: today(), hour: new Date().getHours(), createdAt: new Date().toISOString(),
+        sourceSystem: source.sourceSystem, taxAmount: Number(source.taxAmount || 0) * ratio,
+        taxIncludedAmount: Number(source.taxIncludedAmount || 0) * ratio,
+        invoiceDiscountAmount: Number(source.invoiceDiscountAmount || 0) * ratio,
+        settlementAmount: Number(source.settlementAmount || 0) * ratio,
+        shippingFee: Number(source.shippingFee || 0) * ratio,
+        notes: reason
+      };
+      await onCommit("invoice.create", { invoice: returnInvoice, autoCode: true });
+    }
+    let refundVoucherId = existingVoucher?.id || "";
+    if (refundAmount > 0.009 && !existingVoucher && treasury) {
+      refundVoucherId = makeId();
+      const parts = [0,0,0].map((value,index) => index === account ? refundAmount : value);
+      await onCommit("voucher.create", { voucher: {
+        id: refundVoucherId, type: "رد لعميل", partyId: source.partyId, branchId: source.branchId,
+        parts, paymentLines: [{ account, amount: refundAmount, treasuryId: treasury.id, treasuryName: treasury.name }],
+        note: voucherNote, date: today()
+      } });
+    }
+    return { refundInvoiceId, refundVoucherId, refundAmount };
   };
   const cancelBooking = async (row: RecordRow) => {
     if (busy || String(row.status || "") === "ملغي") return;
@@ -930,7 +947,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     setBusy(true); setMessage("");
     try {
       const source = snapshot.docs.find((doc) => doc.id === String(row.invoiceId || ""));
-      let refundInvoiceId = "";
+      let refundInvoiceId = "", refundVoucherId = "";
       let refundAmount = 0;
       if (source && source.status !== "cancelled") {
         const minHours = Math.max(0, Number(bookingSettings.cancellationHours || 0));
@@ -944,6 +961,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
           "إلغاء حجز " + String(row.bookingNo || "") + (lateCancellation ? " · إلغاء متأخر" : ""),
           Number.isFinite(configuredPercent) ? configuredPercent : 0);
         refundInvoiceId = returned.refundInvoiceId;
+        refundVoucherId = returned.refundVoucherId;
         refundAmount = returned.refundAmount;
       }
       await onCommit("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-06", record: {
@@ -952,10 +970,10 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       await onCommit("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-09", record: {
         id: makeId(), branchId: bookingBranchId(row), bookingNo: String(row.bookingNo || ""), customer: String(row.customer || ""), date: today(),
         reason: "إلغاء الحجز وفق سياسة النشاط", refundAmount, refundMethod: "حساب الخزينة وفق السياسة",
-        voucherNo: refundInvoiceId, status: refundInvoiceId ? (refundAmount > 0 ? "مسترد" : "معتمد") : "معتمد",
+        voucherNo: refundVoucherId || refundInvoiceId, status: refundInvoiceId ? (refundAmount > 0 ? "مسترد" : "معتمد") : "معتمد",
         invoiceId: source?.id || "", refundInvoiceId, createdAt: new Date().toISOString()
       } });
-      setMessage(refundAmount > 0 ? "تم إلغاء الحجز وإنشاء مرتجع محاسبي ورد المبلغ المستحق حسب السياسة." : "تم إلغاء الحجز وتحديث رصيد العميل حسب سياسة الإلغاء وإعادة إتاحة الموعد.");
+      setMessage(refundAmount > 0 ? "تم إلغاء الحجز وإنشاء فاتورة مرتجع وسند صرف فعلي ورد المبلغ حسب السياسة." : "تم إلغاء الحجز وتسوية الفاتورة حسب سياسة الإلغاء وإعادة إتاحة الموعد.");
     } catch (error) { setMessage(getUserFacingError(error, "تعذر إلغاء الحجز أو رد المبلغ.")); }
     finally { setBusy(false); }
   };
@@ -969,10 +987,10 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     setBusy(true); setMessage("");
     try {
       const source = snapshot.docs.find((doc) => doc.id === String(row.invoiceId || ""));
-      let refundInvoiceId = "", refundAmount = 0;
+      let refundInvoiceId = "", refundVoucherId = "", refundAmount = 0;
       if (source && source.status !== "cancelled") {
         const returned = await createBookingReturnInvoice(source, row, "إلغاء اشتراك " + String(row.subscriptionNo || ""), Number(bookingSettings.refundPercent ?? 100));
-        refundInvoiceId = returned.refundInvoiceId; refundAmount = returned.refundAmount;
+        refundInvoiceId = returned.refundInvoiceId; refundVoucherId = returned.refundVoucherId; refundAmount = returned.refundAmount;
       }
       await onCommit("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-11", record: {
         ...row, branchId: bookingBranchId(row), status: "ملغي", refundInvoiceId, refundAmount, updatedAt: new Date().toISOString()
@@ -980,10 +998,10 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       await onCommit("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-09", record: {
         id: makeId(), branchId: bookingBranchId(row), bookingNo: String(row.subscriptionNo || ""), customer: String(row.customer || ""), date: today(),
         reason: "إلغاء اشتراك قبل استخدام الجلسات", refundAmount, refundMethod: "حساب الخزينة وفق السياسة",
-        voucherNo: refundInvoiceId, status: refundInvoiceId ? (refundAmount > 0 ? "مسترد" : "معتمد") : "معتمد",
+        voucherNo: refundVoucherId || refundInvoiceId, status: refundInvoiceId ? (refundAmount > 0 ? "مسترد" : "معتمد") : "معتمد",
         invoiceId: source?.id || "", refundInvoiceId, createdAt: new Date().toISOString()
       } });
-      setMessage(refundAmount > 0 ? "تم إلغاء الاشتراك وإنشاء مرتجع ورد المبلغ المحصل." : "تم إلغاء الاشتراك وتسوية الفاتورة دون مبلغ نقدي مسترد.");
+      setMessage(refundAmount > 0 ? "تم إلغاء الاشتراك وإنشاء فاتورة مرتجع وسند صرف ورد المبلغ المحصل." : "تم إلغاء الاشتراك وتسوية الفاتورة دون مبلغ نقدي مسترد.");
     } catch (error) { setMessage(getUserFacingError(error, "تعذر إلغاء الاشتراك.")); }
     finally { setBusy(false); }
   };
