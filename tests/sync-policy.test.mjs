@@ -1,10 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chunkSyncOperations, isAppendOnlyOperation } from "../lib/sync-policy.ts";
+import { chunkSyncOperations, isAppendOnlyOperation, isSyncDeviceIdentityMismatch } from "../lib/sync-policy.ts";
 import { createDefaultSnapshot } from "../lib/shop-data.ts";
 
 const makeOperation = (id, type = "invoice.create", payload = {}) => ({
   id, type, payload, baseVersion: 1, createdAt: "2026-12-14T10:00:00.000Z"
+});
+
+test("web browser client IDs are not compared with account-level license IDs", () => {
+  assert.equal(isSyncDeviceIdentityMismatch(undefined, "browser-local-client-id"), false);
+});
+
+test("registered Windows installation IDs remain bound to their sync session", () => {
+  assert.equal(isSyncDeviceIdentityMismatch("dev_registered_installation", "dev_registered_installation"), false);
+  assert.equal(isSyncDeviceIdentityMismatch("dev_registered_installation", "dev_other_installation"), true);
 });
 
 test("sync queues are split into ordered batches of at most 100 operations", () => {

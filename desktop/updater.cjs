@@ -7,7 +7,7 @@ const { app, dialog } = require("electron");
 
 const REPOSITORY = "ffgg35646-ops/Rrr";
 const RELEASES_API = "https://api.github.com/repos/" + REPOSITORY + "/releases/latest";
-const USER_AGENT = "RRR-Windows-Portable-Updater";
+const USER_AGENT = "RRR-Windows-Updater";
 const MAX_DOWNLOAD_BYTES = 700 * 1024 * 1024;
 
 function requestBuffer(address, redirects = 0) {
@@ -112,12 +112,40 @@ function schedulePortableReplacement(stagedExe, targetExe) {
   return { replacement, scriptPath };
 }
 
-async function checkForPortableUpdate(options = {}) {
-  const executable = process.env.PORTABLE_EXECUTABLE_FILE;
-  const executableDirectory = process.env.PORTABLE_EXECUTABLE_DIR;
-  if (process.platform !== "win32" || !executableDirectory || !executable ||
-      !fs.existsSync(executable) || !app.isPackaged) {
-    return { supported: false, reason: "not-portable" };
+function scheduleInstalledSetupUpdate(installerPath, executablePath) {
+  const scriptPath = path.join(path.dirname(installerPath), "apply-installed-update.ps1");
+  const script = [
+    "$ErrorActionPreference = 'Stop'",
+    "$rrrProcessId = " + process.pid,
+    "$rrrParentProcessId = " + process.ppid,
+    "$installer = " + quotePowerShell(installerPath),
+    "$target = " + quotePowerShell(executablePath),
+    "$installDir = " + quotePowerShell(path.dirname(executablePath)),
+    "$deadline = (Get-Date).AddMinutes(3)",
+    "while ((Get-Process -Id $rrrProcessId -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }",
+    "$parent = Get-WmiObject Win32_Process -Filter ('ProcessId=' + $rrrParentProcessId) -ErrorAction SilentlyContinue",
+    "if ($parent -and $parent.ExecutablePath -and ([IO.Path]::GetFullPath($parent.ExecutablePath) -ieq [IO.Path]::GetFullPath($target))) { Wait-Process -Id $rrrParentProcessId -ErrorAction SilentlyContinue }",
+    "$process = Start-Process -FilePath $installer -ArgumentList @('/S', ('/D=\"' + $installDir + '\"')) -Wait -PassThru",
+    "if ($process.ExitCode -ne 0) { exit $process.ExitCode }",
+    "if (-not (Test-Path -LiteralPath $target)) { exit 24 }",
+    "Start-Process -FilePath $target"
+  ].join("\r\n");
+  fs.writeFileSync(scriptPath, script, "utf8");
+  const child = spawn("powershell.exe", [
+    "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", scriptPath
+  ], { detached: true, windowsHide: true, stdio: "ignore", cwd: path.dirname(executablePath) });
+  child.on("error", (error) => console.error("Unable to start installed update helper:", error));
+  child.unref();
+}
+
+async function checkForWindowsUpdate(options = {}) {
+  const portableDirectory = process.env.PORTABLE_EXECUTABLE_DIR;
+  const portableExecutable = process.env.PORTABLE_EXECUTABLE_FILE;
+  const isPortable = Boolean(portableDirectory && portableExecutable && fs.existsSync(portableExecutable));
+  const executable = isPortable ? portableExecutable : process.execPath;
+  const executableDirectory = isPortable ? portableDirectory : path.dirname(executable);
+  if (process.platform !== "win32" || !app.isPackaged || !fs.existsSync(executable)) {
+    return { supported: false, reason: "not-packaged-windows" };
   }
 
   const current = (() => {
@@ -131,10 +159,13 @@ async function checkForPortableUpdate(options = {}) {
   }
 
   const assets = Array.isArray(release.assets) ? release.assets : [];
-  const portableAsset = assets.find((asset) => asset.name === "RRR-Windows-Portable.exe");
-  const checksumAsset = assets.find((asset) => asset.name === "RRR-Windows-Portable.exe.sha256");
-  if (!portableAsset || !portableAsset.browser_download_url || !checksumAsset || !checksumAsset.browser_download_url) {
-    throw new Error("الإصدار المنشور لا يحتوي على ملف البرنامج أو بصمة التحقق.");
+  const architecture = process.arch === "ia32" ? "ia32" : "x64";
+  const updateAsset = isPortable
+    ? assets.find((asset) => asset.name === "RRR-Windows-Portable.exe")
+    : assets.find((asset) => asset.name.startsWith("RRR-Windows-7-Offline-" + architecture + "-") && asset.name.endsWith("-Setup.exe"));
+  const checksumAsset = updateAsset && assets.find((asset) => asset.name === updateAsset.name + ".sha256");
+  if (!updateAsset || !updateAsset.browser_download_url || !checksumAsset || !checksumAsset.browser_download_url) {
+    throw new Error("الإصدار المنشور لا يحتوي على حزمة تحديث Windows المناسبة أو بصمة التحقق.");
   }
 
   const accepted = await dialog.showMessageBox(options.window || null, {
@@ -152,19 +183,20 @@ async function checkForPortableUpdate(options = {}) {
 
   const dataRoot = path.join(executableDirectory, "RRR-Data", "Updates");
   fs.mkdirSync(dataRoot, { recursive: true });
-  const staged = path.join(dataRoot, "portable-update-" + release.tag_name.replace(/[^a-zA-Z0-9_-]/g, "_") + ".exe");
+  const staged = path.join(dataRoot, (isPortable ? "portable-update-" : "setup-update-") + release.tag_name.replace(/[^a-zA-Z0-9_-]/g, "_") + ".exe");
   const [binary, checksumText] = await Promise.all([
-    requestBuffer(portableAsset.browser_download_url),
+    requestBuffer(updateAsset.browser_download_url),
     requestBuffer(checksumAsset.browser_download_url)
   ]);
   const expected = parseChecksum(checksumText.toString("utf8"));
   if (sha256(binary) !== expected) throw new Error("تم رفض التحديث: فشل التحقق من سلامة الملف (SHA-256).");
   fs.writeFileSync(staged, binary);
 
-  // Schedule replacement only after explicit approval; choosing "Later" never modifies the EXE.
-  schedulePortableReplacement(staged, executable);
+  // Install only after explicit approval. Both update paths keep the existing user-data folder.
+  if (isPortable) schedulePortableReplacement(staged, executable);
+  else scheduleInstalledSetupUpdate(staged, executable);
   app.quit();
-  return { supported: true, updateAvailable: true, downloaded: true, restarting: true };
+  return { supported: true, updateAvailable: true, downloaded: true, restarting: true, isPortable };
 }
 
-module.exports = { checkForPortableUpdate, parseChecksum, sha256 };
+module.exports = { checkForWindowsUpdate, parseChecksum, sha256 };

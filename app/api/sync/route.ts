@@ -5,7 +5,7 @@ import { getDb, getMongoClient } from "@/lib/mongodb";
 import { bearerToken, verifySession } from "@/lib/auth";
 import { getActiveDevice } from "@/lib/device-sync-auth";
 import { accountLicenseDeviceId, getLicenseAccessError } from "@/lib/license-device";
-import { isAppendOnlyOperation } from "@/lib/sync-policy";
+import { isAppendOnlyOperation, isSyncDeviceIdentityMismatch } from "@/lib/sync-policy";
 import { canApplyOperation, canAccessHRMSOperation, canAccessBranchOperation, canApproveInvoiceDiscount, canDecideBusinessReturn, restrictOperationForAccess, restrictSnapshotForAccess, type AccessContext } from "@/lib/access-control";
 import {
   applyShopOperation,
@@ -376,7 +376,10 @@ export async function POST(request: Request) {
     }
     const body = parsedSyncBody as { mode?: string; snapshot?: Partial<ShopSnapshot>; ops?: ShopOperation[]; deviceId?: string; baseCursor?: number; dataResetVersion?: number; staffUsers?: Array<Record<string, unknown>> };
     const deviceId = String(body.deviceId || identity.deviceId || "unknown-device").slice(0, 120);
-    if ((identity.deviceId && deviceId !== identity.deviceId) || (identity.side === "web" && identity.clientId !== "web-legacy" && deviceId !== identity.clientId)) {
+    // The web account license ID is not the browser local client ID.
+    // Web identity is already authenticated and tenant-scoped by its session;
+    // only enforce the installation ID for registered Windows devices.
+    if (isSyncDeviceIdentityMismatch(identity.deviceId, deviceId)) {
       return NextResponse.json({ error: "معرّف الجهاز لا يطابق هوية جلسة المزامنة." }, { status: 403 });
     }
     const states = await ensureState(storeId, identity.legacyOwner);

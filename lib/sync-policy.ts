@@ -5,6 +5,15 @@ type DataRecord = Record<string, unknown>;
 const MAX_SYNC_BATCH_BYTES = 3.5 * 1024 * 1024;
 const MAX_SYNC_BATCH_OPERATIONS = 100;
 
+/**
+ * Web sessions are tenant-scoped and do not carry a per-browser installation ID.
+ * Windows license sessions do carry one, so only those identities can be
+ * compared with the client ID supplied by the Windows installation.
+ */
+export function isSyncDeviceIdentityMismatch(authenticatedDeviceId: string | undefined, clientDeviceId: string): boolean {
+  return Boolean(authenticatedDeviceId && authenticatedDeviceId !== clientDeviceId);
+}
+
 function record(value: unknown): DataRecord {
   return value && typeof value === "object" && !Array.isArray(value) ? value as DataRecord : {};
 }
