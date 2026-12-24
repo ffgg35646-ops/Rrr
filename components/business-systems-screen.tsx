@@ -286,11 +286,11 @@ moduleFields.playgrounds = moduleFields["custom-bookings"].map((fields, index) =
 }));
 moduleFields.shipping = [
   [],
-  [f("trackingNo","رقم التتبع"),f("createdAt","تاريخ التسجيل","date"),f("merchant","التاجر"),f("senderName","اسم الراسل"),f("senderPhone","هاتف الراسل","tel"),f("senderAddress","عنوان الراسل","textarea"),f("recipient","اسم المستلم"),f("recipientPhone","موبايل المستلم","tel"),f("recipientAddress","عنوان المستلم","textarea"),f("region","المنطقة"),f("contents","المحتوى"),f("weight","الوزن بالكيلو","number"),f("collectionAmount","مبلغ التحصيل","number"),f("shippingFee","سعر الشحن","number"),f("returnFee","رسوم المرتجع","number"),f("courier","المندوب"),f("status","الحالة","select",["جديدة","في المخزن","مع المندوب","تم التسليم","تسليم جزئي","مؤجلة","مرتجع","ملغاة"]),f("notes","ملاحظات","textarea")],
+  [f("trackingNo","رقم التتبع"),f("createdAt","تاريخ التسجيل","date"),f("merchant","التاجر"),f("senderName","اسم الراسل"),f("senderPhone","هاتف الراسل","tel"),f("senderAddress","عنوان الراسل","textarea"),f("recipient","اسم المستلم"),f("recipientPhone","موبايل المستلم","tel"),f("recipientAddress","عنوان المستلم","textarea"),f("region","المنطقة"),f("contents","المحتوى"),f("weight","الوزن بالكيلو","number"),f("collectionAmount","مبلغ التحصيل","number"),f("shippingFee","سعر الشحن","number"),f("returnFee","رسوم المرتجع","number"),f("courier","المندوب"),f("status","الحالة","select",["جديدة","في المخزن","جاهزة للتوزيع","مع المندوب","تم التسليم","تسليم جزئي","مؤجلة","مرتجع","ملغاة"]),f("notes","ملاحظات","textarea")],
   [f("region","المنطقة"),f("courier","المندوب"),f("trackingNo","رقم التتبع / الباركود"),f("shipmentCount","عدد الشحنات","number"),f("assignedAt","تاريخ التوزيع","date"),f("deliverySheetNo","رقم كشف التسليم"),f("status","الحالة","select",["قيد التجهيز","تم التوزيع","تم التسليم للمندوب","مغلق"])],
   [f("trackingNo","رقم التتبع"),f("merchant","التاجر"),f("recipient","المستلم"),f("receivedAt","تاريخ الاستلام","date"),f("warehouseLocation","مكان التخزين"),f("returnReason","سبب المرتجع","textarea"),f("returnFee","رسوم المرتجع","number"),f("status","الحالة","select",["مستلمة بالمخزن","جاهزة للتوزيع","مرتجع قيد الفحص","مرتجع للتاجر","تمت الإعادة"])],
   [f("settlementNo","رقم التسوية"),f("kind","نوع التسوية","select",["تقفيل مندوب","تسوية تاجر"]),f("courier","المندوب"),f("merchant","التاجر"),f("fromDate","من تاريخ","date"),f("toDate","إلى تاريخ","date"),f("deliveredCount","عدد الشحنات المسلمة","number"),f("collectionTotal","إجمالي التحصيل","number"),f("shippingTotal","رسوم الشحن","number"),f("returnFees","رسوم المرتجعات","number"),f("commission","العمولة","number"),f("requiredDeposit","المطلوب توريده","number"),f("deposited","المورد فعليًا","number"),f("shortage","العجز","number"),f("netPayable","صافي مستحق التاجر","number"),f("voucherNo","رقم سند الصرف"),f("status","الحالة","select",["مسودة","بانتظار الاعتماد","معتمدة","تم التوريد","تم الصرف"])],
-  [f("merchantCode","كود التاجر"),f("name","اسم التاجر"),f("phone","الهاتف","tel"),f("address","العنوان","textarea"),f("partyId","حساب العميل المرتبط"),f("settlementCycle","دورية التسوية","select",["يومي","أسبوعي","نصف شهري","شهري"]),f("balance","الرصيد المستحق","number"),f("status","الحالة","select",["نشط","موقوف"])],
+  [f("merchantCode","كود التاجر"),f("name","اسم التاجر"),f("phone","الهاتف","tel"),f("address","العنوان","textarea"),f("settlementCycle","دورية التسوية","select",["يومي","أسبوعي","نصف شهري","شهري"]),f("balance","الرصيد المستحق","number"),f("status","الحالة","select",["نشط","موقوف"])],
   [f("regionCode","كود المنطقة"),f("name","اسم المنطقة"),f("governorate","المحافظة"),f("city","المدينة"),f("shippingFee","سعر الشحن الأساسي","number"),f("extraWeightFee","رسوم الكيلو الإضافي","number"),f("returnFee","رسوم المرتجع","number"),f("estimatedDays","مدة التوصيل بالأيام","number"),f("status","الحالة","select",["نشطة","موقوفة"])],
   [f("reportName","اسم التقرير"),f("fromDate","من تاريخ","date"),f("toDate","إلى تاريخ","date"),f("region","المنطقة"),f("merchant","التاجر"),f("courier","المندوب"),f("notes","ملاحظات","textarea")]
 ];
@@ -900,6 +900,39 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       }
       const baseRecord: Record<string, unknown> = { ...(editing || {}), ...values, id: editing?.id || makeId(), createdAt: editing?.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() };
       baseRecord.branchId = branchId;
+      if (selected.key === "shipping" && activeModuleDef.key === "module-02") {
+        const zone = (allData.shipping?.["module-07"] || []).find((entry) => String(entry.name || "") === String(values.region || ""));
+        if (zone) {
+          const weight = Math.max(0, Number(values.weight || 0));
+          baseRecord.shippingFee = Number(zone.shippingFee || 0) + Math.max(0, weight - 1) * Number(zone.extraWeightFee || 0);
+          baseRecord.returnFee = Number(zone.returnFee || 0);
+        }
+        baseRecord.status = String(values.status || "جديدة");
+      }
+      if (selected.key === "shipping" && activeModuleDef.key === "module-05") {
+        const collection = Number(values.collectionTotal || 0);
+        const commission = Number(values.commission || 0);
+        const deposited = Number(values.deposited || 0);
+        if (String(values.kind || "") === "تقفيل مندوب") {
+          baseRecord.requiredDeposit = Math.max(0, collection - commission);
+          baseRecord.shortage = Math.max(0, collection - commission - deposited);
+        } else if (String(values.kind || "") === "تسوية تاجر") {
+          baseRecord.netPayable = Math.max(0, collection - Number(values.shippingTotal || 0) - Number(values.returnFees || 0));
+        }
+      }
+      if (selected.key === "shipping" && activeModuleDef.key === "module-06") {
+        const merchantName = String(values.name || "").trim();
+        const merchantPhone = String(values.phone || "").trim();
+        if (!merchantName) { setMessage("اسم التاجر مطلوب."); return; }
+        const linkedParty = snapshot.parties.find((party) => party.c === 1 && !party.off &&
+          (merchantPhone ? String(party.phone || "").trim() === merchantPhone : String(party.n || "").trim() === merchantName));
+        const partyId = linkedParty?.id || makeId();
+        await onCommit("party.save", { party: {
+          ...(linkedParty || {}), id: partyId, n: merchantName, phone: merchantPhone, c: 1, bal: Number(linkedParty?.bal || 0),
+          branchId, type: "تاجر", customerType: "تاجر", createdAt: linkedParty?.createdAt || new Date().toISOString()
+        } });
+        baseRecord.partyId = partyId;
+      }
       if (isBookingSystem && activeModuleDef.key === "module-03") {
         const linkedParty = snapshot.parties.find((party) => party.id === String(values.partyId || form.partyId || editing?.partyId || ""));
         if (linkedParty) {
