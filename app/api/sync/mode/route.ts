@@ -55,7 +55,7 @@ async function validateWebIdentity(
     _id: new ObjectId(identity.userId),
     accountId: identity.accountId
   });
-  if (!actor || actor.active === false) return "الحساب غير نشط أو لا يملك صلاحية الوصول.";
+  if (!actor || actor.active === false || actor.accountBlocked === true) return "حساب المؤسسة موقوف أو لا يملك صلاحية الوصول.";
   if (requireAdmin && !identity.legacyOwner && !["owner", "admin"].includes(String(actor.role || ""))) {
     return "تغيير وضع المزامنة العام متاح لمالك المنشأة أو المدير فقط.";
   }
