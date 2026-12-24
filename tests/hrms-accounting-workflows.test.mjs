@@ -504,7 +504,7 @@ test("employee creation requires only the employee name and treats department as
   const settings = readFileSync(new URL("../components/system-settings-screen.tsx", import.meta.url), "utf8");
   const workspace = readFileSync(new URL("../components/erp-workspace.tsx", import.meta.url), "utf8");
   assert.match(screen, /requiredFields:Record<string,string\[\]>=\{employees:\["name"\]/);
-  assert.ok(screen.includes('required={!isEmployeeForm}'));
+  assert.ok(screen.includes('required={!isEmployee}'));
   assert.ok(screen.includes('value="">{isEmployeeForm?"بدون قسم":"اختر القسم"}'));
   assert.ok(screen.includes("اسم الموظف مطلوب، وباقي البيانات الأساسية اختيارية"));
   assert.ok(screen.includes("الحقول الإضافية المحددة كإلزامية في الإعدادات تظل مطلوبة"));
