@@ -3,7 +3,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const { spawn } = require("child_process");
-const { app, dialog } = require("electron");
+const { app } = require("electron");
 
 const REPOSITORY = "ffgg35646-ops/Rrr";
 const RELEASES_API = "https://api.github.com/repos/" + REPOSITORY + "/releases/latest";
@@ -168,18 +168,8 @@ async function checkForWindowsUpdate(options = {}) {
     throw new Error("الإصدار المنشور لا يحتوي على حزمة تحديث Windows المناسبة أو بصمة التحقق.");
   }
 
-  const accepted = await dialog.showMessageBox(options.window || null, {
-    type: "info",
-    buttons: ["تنزيل التحديث وتثبيته", "لاحقاً"],
-    defaultId: 0,
-    cancelId: 1,
-    title: "تحديث جديد للسيستم",
-    message: "يتوفر إصدار جديد من البرنامج.",
-    detail: "الإصدار الحالي: " + (current.releaseTag || app.getVersion()) +
-      "\nالإصدار الجديد: " + release.tag_name +
-      "\nسيتم الاحتفاظ ببياناتك والترخيص والهوية المحلية داخل RRR-Data."
-  });
-  if (accepted.response !== 0) return { supported: true, updateAvailable: true, deferred: true };
+  // Updates are downloaded and installed automatically before the local app opens.
+  // The existing RRR-Data folder is kept; no user confirmation is required.
 
   const dataRoot = path.join(executableDirectory, "RRR-Data", "Updates");
   fs.mkdirSync(dataRoot, { recursive: true });
@@ -192,7 +182,7 @@ async function checkForWindowsUpdate(options = {}) {
   if (sha256(binary) !== expected) throw new Error("تم رفض التحديث: فشل التحقق من سلامة الملف (SHA-256).");
   fs.writeFileSync(staged, binary);
 
-  // Install only after explicit approval. Both update paths keep the existing user-data folder.
+  // Both update paths keep the existing user-data folder and restart the app automatically.
   if (isPortable) schedulePortableReplacement(staged, executable);
   else scheduleInstalledSetupUpdate(staged, executable);
   app.quit();
