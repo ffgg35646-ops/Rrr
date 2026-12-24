@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { Db, Document } from "mongodb";
 
 export type LicensePlatform = "web" | "windows";
@@ -23,14 +24,29 @@ export type LicenseDeviceRecord = Document & {
   status?: string;
 };
 
+export function accountLicenseDeviceId(accountId: string, storeId: string) {
+  return "acct_" + createHash("sha256").update(accountId + ":" + storeId).digest("hex").slice(0, 48);
+}
+
 export function licenseDeviceKey(platform: LicensePlatform, deviceId: string) {
   return platform + ":" + deviceId;
 }
 
 export async function getLicenseAccessError(db: Db, platform: LicensePlatform, deviceId: string, expectedTenant?: { accountId?: string; storeId?: string }) {
   if (!deviceId) return null;
-  const record = await db.collection<LicenseDeviceRecord>("license_devices")
-    .findOne({ _id: licenseDeviceKey(platform, deviceId) });
+  const scopedDeviceId = platform === "web" && expectedTenant?.accountId && expectedTenant?.storeId
+    ? accountLicenseDeviceId(expectedTenant.accountId, expectedTenant.storeId)
+    : deviceId;
+  const devices = db.collection<LicenseDeviceRecord>("license_devices");
+  // Older web releases registered one license row per browser. Keep those
+  // records valid after switching the web identity to account + store scope.
+  const record = await devices.findOne({ _id: licenseDeviceKey(platform, scopedDeviceId) }) ||
+    (platform === "web" && expectedTenant?.accountId && expectedTenant?.storeId
+      ? await devices.findOne(
+          { platform: "web", accountId: expectedTenant.accountId, storeId: expectedTenant.storeId },
+          { sort: { activatedAt: -1, lastSeenAt: -1 } }
+        )
+      : null);
   if (!record) return "هذا الجهاز غير مسجل في نظام التراخيص. افتح التطبيق واتصل بالإنترنت لإكمال تسجيله.";
   if (record.blockedAt) return "هذا الجهاز محظور من لوحة الإدارة. تواصل مع الدعم عبر واتساب.";
   if (expectedTenant && ((expectedTenant.accountId && record.accountId !== expectedTenant.accountId) || (expectedTenant.storeId && record.storeId !== expectedTenant.storeId))) {

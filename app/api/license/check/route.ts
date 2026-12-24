@@ -4,7 +4,7 @@ import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { bearerToken, verifySession } from "@/lib/auth";
 import { getActiveDevice, hashSecret } from "@/lib/device-sync-auth";
-import { type LicenseDeviceRecord, type LicensePlatform, licenseDeviceKey } from "@/lib/license-device";
+import { accountLicenseDeviceId, type LicenseDeviceRecord, type LicensePlatform, licenseDeviceKey } from "@/lib/license-device";
 
 export const runtime = "nodejs";
 const DEFAULT_TRIAL_DURATION = { value: 7, unit: "days" as const };
@@ -19,7 +19,7 @@ export function OPTIONS(request: Request) { return licenseOptions(request); }
 export async function POST(request: Request) {
   try {
     const body = await request.json() as { deviceId?: string; deviceSecret?: string; platform?: string; username?: string; trialStartedAt?: string };
-    const deviceId = String(body.deviceId || "");
+    let deviceId = String(body.deviceId || "");
     const platform = body.platform === "web" || body.platform === "windows" ? body.platform as LicensePlatform : null;
     if (!platform || !/^[a-zA-Z0-9_-]{12,120}$/.test(deviceId)) {
       return licenseJson(request, { error: "هوية الجهاز غير صالحة." }, { status: 400 });
@@ -37,9 +37,7 @@ export async function POST(request: Request) {
     if (platform === "web" && !session?.storeId) {
       return licenseJson(request, { error: "سجل الدخول إلى حساب الموقع أولًا." }, { status: 401 });
     }
-    if (platform === "web" && session?.deviceId && session.deviceId !== deviceId) {
-      return licenseJson(request, { error: "هوية متصفح الويب لا تطابق جلسة الدخول." }, { status: 403 });
-    }
+
     if (platform === "windows" && linkedDevice && linkedDevice.deviceId !== deviceId) {
       return licenseJson(request, { error: "هوية برنامج Windows لا تطابق الجهاز المرتبط." }, { status: 403 });
     }
@@ -47,6 +45,9 @@ export async function POST(request: Request) {
       return licenseJson(request, { error: "استخدم هوية جهاز Windows وليس جلسة الموقع." }, { status: 403 });
     }
 
+    if (platform === "web" && session?.accountId && session?.storeId) {
+      deviceId = accountLicenseDeviceId(session.accountId, session.storeId);
+    }
     const username = String(platform === "web" ? session?.username : body.username || linkedDevice?.accountId || "Windows User").trim().slice(0, 80);
     if (!username) return licenseJson(request, { error: "اسم المستخدم مطلوب لتسجيل الجهاز." }, { status: 400 });
 
@@ -68,7 +69,36 @@ export async function POST(request: Request) {
       ? requestedStart
       : now;
     const key = licenseDeviceKey(platform, deviceId);
-    const existing = await devices.findOne({ _id: key });
+    const scopedExisting = await devices.findOne({ _id: key });
+    const legacyBase: { platform: LicensePlatform; accountId: string; storeId: string } | null = platform === "web" && session?.accountId && session?.storeId
+      ? { platform: "web", accountId: String(session.accountId), storeId: String(session.storeId) }
+      : null;
+    const legacyExisting = legacyBase
+      ? await devices.findOne({ ...legacyBase, blockedAt: { $exists: true } }) ||
+        await devices.findOne({ ...legacyBase, activatedAt: { $exists: true } }, { sort: { activatedAt: 1 } }) ||
+        await devices.findOne(legacyBase, { sort: { trialStartedAt: 1, firstSeenAt: 1 } })
+      : null;
+    let existing = scopedExisting || legacyExisting;
+    if (scopedExisting && legacyExisting &&
+        (!scopedExisting.activatedAt || legacyExisting.blockedAt) &&
+        (legacyExisting.activatedAt || legacyExisting.blockedAt ||
+          (legacyExisting.trialStartedAt && (!scopedExisting.trialStartedAt ||
+            legacyExisting.trialStartedAt.getTime() < scopedExisting.trialStartedAt.getTime())))) {
+      const carry = {
+        ...(legacyExisting.activatedAt ? { activatedAt: legacyExisting.activatedAt } : {}),
+        ...(legacyExisting.activationCodeId ? { activationCodeId: legacyExisting.activationCodeId } : {}),
+        ...(legacyExisting.linkStatus ? { linkStatus: legacyExisting.linkStatus } : {}),
+        ...(legacyExisting.linkedAt ? { linkedAt: legacyExisting.linkedAt } : {}),
+        ...(legacyExisting.blockedAt ? { blockedAt: legacyExisting.blockedAt } : {}),
+        ...(legacyExisting.blockedReason ? { blockedReason: legacyExisting.blockedReason } : {}),
+        ...(legacyExisting.trialStartedAt ? { trialStartedAt: legacyExisting.trialStartedAt } : {}),
+        ...(legacyExisting.trialEndsAt ? { trialEndsAt: legacyExisting.trialEndsAt } : {}),
+        ...(legacyExisting.firstSeenAt ? { firstSeenAt: legacyExisting.firstSeenAt } : {}),
+        ...(legacyExisting.status ? { status: legacyExisting.status } : {})
+      };
+      await devices.updateOne({ _id: key }, { $set: carry });
+      existing = { ...scopedExisting, ...carry };
+    }
     const deviceSecretHash = platform === "windows" ? hashSecret(deviceSecret) : undefined;
     if (existing?.deviceSecretHash && deviceSecretHash && existing.deviceSecretHash !== deviceSecretHash) {
       return licenseJson(request, { error: "سر هوية هذا الجهاز غير مطابق للتسجيل السابق." }, { status: 403 });
@@ -87,10 +117,16 @@ export async function POST(request: Request) {
           ...(linkedDevice ? { accountId: linkedDevice.accountId, storeId: linkedDevice.storeId } : {})
         },
         $setOnInsert: {
-          firstSeenAt: initialTrialStart,
-          trialStartedAt: initialTrialStart,
-          trialEndsAt: new Date(initialTrialStart.getTime() + trialMs),
-          status: "trial"
+          firstSeenAt: existing?.firstSeenAt || initialTrialStart,
+          trialStartedAt: existing?.trialStartedAt || initialTrialStart,
+          trialEndsAt: existing?.trialEndsAt || new Date(initialTrialStart.getTime() + trialMs),
+          ...(existing?.activatedAt ? { activatedAt: existing.activatedAt } : {}),
+          ...(existing?.activationCodeId ? { activationCodeId: existing.activationCodeId } : {}),
+          ...(existing?.linkStatus ? { linkStatus: existing.linkStatus } : {}),
+          ...(existing?.linkedAt ? { linkedAt: existing.linkedAt } : {}),
+          ...(existing?.blockedAt ? { blockedAt: existing.blockedAt } : {}),
+          ...(existing?.blockedReason ? { blockedReason: existing.blockedReason } : {}),
+          status: existing?.status || "trial"
         }
       },
       { upsert: true }

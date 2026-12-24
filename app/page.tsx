@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
-  AuthSession, EMPTY_SNAPSHOT, LocalOperation, ShopSnapshot, localDb, type LocalUserRecord
+  AuthSession, EMPTY_SNAPSHOT, LocalOperation, ShopSnapshot, localDb, switchLocalDbScope, type LocalUserRecord
 } from "@/lib/local-db";
 import { applyShopOperation, normaliseSnapshot, formatMoney } from "@/lib/shop-data";
 import { canApplyOperation, canAccessBranchOperation, hasModulePermission, getAllowedHRMSTabs, HRMS_NAVIGATION_PAGE_TABS, HRMS_NAVIGATION_PAGES } from "@/lib/access-control";
@@ -281,7 +281,7 @@ export default function HomePage() {
     const redirectedPage = legacyPageRedirects[activePage];
     if (redirectedPage) setActivePage(redirectedPage);
   }, [activePage]);
-  const activePageStorageKey = auth ? "rrr.activePage.v1:" + String(auth.user.username || "user") + ":" + String(auth.user.businessDomainKey || "default") : "";
+  const activePageStorageKey = auth ? "rrr.activePage.v1:" + String(auth.user.accountId || "local") + ":" + String(auth.user.storeId || "device") + ":" + String(auth.user.username || "user") + ":" + String(auth.user.businessDomainKey || "default") : "";
   const [restoredActivePageKey, setRestoredActivePageKey] = useState("");
   useEffect(() => {
     if (!startupReady || !activePageStorageKey || restoredActivePageKey === activePageStorageKey) return;
@@ -470,6 +470,17 @@ export default function HomePage() {
         status, trialEndsAt: data.trialEndsAt || null, activatedAt: data.activatedAt || null, linkStatus: data.linkStatus || null,
         checkedAt: data.checkedAt || new Date().toISOString()
       } });
+      if (platform === "web" && (status === "trial" || status === "active")) {
+        const [savedSnapshot, pendingOperations] = await Promise.all([
+          db.kv.get("snapshot"),
+          db.pending.count()
+        ]);
+        if (!savedSnapshot?.value && pendingOperations === 0) {
+          // Pull this tenant's cloud snapshot after license registration. The
+          // old shared-browser snapshot is intentionally never imported.
+          await pullRemoteOnly(session);
+        }
+      }
     } catch (error) {
       await applyCached();
       setLicenseMessage("");
@@ -1060,8 +1071,26 @@ export default function HomePage() {
 
     (async () => {
       try {
-        const db = localDb();
+        let db = localDb();
         const desktop = Boolean((window as Window & { rrrDesktop?: unknown }).rrrDesktop);
+        if (!desktop) {
+          // Restore the last explicitly selected tenant first. On the first
+          // upgrade, the legacy session is the only safe ownership proof.
+          let scope: { accountId?: string; storeId?: string } | undefined;
+          try {
+            const rawScope = window.sessionStorage.getItem("rrr.activeTenantScope.v1") ||
+              window.localStorage.getItem("rrr.lastTenantScope.v1");
+            if (rawScope) scope = JSON.parse(rawScope) as { accountId?: string; storeId?: string };
+          } catch { /* fall back to the legacy session when stored scope is unreadable */ }
+          if (scope?.accountId && scope?.storeId) {
+            db = await switchLocalDbScope(scope.accountId, scope.storeId);
+          } else {
+            const legacyAuth = (await db.kv.get("auth"))?.value as AuthSession | undefined;
+            if (legacyAuth?.user?.accountId && legacyAuth?.user?.storeId) {
+              db = await switchLocalDbScope(legacyAuth.user.accountId, legacyAuth.user.storeId);
+            }
+          }
+        }
         const savedCatalog = await db.kv.get("platformCatalog");
         const startupCatalog = savedCatalog?.value ? normalisePlatformCatalog(savedCatalog.value) : DEFAULT_PLATFORM_CATALOG;
         if (savedCatalog?.value) setPlatformCatalog(startupCatalog);
@@ -1429,7 +1458,7 @@ export default function HomePage() {
     setLoginError("");
     setLoginBusy(true);
     const username = loginUsername.trim();
-    const db = localDb();
+    let db = localDb();
     const installationId = await getLocalClientId();
     try {
       if (isDesktopApp && loginMode === "local") {
@@ -1544,6 +1573,8 @@ export default function HomePage() {
           throw new Error(data.error || "تعذر تسجيل الدخول بسبب بيانات أو طلب غير صحيح.");
         }
         const session: AuthSession = { token: data.token, user: data.user, offlineCredential: data.offlineCredential };
+        // Every browser account/store gets its own local cache, snapshot and queue.
+        db = await switchLocalDbScope(String(data.user.accountId || ""), String(data.user.storeId || ""));
         const pendingDomain = await db.kv.get("pendingBusinessDomain");
         if (pendingDomain?.value && (pendingDomain.value as { businessDomainKey?: string }).businessDomainKey) {
           const pending = pendingDomain.value as { businessDomainKey: string; businessDomainName: string; businessStoreName?: string; businessSpecialization?: string };
