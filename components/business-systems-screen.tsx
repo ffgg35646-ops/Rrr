@@ -1471,7 +1471,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
           {!(allData["custom-bookings"]?.["module-05"] || []).length && <tr><td colSpan={5} className="erp-empty">لم يتم تعريف خدمات بعد.</td></tr>}
         </tbody></table></div>
       </section>}
-      <div className={"erp-form-grid no-print" + (selected.key === "custom-bookings" ? " hidden" : "")}>
+      {selected.key !== "custom-bookings" && <div className="erp-form-grid no-print">
         <label className="erp-field"><span>من تاريخ</span><input type="date" value={reportFrom} onChange={(event) => setReportFrom(event.target.value)} /></label>
         <label className="erp-field"><span>إلى تاريخ</span><input type="date" min={reportFrom || undefined} value={reportTo} onChange={(event) => setReportTo(event.target.value)} /></label>
         <label className="erp-field"><span>القسم</span><select value={reportSection} onChange={(event) => setReportSection(event.target.value)}>
@@ -1479,7 +1479,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
           {selected.modules.filter((module) => module.key !== "module-01" && module.key !== activeModuleDef.key).map((module) => <option key={module.key} value={module.key}>{module.label}</option>)}
         </select></label>
         <div className="erp-form-actions"><button type="button" className="erp-action secondary" onClick={() => { setReportFrom(""); setReportTo(""); setReportSection("all"); }}>مسح الفلاتر</button></div>
-      </div>
+      </div>}
       <div className="erp-summary-grid">
         <article className="erp-summary"><small>عدد السجلات في التقرير</small><strong>{liveReport.count.toLocaleString("ar-EG")}</strong></article>
         <article className="erp-summary"><small>إجمالي القيم المالية المعروفة</small><strong>{liveReport.total.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
