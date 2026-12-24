@@ -350,6 +350,11 @@ export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessC
   if (operation.type === "item.save") {
     const incoming = nested("item");
     const existing = snapshot.items.find((row) => row.id === String(incoming.id || ""));
+    const isBookingServiceItem = (item: Record<string, unknown>) =>
+      String(item.code || "").startsWith("BKG-") && String(item.cat || "") === "خدمات الحجوزات" &&
+      String(item.kind || "") === "service" && !Array.isArray(item.variants) &&
+      Object.values(item.stock && typeof item.stock === "object" ? item.stock as Record<string, unknown> : {}).every((quantity) => Number(quantity || 0) === 0);
+    if (isBookingServiceItem(incoming)) return !existing || isBookingServiceItem(existing);
     // Product details and variants are shared by all branches; branch users may only update their own stock quantities.
     if (!existing) return false;
     const stripStock = (value: Record<string, unknown>) => {
