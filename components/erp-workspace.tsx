@@ -4025,8 +4025,9 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     </>;
   }
 
-  function ExpensesScreen() {
-    const [section, setSection] = useState<"expenses" | "supplierPayments">("expenses");
+  function ExpensesScreen({ supplierOnly = false }: { supplierOnly?: boolean } = {}) {
+    const [section, setSection] = useState<"expenses" | "supplierPayments">(supplierOnly ? "supplierPayments" : "expenses");
+    useEffect(() => { setSection(supplierOnly ? "supplierPayments" : "expenses"); }, [supplierOnly]);
     const [expenseFormOpen, setExpenseFormOpen] = useState(false);
     const [supplierPaymentFormOpen, setSupplierPaymentFormOpen] = useState(false);
     const [searchText, setSearchText] = useState("");
@@ -4051,6 +4052,8 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const [supplierVoucherKind, setSupplierVoucherKind] = useState<"صرف" | "قبض">("صرف");
     const [supplierId, setSupplierId] = useState("");
     const [supplierAmount, setSupplierAmount] = useState("");
+    const [supplierAllocationMode, setSupplierAllocationMode] = useState<"automatic" | "custom">("automatic");
+    const [supplierCustomAllocations, setSupplierCustomAllocations] = useState<Record<string, string>>({});
     const [supplierMethodId, setSupplierMethodId] = useState(() => paymentMethodsForUI.find((method) => method.id === defaultPaymentName || method.name === defaultPaymentName)?.id || paymentMethodsForUI[0]?.id || "");
     const [supplierTreasuryId, setSupplierTreasuryId] = useState(() => paymentMethodsForUI.find((method) => method.id === defaultPaymentName || method.name === defaultPaymentName)?.treasuryId || "");
     const [selectedSupplierVoucherId, setSelectedSupplierVoucherId] = useState("");
@@ -4073,6 +4076,25 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         (!method.treasuryId || treasury.id === method.treasuryId)
       );
     });
+    const supplierInvoiceCandidates = useMemo(() => supplierId ? snapshot.docs
+      .filter((doc) => doc.partyId === supplierId && doc.name === "المشتريات" && doc.pay === -1 && doc.status !== "cancelled" && doc.branchId === supplierBranchId)
+      .map((doc) => ({ doc, due: Math.max(0, Math.round((Number(doc.total || 0) - Number(doc.paidAmount || 0)) * 100) / 100) }))
+      .filter((entry) => entry.due > 0)
+      .sort((left, right) => String(left.doc.date).localeCompare(String(right.doc.date)) || String(left.doc.createdAt || "").localeCompare(String(right.doc.createdAt || "")))
+      : [], [snapshot.docs, supplierId, supplierBranchId]);
+    const automaticSupplierAllocations = useMemo(() => {
+      let remaining = Math.max(0, Math.round((Number(supplierAmount) || 0) * 100) / 100);
+      return supplierInvoiceCandidates.map(({ doc, due }) => {
+        const amount = Math.min(due, remaining);
+        remaining = Math.round((remaining - amount) * 100) / 100;
+        return { invoiceId: doc.id, amount };
+      }).filter((row) => row.amount > 0);
+    }, [supplierInvoiceCandidates, supplierAmount]);
+    const selectedSupplierAllocations = supplierAllocationMode === "automatic"
+      ? automaticSupplierAllocations
+      : supplierInvoiceCandidates.map(({ doc }) => ({ invoiceId: doc.id, amount: Math.round((Number(supplierCustomAllocations[doc.id]) || 0) * 100) / 100 })).filter((row) => row.amount > 0);
+    const supplierAllocatedTotal = Math.round(selectedSupplierAllocations.reduce((total, row) => total + row.amount, 0) * 100) / 100;
+    const supplierUnallocatedAmount = Math.max(0, Math.round(((Number(supplierAmount) || 0) - supplierAllocatedTotal) * 100) / 100);
     const selectedSupplierMethod = supplierPaymentMethods.find((method) => method.id === supplierMethodId) || supplierPaymentMethods[0];
     const supplierTreasuryOptions = snapshot.treasuries.filter((entry) =>
       entry.active && treasuryAvailableInBranch(entry, supplierBranchId) &&
@@ -4226,6 +4248,10 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       if (!selectedSupplierMethod || !selectedSupplierTreasury) return feedback("اختر طريقة دفع مرتبطة بخزينة أو حساب بنكي نشط ومسموح بالصرف.", "error");
       const selectedAccount = resolvePaymentAccount(selectedSupplierMethod);
       if (!Number.isInteger(selectedAccount) || (selectedAccount !== 0 && selectedAccount !== 1)) return feedback("طريقة الدفع لا ترتبط بحساب خزينة أو بنك صالح.", "error");
+      if (supplierVoucherKind === "صرف") {
+        if (supplierAllocatedTotal > value + 0.009) return feedback("إجمالي توزيع دفعة المورد أكبر من مبلغ السند.", "error");
+        if (selectedSupplierAllocations.some((row) => { const candidate = supplierInvoiceCandidates.find((entry) => entry.doc.id === row.invoiceId); return !candidate || !Number.isFinite(row.amount) || row.amount <= 0 || row.amount > candidate.due + 0.009; })) return feedback("راجع مبالغ توزيع الدفعة على فواتير الشراء.", "error");
+      }
       const parts = [0, 0, 0];
       parts[selectedAccount] = value;
       const supplierCodePrefix = String(supplierDate).slice(2, 4) + "-2-";
@@ -4239,6 +4265,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         const saved = await run("voucher.create", { voucher: {
           id: makeId(), code: supplierCode, type: supplierVoucherKind === "قبض" ? "قبض من مورد" : "صرف لمورد", partyId: supplierId, parts,
           branchId: supplierBranchId,
+          allocations: supplierVoucherKind === "صرف" ? selectedSupplierAllocations : [],
           paymentLines: [{
             account: selectedAccount as 0 | 1 | 2, amount: value,
             paymentMethodId: selectedSupplierMethod.id, methodName: selectedSupplierMethod.name,
@@ -4250,7 +4277,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           createdBy: username || "", createdAt: new Date().toISOString()
         } });
         if (!saved) return;
-        setSupplierId(""); setSupplierAmount(""); setSupplierNote(""); setSupplierDate(today()); setSupplierPaymentFormOpen(false);
+        setSupplierId(""); setSupplierAmount(""); setSupplierNote(""); setSupplierDate(today()); setSupplierCustomAllocations({}); setSupplierPaymentFormOpen(false);
         feedback(supplierVoucherKind === "قبض" ? "تم تسجيل سند قبض المورد وتحديث رصيد المورد والخزينة أو البنك والقيد المحاسبي." : "تم تسجيل سند صرف المورد وتحديث رصيد المورد والخزينة أو البنك والقيد المحاسبي.");
       } finally {
         setBusy(false);
@@ -4263,10 +4290,10 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       await run("voucher.cancel", { voucherId: voucher.id, cancelledBy: username || "" });
     };
     return <>
-      <div className="erp-finance-tabs">
+      {!supplierOnly && <div className="erp-finance-tabs">
         <button type="button" className={section === "expenses" ? "active" : ""} onClick={() => setSection("expenses")}>العمليات المالية العامة</button>
         <button type="button" className={section === "supplierPayments" ? "active" : ""} onClick={() => setSection("supplierPayments")}>مدفوعات الموردين</button>
-      </div>
+      </div>}
       {section === "expenses" ? <>
         <SummaryCards items={[
           ["إجمالي المصروفات", formatMoney(expensesTotal)],
@@ -4325,6 +4352,13 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
             <Field label="طريقة الدفع"><SelectInput value={selectedSupplierMethod?.id || ""} onChange={(event) => { const method = supplierPaymentMethods.find((entry) => entry.id === event.target.value); setSupplierMethodId(event.target.value); setSupplierTreasuryId(method?.treasuryId || ""); }} required><option value="">اختر طريقة الدفع</option>{supplierPaymentMethods.map((method) => <option key={method.id} value={method.id}>{method.name}</option>)}</SelectInput></Field>
             <Field label="الخزينة / الحساب البنكي"><SelectInput value={supplierTreasuryId} onChange={(event) => setSupplierTreasuryId(event.target.value)} required disabled={supplierTreasuryOptions.length === 1}><option value="">اختر الحساب الذي سيخرج منه / يستقبل المبلغ</option>{supplierTreasuryOptions.map((treasury) => <option key={treasury.id} value={treasury.id}>{treasury.name} · {treasury.code}</option>)}</SelectInput><small>{supplierTreasuryOptions.length === 1 ? "تم اختيار الحساب تلقائيًا لأنه الحساب الوحيد المتاح." : supplierVoucherKind === "صرف" ? "اختر الحساب الذي سيُخصم منه المبلغ." : "اختر الحساب الذي سيُضاف إليه المبلغ."}</small></Field>
             <Field label="المبلغ"><TextInput type="number" min="0.01" step="0.01" value={supplierAmount} onChange={(event) => setSupplierAmount(event.target.value)} required /></Field>
+            {supplierVoucherKind === "صرف" && supplierId && supplierInvoiceCandidates.length > 0 && <section className="erp-panel" style={{gridColumn:"1 / -1"}}>
+              <div className="erp-page-title"><div><h3>توزيع الدفعة على فواتير الشراء الآجلة</h3><small>توزيع تلقائي من الأقدم أو تحديد مبلغ كل فاتورة يدويًا.</small></div></div>
+              <div className="erp-form-actions"><Action type="button" kind={supplierAllocationMode === "automatic" ? "primary" : "secondary"} onClick={() => setSupplierAllocationMode("automatic")}>توزيع تلقائي</Action><Action type="button" kind={supplierAllocationMode === "custom" ? "primary" : "secondary"} onClick={() => setSupplierAllocationMode("custom")}>توزيع مخصص</Action></div>
+              <DataTable headers={["فاتورة الشراء","التاريخ","المتبقي","مبلغ السداد"]}>{supplierInvoiceCandidates.map(({doc,due}) => { const allocated = automaticSupplierAllocations.find((row) => row.invoiceId === doc.id)?.amount || 0; return <tr key={doc.id}><td>{doc.code || doc.id}</td><td>{dateText(doc.date)}</td><td>{formatMoney(due)}</td><td>{supplierAllocationMode === "automatic" ? formatMoney(allocated) : <TextInput type="number" min="0" max={due} step="0.01" value={supplierCustomAllocations[doc.id] || ""} onChange={(event) => setSupplierCustomAllocations((current) => ({...current,[doc.id]:event.target.value}))} />}</td></tr>; })}</DataTable>
+              <div className="erp-form-actions"><small>الموزع: {formatMoney(supplierAllocatedTotal)} · غير الموزع: {formatMoney(supplierUnallocatedAmount)}</small></div>
+            </section>}
+            {supplierVoucherKind === "صرف" && supplierId && supplierInvoiceCandidates.length === 0 && <p className="erp-muted" style={{gridColumn:"1 / -1"}}>لا توجد فواتير شراء آجلة غير مسددة لهذا المورد في الفرع المحدد. يمكن تسجيل سند الصرف بدون ربط فاتورة.</p>}
             <Field label="البيان"><TextInput value={supplierNote} onChange={(event) => setSupplierNote(event.target.value)} /></Field>
             <div className="erp-form-actions"><Action type="button" kind="secondary" onClick={() => setSupplierPaymentFormOpen(false)}>إلغاء</Action><Action type="submit" disabled={busy}>حفظ سند {supplierVoucherKind === "قبض" ? "القبض" : "الصرف"}</Action></div>
           </form>
@@ -7677,7 +7711,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       return [...transactionRows, ...journalRows].sort((left, right) => String(right.createdAt || "").localeCompare(String(left.createdAt || "")));
     })() : [];
     const transactionDestination = (type: string) => {
-      if (/صرف لمورد|قبض من مورد/.test(type)) return "السداد";
+      if (/صرف لمورد|قبض من مورد/.test(type)) return "مدفوعات الموردين";
       if (/قبض من عميل|رد لعميل|إلغاء سند/.test(type)) return "إضافة عملية دفع عميل";
       if (["المبيعات", "مرتجع مبيعات"].includes(type)) return "المبيعات";
       if (["المشتريات", "مرتجع مشتريات"].includes(type)) return "المشتريات";
@@ -8108,7 +8142,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     StockScreen: (props: { mode: "opening" | "set" | "waste" | "count" }) => ReactNode;
     TransferScreen: () => ReactNode;
     AccountScreen: (props: { account: number; name: string }) => ReactNode;
-    ExpensesScreen: () => ReactNode;
+    ExpensesScreen: (props?: { supplierOnly?: boolean }) => ReactNode;
     ChecksScreen: () => ReactNode;
     BankMatchScreen: () => ReactNode;
     MoneyTransferScreen: () => ReactNode;
@@ -8146,7 +8180,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       StockScreen: (props) => renderers.current.StockScreen(props),
       TransferScreen: () => renderers.current.TransferScreen(),
       AccountScreen: (props) => renderers.current.AccountScreen(props),
-      ExpensesScreen: () => renderers.current.ExpensesScreen(),
+      ExpensesScreen: (props) => renderers.current.ExpensesScreen(props),
       ChecksScreen: () => renderers.current.ChecksScreen(),
       BankMatchScreen: () => renderers.current.BankMatchScreen(),
       MoneyTransferScreen: () => renderers.current.MoneyTransferScreen(),
@@ -8182,6 +8216,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     if (page === "إضافة فاتورة") return <Stable.InvoiceScreen key="المبيعات" name="المبيعات" accessToken={authSession?.localUser ? (authSession.remoteStaff ? authSession.token : authSession.deviceOwner ? authSession.deviceToken || "" : "") : authSession?.token || authSession?.deviceToken || ""} />;
     if (page === "المبيعات" || page === "المشتريات" || page === "مرتجع مبيعات" || page === "مرتجع مشتريات") return <Stable.InvoiceScreen name={contentPage} accessToken={authSession?.localUser ? (authSession.remoteStaff ? authSession.token : authSession.deviceOwner ? authSession.deviceToken || "" : "") : authSession?.token || authSession?.deviceToken || ""} />;
     if (contentPage === "السداد") return <Stable.VoucherScreen />;
+    if (contentPage === "مدفوعات الموردين") return <Stable.ExpensesScreen supplierOnly />;
     if (contentPage === "إضافة عملية دفع عميل") return <Stable.CustomerPaymentScreen />;
     if (page === "المنتجات") return <Stable.ItemsScreen />;
     if (page === "الموردون") return <Stable.SupplierAddScreen />;
