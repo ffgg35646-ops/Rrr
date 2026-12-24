@@ -492,6 +492,10 @@ function operationPageForPermission(snapshot: ShopSnapshot, operation: ShopOpera
       ? operation.payload.invoice as Record<string, unknown> : {};
     return invoice.shiftId ? "نقاط البيع" : "إضافة فاتورة";
   }
+  if (type === "item.save") {
+    const item = operation.payload?.item && typeof operation.payload.item === "object" ? operation.payload.item as Record<string, unknown> : {};
+    if (String(item.code || "").startsWith("BKG-") && String(item.cat || "") === "خدمات الحجوزات") return "الحجوزات";
+  }
   if (type === "invoice.cancel" || type === "invoice.replace") {
     const invoice = snapshot.docs.find((entry) => entry.id === String(operation.payload?.invoiceId || ""));
     if (invoice?.shiftId) return "نقاط البيع";
