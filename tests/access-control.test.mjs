@@ -869,7 +869,7 @@ test("booking page access does not bypass separate sales, customer, product or t
   assert.equal(canApplyOperation(snapshot, access, customer), true);
   assert.equal(canApplyOperation(snapshot, access, product), true);
   const otherBranchBooking = operation("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-06", record: { id: "booking-3", branchId: "branch-other" } });
-  assert.equal(canApplyOperation(snapshot, access, otherBranchBooking), false);
+  assert.equal(canAccessBranchOperation(snapshot, access, otherBranchBooking), false);
 });
 
 test("booking configuration and resource setup have separate role permissions", () => {
