@@ -297,14 +297,39 @@ moduleFields.shipping = [
 const EMPTY_ROWS: RecordRow[] = [];
 const makeId = () => typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : "biz-" + Date.now() + "-" + Math.random().toString(16).slice(2);
 const today = () => new Date().toLocaleDateString("en-CA");
-type Props = { page: string; snapshot: ShopSnapshot; onCommit: (type: string, payload: Record<string, unknown>) => Promise<void>; onNavigate: (page: string) => void; allowedSystemKeys?: string[]; textOverrides?: Record<string, string>; userRole?: string; username?: string };
+type Props = { page: string; businessDomainKey?: string; snapshot: ShopSnapshot; onCommit: (type: string, payload: Record<string, unknown>) => Promise<void>; onNavigate: (page: string) => void; allowedSystemKeys?: string[]; textOverrides?: Record<string, string>; userRole?: string; username?: string };
 
-export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavigate, allowedSystemKeys, textOverrides = {}, userRole = "", username = "" }: Props) {
+export default function BusinessSystemsScreen({ page, businessDomainKey = "", snapshot, onCommit, onNavigate, allowedSystemKeys, textOverrides = {}, userRole = "", username = "" }: Props) {
   const currencyCode = String(snapshot.systemSettings.preferences?.baseCurrency || "EGP");
   const currencyLabel = formatMoney(0, currencyCode).replace(/^0\s*/, "");
-  const selected = systems.find((system) => system.name === page);
+  const selected = systems.find((system) => system.name === page) || (page === "معاينات العملاء" ? systems.find((system) => system.key === "custom-bookings") : undefined);
   const selectedSystemKey = selected?.key || "";
+  const activeBookingDomain = String(businessDomainKey || snapshot.businessDomainKey || "custom");
   const isBookingSystem = selectedSystemKey === "custom-bookings" || selectedSystemKey === "playgrounds";
+  const isRealEstateViewing = isBookingSystem && activeBookingDomain === "real-estate";
+  const bookingDomainProfile: Record<string, { title: string; description: string; customerLabel: string; resourceLabel: string; serviceLabel: string }> = {
+    clinic: { title: "حجوزات العيادة", description: "إدارة المرضى والأطباء والخدمات الطبية ومواعيد الكشف والتحصيل.", customerLabel: "المريض", resourceLabel: "الطبيب", serviceLabel: "الكشف / الخدمة" },
+    teachers: { title: "حجوزات الطلاب والحصص", description: "تنظيم الطلاب والمدرسين والحصص والمواعيد والاشتراكات.", customerLabel: "الطالب", resourceLabel: "المدرس", serviceLabel: "الحصة / المادة" },
+    "law-office": { title: "مواعيد الموكلين والجلسات", description: "تنظيم مواعيد الموكلين والاستشارات والجلسات مع المحامين المسؤولين.", customerLabel: "الموكل", resourceLabel: "المحامي", serviceLabel: "الاستشارة / الجلسة" },
+    "flight-booking": { title: "حجوزات السفر", description: "إدارة طلبات المسافرين ومواعيد الرحلات ومتابعة الحجوزات.", customerLabel: "المسافر", resourceLabel: "شركة الطيران", serviceLabel: "الرحلة" },
+    "driving-school": { title: "جدولة دروس القيادة", description: "تنظيم المتدربين والمدربين والمركبات والدروس والاختبارات.", customerLabel: "المتدرب", resourceLabel: "المدرب", serviceLabel: "الدرس / الاختبار" },
+    playgrounds: { title: "حجوزات الملاعب", description: "إدارة الفرق والعملاء والملاعب والفترات الزمنية والحجوزات.", customerLabel: "العميل / الفريق", resourceLabel: "الملعب", serviceLabel: "نوع الحجز" },
+    "real-estate": { title: "معاينات العملاء", description: "تنظيم معاينات العقارات والوحدات مع العملاء ومندوبي المبيعات.", customerLabel: "العميل", resourceLabel: "المندوب / المسوق", serviceLabel: "العقار / الوحدة" },
+    custom: { title: "الحجوزات", description: "إدارة إعدادات الحجز والعملاء والموارد والخدمات والمواعيد والاشتراكات والتحصيل.", customerLabel: "العميل", resourceLabel: "مقدم الخدمة / المورد", serviceLabel: "الخدمة" }
+  };
+  const bookingProfile = bookingDomainProfile[activeBookingDomain] || bookingDomainProfile.custom;
+  const bookingModuleLabels: Record<string, Record<string, string>> = {
+    clinic: { "module-03": "المرضى", "module-04": "الأطباء والتخصصات", "module-05": "الكشوف والخدمات الطبية", "module-06": "مواعيد المرضى", "module-07": "الباقات العلاجية", "module-08": "مدفوعات المرضى", "module-09": "إلغاء واسترداد المواعيد", "module-10": "تقارير العيادة", "module-11": "اشتراكات المرضى" },
+    teachers: { "module-03": "الطلاب", "module-04": "المدرسون", "module-05": "المواد والحصص", "module-06": "جدول الحصص", "module-07": "الباقات التعليمية", "module-08": "مدفوعات الطلاب", "module-09": "إلغاء واسترداد الحصص", "module-10": "تقارير التعليم", "module-11": "اشتراكات الطلاب" },
+    "law-office": { "module-03": "الموكلون", "module-04": "المحامون", "module-05": "الاستشارات والخدمات القانونية", "module-06": "مواعيد الموكلين والجلسات", "module-07": "باقات الاستشارات", "module-08": "الأتعاب والدفعات", "module-09": "إلغاء واسترداد المواعيد", "module-10": "تقارير المكتب", "module-11": "اتفاقيات الأتعاب" },
+    "flight-booking": { "module-03": "المسافرون", "module-04": "شركات الطيران والناقلون", "module-05": "الرحلات وخدمات السفر", "module-06": "حجوزات الرحلات", "module-07": "عروض السفر", "module-08": "مدفوعات الحجوزات", "module-09": "إلغاء واسترداد التذاكر", "module-10": "تقارير السفر", "module-11": "برامج العملاء" },
+    "driving-school": { "module-03": "المتدربون", "module-04": "المدربون والمركبات", "module-05": "الدروس والاختبارات", "module-06": "جدول دروس القيادة", "module-07": "باقات التدريب", "module-08": "رسوم التدريب", "module-09": "إلغاء واسترداد الدروس", "module-10": "تقارير التدريب", "module-11": "اشتراكات المتدربين" },
+    playgrounds: { "module-03": "الفرق والعملاء", "module-04": "الملاعب", "module-05": "أنواع الحجز", "module-06": "جدول حجوزات الملاعب", "module-07": "باقات الملاعب", "module-08": "المدفوعات والعربون", "module-09": "الإلغاء والاسترداد", "module-10": "تقارير الإشغال", "module-11": "اشتراكات العملاء" },
+    "real-estate": { "module-03": "العملاء", "module-04": "مندوبو المعاينة", "module-05": "العقارات والوحدات", "module-06": "جدول معاينات العملاء" }
+  };
+  const bookingModuleLabel = (key: string, fallback: string) => bookingModuleLabels[activeBookingDomain]?.[key] || fallback;
+  const bookingPageTitle = isBookingSystem ? bookingProfile.title : selected?.name || page;
+  const bookingPageDescription = isBookingSystem ? bookingProfile.description : selected?.description || "";
   const dataSystemKey = selectedSystemKey;
   const [activeModule, setActiveModule] = useState(selected?.modules[0]?.key || "");
   const [editing, setEditing] = useState<RecordRow | null>(null);
@@ -354,7 +379,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   useEffect(() => {
     setActiveModule(selectedSystemKey ? "module-01" : "");
     setEditing(null); setForm({}); setRecordFormOpen(false); setQuery(""); setOrderLines([]); setAdminCommerceTab("offers");
-  }, [selectedSystemKey]);
+  }, [selectedSystemKey, activeBookingDomain]);
   const allData = snapshot.businessSystems && typeof snapshot.businessSystems === "object"
     ? snapshot.businessSystems as Record<string, Record<string, RecordRow[]>>
     : {};
@@ -449,11 +474,11 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   };
   dynamicFieldRefs.playgrounds = dynamicFieldRefs["custom-bookings"];
   const storedBookingSettings = (allData[dataSystemKey]?.["module-02"] || [])[0] || {};
-  const bookingSettings = selectedSystemKey === "playgrounds" ? {
+  const bookingSettings = isBookingSystem ? {
     ...storedBookingSettings,
-    customerLabel: storedBookingSettings.customerLabel || "العميل/الفريق",
-    resourceLabel: storedBookingSettings.resourceLabel || "الملعب",
-    serviceLabel: storedBookingSettings.serviceLabel || "نوع الحجز"
+    customerLabel: storedBookingSettings.customerLabel || bookingProfile.customerLabel,
+    resourceLabel: storedBookingSettings.resourceLabel || bookingProfile.resourceLabel,
+    serviceLabel: storedBookingSettings.serviceLabel || bookingProfile.serviceLabel
   } : storedBookingSettings;
   const baseActiveFields = selected && moduleIndex >= 0 ? (moduleFields[dataSystemKey]?.[moduleIndex] || selected.fields) : [];
   const activeFields = selected && activeModuleDef ? baseActiveFields.map((field) => {
@@ -485,6 +510,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       : "";
     return { ...field, ...(options.length ? { options: [...new Set(options)] } : {}), ...(customLabel ? { label: customLabel } : {}) };
   }) : baseActiveFields;
+  const scopedActiveFields = isRealEstateViewing && activeModuleDef?.key === "module-06" ? activeFields.filter((field) => !["price","discount","depositRequired","paid","total","invoiceTotal","remaining","paymentMethod"].includes(field.key)) : activeFields;
   const coreWorkflowLinks = selected?.key === "custom-bookings" ? ({
     "module-03": [{ label: "فتح سجل العملاء الرئيسي", page: "العملاء" }],
     "module-06": [{ label: "فتح فواتير البيع", page: "المبيعات" }, { label: "فتح حساب العميل والتحصيل", page: "إضافة عملية دفع عميل" }, { label: "متابعة العمولات", page: "العمولات" }],
@@ -644,6 +670,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   const shippingMerchantPaid = isShippingMerchant ? (allData.shipping?.["module-05"] || []).filter((entry) => entry.kind === "تسوية تاجر" && entry.status === "تم الصرف" && String(entry.merchant || "") === String(shippingMerchantAccount?.name || "")).reduce((sum,entry) => sum + Number(entry.netPayable || 0),0) : 0;
   const shippingMerchantBalance = shippingMerchantShipments.filter((entry) => ["تم التسليم","تسليم جزئي"].includes(String(entry.status || ""))).reduce((sum,entry) => sum + Number(entry.collectionAmount || 0) - Number(entry.shippingFee || 0),0) - shippingMerchantShipments.filter((entry) => entry.status === "مرتجع").reduce((sum,entry) => sum + Number(entry.returnFee || 0),0) - shippingMerchantPaid;
   const visibleFields = selected?.key === "shipping" ? activeModuleDef?.key === "module-02" ? activeFields.filter((field) => ["trackingNo","merchant","recipient","recipientPhone","region","collectionAmount","shippingFee","courier","status"].includes(field.key)) : activeModuleDef?.key === "module-03" ? activeFields.filter((field) => ["region","courier","trackingNo","shipmentCount","assignedAt","deliverySheetNo","status"].includes(field.key)) : activeModuleDef?.key === "module-05" ? activeFields.filter((field) => ["settlementNo","kind","courier","merchant","collectionTotal","requiredDeposit","deposited","shortage","netPayable","voucherNo","status"].includes(field.key)) : activeFields.slice(0, 8) : selected?.key === "custom-bookings" ? activeModuleDef?.key === "module-06" ? activeFields.filter((field) => ["bookingNo","customer","service","resource","date","time","status","total","invoiceTotal","paid","remaining"].includes(field.key)) : activeModuleDef?.key === "module-03" ? activeFields.filter((field) => ["customerNo","name","phone","email","status"].includes(field.key)) : activeModuleDef?.key === "module-04" ? activeFields.filter((field) => ["resourceNo","name","kind","seller","capacity","status"].includes(field.key)) : activeModuleDef?.key === "module-05" ? activeFields.filter((field) => ["serviceCode","name","category","duration","price","capacity","status"].includes(field.key)) : activeModuleDef?.key === "module-07" ? activeFields.filter((field) => ["packageCode","name","service","sessions","price","validityDays","status"].includes(field.key)) : activeModuleDef?.key === "module-08" ? activeFields.filter((field) => ["bookingNo","customer","date","amount","kind","method","account","reference"].includes(field.key)) : activeModuleDef?.key === "module-09" ? activeFields.filter((field) => ["bookingNo","customer","date","reason","refundAmount","refundMethod","voucherNo","status"].includes(field.key)) : activeModuleDef?.key === "module-11" ? activeFields.filter((field) => ["subscriptionNo","customer","package","service","startDate","endDate","totalSessions","remainingSessions","status","price"].includes(field.key)) : activeFields.slice(0, 6) : activeFields.slice(0, 6);
+  const scopedVisibleFields = isRealEstateViewing && activeModuleDef?.key === "module-06" ? visibleFields.filter((field) => !["price","discount","depositRequired","paid","total","invoiceTotal","remaining","paymentMethod"].includes(field.key)) : visibleFields;
   const bookingInvoices = snapshot.docs.filter((doc) => doc.name === "المبيعات" && doc.status !== "cancelled" && doc.sourceSystem === activityScopeKey && String(doc.notes || "").includes("حجز رقم"));
   const bookingReturns = snapshot.docs.filter((doc) => doc.name === "مرتجع مبيعات" && doc.status !== "cancelled" && bookingInvoices.some((invoice) => invoice.id === doc.refId));
   const bookingRefundVouchers = snapshot.vouchers.filter((voucher) => voucher.type === "رد لعميل" && !voucher.off && !voucher.cancelledAt && bookingInvoices.some((invoice) => String(voucher.note || "").includes(invoice.id)));
@@ -749,7 +776,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   });
   const openNew = () => {
     setEditing(null); setCertificateToPrint(null); setOrderToPrint(null); setKitchenToPrint(null);
-    const initial = Object.fromEntries(activeFields.map((field) => [field.key, field.type === "date" ? today() : ""]));
+    const initial = Object.fromEntries(scopedActiveFields.map((field) => [field.key, field.type === "date" ? today() : ""]));
     initial.branchId = snapshot.branches.find((branch) => !branch.off)?.id || "";
     if (selected?.key === "shipping" && activeModuleDef?.key === "module-02") { initial.trackingNo = "SH-" + String(Date.now()).slice(-10); initial.createdAt = today(); initial.status = "جديدة"; initial.weight = "1"; }
     if (selected?.key === "shipping" && activeModuleDef?.key === "module-03") initial.assignedAt = today();
@@ -894,7 +921,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     if (selected.key === "pharmacy" && activeModuleDef.key === "module-04" && form.expiry && form.expiry < today()) { setMessage("لا يمكن تسجيل تشغيلة بتاريخ صلاحية منتهي."); return; }
     setBusy(true); setMessage("");
     try {
-      const values: Record<string, unknown> = Object.fromEntries(activeFields.map((field) => [field.key, field.type === "number" ? Number(form[field.key] || 0) : String(form[field.key] || "")]));
+      const values: Record<string, unknown> = Object.fromEntries(scopedActiveFields.map((field) => [field.key, field.type === "number" ? Number(form[field.key] || 0) : String(form[field.key] || "")]));
       values.branchId = branchId;
       if (isBookingSystem && activeModuleDef.key === "module-06") {
         const total = Math.max(0, Number(values.price || 0) - Number(values.discount || 0));
@@ -1641,8 +1668,8 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   if (!selected) return <div className="erp-workspace"><section className="erp-panel"><h2>النظام المطلوب غير متاح</h2><p className="erp-muted">اختر أحد الأنظمة المتاحة من القائمة الجانبية.</p><button type="button" className="erp-action secondary" onClick={() => onNavigate("الرئيسية")}>العودة للرئيسية</button></section></div>;
 
   return <div className="erp-workspace">
-    <section className="erp-panel"><div className="erp-page-title"><div><span>{selected.english}</span><h1>{selected.name}</h1></div></div><p className="erp-muted">{selected.description}</p>{selected.note && <p className="erp-message">{selected.note}</p>}</section>
-    <section className="erp-panel"><h2>أقسام النظام</h2><div className="erp-tabs">{shippingAllowedModules.map((item) => <button type="button" key={item.key} className={"erp-tab " + (activeModule === item.key ? "active" : "")} onClick={() => { setActiveModule(item.key); setEditing(null); setForm({}); setOrderLines([]); setDraftItemCode(""); setCertificateToPrint(null); setOrderToPrint(null); setKitchenToPrint(null); setQuery(""); setMessage(""); }}>{item.label} <small>({(allData[dataSystemKey]?.[item.key] || []).length})</small></button>)}</div></section>
+    <section className="erp-panel"><div className="erp-page-title"><div><span>{selected.english}</span><h1>{bookingPageTitle}</h1></div></div><p className="erp-muted">{bookingPageDescription}</p>{selected.note && <p className="erp-message">{selected.note}</p>}</section>
+    <section className="erp-panel"><h2>أقسام النظام</h2><div className="erp-tabs">{(isRealEstateViewing ? shippingAllowedModules.filter((item) => ["module-01","module-02","module-03","module-04","module-05","module-06"].includes(item.key)) : shippingAllowedModules).map((item) => <button type="button" key={item.key} className={"erp-tab " + (activeModule === item.key ? "active" : "")} onClick={() => { setActiveModule(item.key); setEditing(null); setForm({}); setOrderLines([]); setDraftItemCode(""); setCertificateToPrint(null); setOrderToPrint(null); setKitchenToPrint(null); setQuery(""); setMessage(""); }}>{isBookingSystem ? bookingModuleLabel(item.key, item.label) : item.label} <small>({(allData[dataSystemKey]?.[item.key] || []).length})</small></button>)}</div></section>
     {activeModuleDef?.key === "module-01" && <section className="erp-panel">
       <h2>ملخص النشاط</h2>
       {selectedSystemKey === "shipping" && (() => {
@@ -1666,12 +1693,13 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
         </div></>;
       })()}
       {isBookingSystem && <section className="erp-panel">
-        <h3>مؤشرات الحجوزات والتحصيل</h3>
+        <h3>{isRealEstateViewing ? "مؤشرات معاينات العملاء" : "مؤشرات الحجوزات والتحصيل"}</h3>
         <div className="erp-summary-grid">
           <article className="erp-summary"><small>إجمالي الحجوزات</small><strong>{bookingRows.length.toLocaleString("ar-EG")}</strong></article>
           <article className="erp-summary"><small>حجوزات مؤكدة / مبدئية</small><strong>{bookingRows.filter((row) => ["مبدئي","مؤكد"].includes(String(row.status || ""))).length.toLocaleString("ar-EG")}</strong></article>
           <article className="erp-summary"><small>حجوزات مكتملة</small><strong>{bookingRows.filter((row) => row.status === "منتهي").length.toLocaleString("ar-EG")}</strong></article>
           <article className="erp-summary"><small>ملغاة / لم يحضر</small><strong>{bookingRows.filter((row) => ["ملغي","لم يحضر"].includes(String(row.status || ""))).length.toLocaleString("ar-EG")}</strong></article>
+          {!isRealEstateViewing && <>
           <article className="erp-summary"><small>قيمة فواتير الحجوزات</small><strong>{bookingRevenue.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
           <article className="erp-summary"><small>المحصل فعليًا</small><strong>{bookingCollected.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
           <article className="erp-summary"><small>المتبقي على العملاء</small><strong>{bookingOutstanding.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
@@ -1681,6 +1709,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
           <article className="erp-summary"><small>المتبقي من الاشتراكات</small><strong>{subscriptionReportOutstanding.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
           <article className="erp-summary"><small>عمولات الحجوزات</small><strong>{bookingCommissionTotal.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
           <article className="erp-summary"><small>المتبقي من الاشتراكات</small><strong>{subscriptionOutstanding.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
+          </>}
         </div>
         <h3>أقرب الحجوزات القادمة</h3>
         <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>رقم الحجز</th><th>التاريخ</th><th>الوقت</th><th>العميل</th><th>الخدمة</th><th>مقدم الخدمة</th><th>الحالة</th></tr></thead><tbody>
@@ -1688,6 +1717,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
           {!bookingRows.some((row) => String(row.date || "") >= today() && !["ملغي","لم يحضر","منتهي"].includes(String(row.status || ""))) && <tr><td colSpan={7} className="erp-empty">لا توجد حجوزات قادمة.</td></tr>}
         </tbody></table></div>
       </section>}
+      {!isBookingSystem && <>
       <div className="erp-summary-grid">
         <article className="erp-summary"><small>فواتير المبيعات</small><strong>{domainSales.length.toLocaleString("ar-EG")}</strong><span className="erp-muted">صافي المبيعات · {salesRevenue.toLocaleString("en-US",{maximumFractionDigits:2})} {currencyLabel}</span></article>
         <article className="erp-summary"><small>مبيعات الشهر الحالي</small><strong>{domainMonthRevenue.toLocaleString("en-US",{maximumFractionDigits:2})} {currencyLabel}</strong><span className="erp-muted">بعد خصم مرتجعات الشهر</span></article>
@@ -1754,10 +1784,12 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
         </div>
         <CommerceOperationsScreen key={selected.key + ":" + effectiveAdminCommerceTab} snapshot={snapshot} onCommit={onCommit} onNavigate={onNavigate} viewMode="management" initialTab={effectiveAdminCommerceTab} sourceSystem={activityScopeKey} businessLabel={selected.name} enableShipping={shippingManagementKeys.has(selected.key)} />
       </section>
+      </>}
+
     </section>}
     {activeModuleDef && isReportModule && liveReport && <section className="erp-panel">
       <div className="erp-page-title">
-        <div><span>{selected.english}</span><h2>{activeModuleDef.label}</h2></div>
+        <div><span>{selected.english}</span><h2>{isBookingSystem ? bookingModuleLabel(activeModuleDef.key, activeModuleDef.label) : activeModuleDef.label}</h2></div>
         <button type="button" className="erp-action secondary no-print" onClick={() => void printDocument()}>طباعة التقرير</button>
       </div>
       <p className="erp-muted">تقرير مباشر من سجلات {selected.name} المحفوظة. لا تُنشأ سجلات تقارير وهمية؛ يتم احتساب النتائج من بيانات الأقسام الفعلية.</p>
@@ -1866,7 +1898,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       <p className="erp-muted">يُحسب المبلغ من أول حقل مالي متاح في كل سجل، حسب بنية القسم؛ والسجلات بلا تاريخ لا تدخل عند تحديد فترة زمنية.</p>
     </section>}
     {activeModuleDef && activeModuleDef.key !== "module-01" && !isReportModule && <section className="erp-panel">
-      <div className="erp-page-title"><div><span>{selected.english}</span><h2>{activeModuleDef.label}</h2>{selected.key === "restaurant" && activeModuleDef.key === "module-06" && <small>تذاكر المطبخ تُنشأ تلقائيًا من الطلبات وتُدار من هذه الشاشة.</small>}</div>{isBookingSystem && activeModuleDef.key === "module-07" ? <button type="button" className="erp-action primary" onClick={() => { setSubscriptionPackageTarget(null); setSubscriptionCustomer(""); setSubscriptionPhone(""); setSubscriptionStartDate(today()); setSubscriptionEndDate(""); setRecordFormOpen(false); }}>بيع باقة</button> : !bookingReadOnlyModule && !(selected.key === "restaurant" && activeModuleDef.key === "module-06") ? <button type="button" className="erp-action primary" onClick={openNew}>{selected.key === "shipping" && activeModuleDef.key === "module-02" ? "شحنة جديدة" : selected.key === "shipping" && activeModuleDef.key === "module-03" ? "إضافة كشف توزيع" : "إضافة سجل جديد"}</button> : null}</div>
+      <div className="erp-page-title"><div><span>{selected.english}</span><h2>{activeModuleDef.label}</h2>{selected.key === "restaurant" && activeModuleDef.key === "module-06" && <small>تذاكر المطبخ تُنشأ تلقائيًا من الطلبات وتُدار من هذه الشاشة.</small>}</div>{isBookingSystem && activeModuleDef.key === "module-07" ? <button type="button" className="erp-action primary" onClick={() => { setSubscriptionPackageTarget(null); setSubscriptionCustomer(""); setSubscriptionPhone(""); setSubscriptionStartDate(today()); setSubscriptionEndDate(""); setRecordFormOpen(false); }}>بيع باقة</button> : !bookingReadOnlyModule && !(selected.key === "restaurant" && activeModuleDef.key === "module-06") ? <button type="button" className="erp-action primary" onClick={openNew}>{isBookingSystem && activeModuleDef.key === "module-06" ? "إضافة حجز جديد" : selected.key === "shipping" && activeModuleDef.key === "module-02" ? "شحنة جديدة" : selected.key === "shipping" && activeModuleDef.key === "module-03" ? "إضافة كشف توزيع" : "إضافة سجل جديد"}</button> : null}</div>
       {message && <div className="erp-message" role="status">{message}</div>}
       {isShippingMerchant && activeModuleDef.key === "module-02" && <section className="erp-summary-grid">
         <article className="erp-summary"><small>إجمالي شحناتك</small><strong>{shippingMerchantShipments.length}</strong></article>
@@ -1971,7 +2003,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
         </div>
         <div className="erp-form-actions"><button type="button" className="erp-action secondary" disabled={busy} onClick={() => setSubscriptionPackageTarget(null)}>إلغاء</button><button type="button" className="erp-action primary" disabled={busy} onClick={() => void sellBookingPackage()}>إنشاء الاشتراك والفاتورة</button></div>
       </ErpModal>}
-      {recordFormOpen && <ErpModal title={editing ? "تعديل السجل" : "إضافة سجل جديد"} description={activeModuleDef.label + " · يتم حفظ البيانات في سجلات النشاط الفعلية."} onClose={() => { if (!busy) { setRecordFormOpen(false); setEditing(null); setForm({}); } }} wide><form className="erp-form-grid" onSubmit={save}>
+      {recordFormOpen && <ErpModal title={isBookingSystem && activeModuleDef.key === "module-06" ? (editing ? "تعديل الحجز" : "إضافة حجز جديد") : editing ? "تعديل السجل" : "إضافة سجل جديد"} description={isBookingSystem && activeModuleDef.key === "module-06" ? "تسجيل موعد مستقل وربطه بالعميل والخدمة ومقدم الخدمة؛ لا يتم إنشاء فاتورة أو حركة مالية تلقائيًا." : activeModuleDef.label + " · يتم حفظ البيانات في سجلات النشاط الفعلية."} onClose={() => { if (!busy) { setRecordFormOpen(false); setEditing(null); setForm({}); } }} wide><form className="erp-form-grid" onSubmit={save}>
         {isRestaurantOrder && <section className="erp-panel restaurant-order-lines">
           <div className="erp-panel-heading"><h3>أصناف الطلب</h3><small>{orderLines.length} أصناف</small></div>
           <div className="erp-form-grid">
@@ -1984,7 +2016,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
           <div className="erp-total-line"><span>الإجمالي بعد الخصم والتوصيل</span><b>{orderTotal.toLocaleString("ar-EG")} {currencyLabel}</b></div>
         </section>}
         {snapshot.branches.filter((branch) => !branch.off).length > 1 && <label className="erp-field"><span>الفرع</span><select value={form.branchId || snapshot.branches.find((branch) => !branch.off)?.id || ""} onChange={(event) => setValue("branchId", event.target.value)} required><option value="">اختر الفرع</option>{snapshot.branches.filter((branch) => !branch.off).map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</select></label>}
-        {activeFields.filter((field) => !(isRestaurantOrder && ["itemCode","itemName","quantity","unitPrice","total"].includes(field.key))).map((field) => <label className="erp-field" key={field.key}><span>{textOverrides[field.label] || field.label}</span>{isBookingSystem && activeModuleDef.key === "module-06" && ["paid","remaining","total","invoiceTotal"].includes(field.key) ? <input type="number" readOnly value={field.key === "total" ? Math.max(0,Number(form.price || 0)-Number(form.discount || 0)) : field.key === "invoiceTotal" ? Number(form.invoiceTotal || Math.max(0,Number(form.price || 0)-Number(form.discount || 0))) : field.key === "remaining" ? Math.max(0,Number(form.invoiceTotal || Number(form.price || 0)-Number(form.discount || 0))-Number(form.paid || 0)) : Number(form.paid || 0)} /> : field.type === "textarea" ? <textarea rows={4} value={form[field.key] || ""} onChange={(event) => setValue(field.key, event.target.value)} placeholder={field.key === "recipe" ? "مثال:\\nRICE-01:0.20\\nCHICKEN-01:0.15" : undefined} /> : selected.key === "restaurant" && activeModuleDef.key === "module-04" && field.key === "tableNo" ? <select value={form.tableNo || ""} onChange={(event) => setValue(field.key, event.target.value)}><option value="">اختر الطاولة</option>{(allData.restaurant?.["module-02"] || []).filter((table) => String(table.status || "") !== "صيانة").map((table) => <option key={table.id} value={String(table.tableNo || "")}>طاولة {String(table.tableNo || "")} · {String(table.status || "")}</option>)}</select> : isBookingSystem && field.key === "branchId" ? <select value={form.branchId || ""} onChange={(event) => setValue("branchId", event.target.value)}><option value="">اختر الفرع</option>{snapshot.branches.filter((branch) => !branch.off).map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</select> : isBookingSystem && activeModuleDef.key === "module-06" && field.key === "service" && field.options ? <select value={form.service || ""} onChange={(event) => { const name = event.target.value; const service = (allData[dataSystemKey]?.["module-05"] || []).find((entry) => String(entry.name || "") === name); const total = Number(service?.price || 0); const percent = Number(service?.depositPercent || bookingSettings.depositPercent || 0); setForm((current) => ({ ...current, service: name, duration: String(service?.duration || 30), price: String(total), depositRequired: String(service?.depositRequired === "نعم" ? Math.round(total * Math.max(0,Math.min(100,percent))) / 100 : 0) })); }}><option value="">اختر الخدمة</option>{field.options.map((option) => <option key={option} value={option}>{option}</option>)}</select> : isBookingSystem && activeModuleDef.key === "module-06" && field.key === "customer" && field.options ? <select value={form.customer || ""} onChange={(event) => { const name = event.target.value; const customer = (allData[dataSystemKey]?.["module-03"] || []).find((entry) => String(entry.name || "") === name); setForm((current) => ({ ...current, customer: name, phone: String(customer?.phone || current.phone || ""), partyId: String(customer?.partyId || "") })); }}><option value="">اختر العميل</option>{field.options.map((option) => <option key={option} value={option}>{option}</option>)}</select> : field.options ? <select value={form[field.key] || ""} onChange={(event) => setValue(field.key, event.target.value)}><option value="">اختر</option>{field.options.map((option) => <option key={option} value={option}>{option}</option>)}</select> : <input type={field.type || "text"} value={form[field.key] || ""} onChange={(event) => setValue(field.key, event.target.value)} required={field.key === activeFields[0]?.key} />}</label>)}
+        {scopedActiveFields.filter((field) => !(isRestaurantOrder && ["itemCode","itemName","quantity","unitPrice","total"].includes(field.key))).map((field) => <label className="erp-field" key={field.key}><span>{textOverrides[field.label] || field.label}</span>{isBookingSystem && activeModuleDef.key === "module-06" && ["paid","remaining","total","invoiceTotal"].includes(field.key) ? <input type="number" readOnly value={field.key === "total" ? Math.max(0,Number(form.price || 0)-Number(form.discount || 0)) : field.key === "invoiceTotal" ? Number(form.invoiceTotal || Math.max(0,Number(form.price || 0)-Number(form.discount || 0))) : field.key === "remaining" ? Math.max(0,Number(form.invoiceTotal || Number(form.price || 0)-Number(form.discount || 0))-Number(form.paid || 0)) : Number(form.paid || 0)} /> : field.type === "textarea" ? <textarea rows={4} value={form[field.key] || ""} onChange={(event) => setValue(field.key, event.target.value)} placeholder={field.key === "recipe" ? "مثال:\\nRICE-01:0.20\\nCHICKEN-01:0.15" : undefined} /> : selected.key === "restaurant" && activeModuleDef.key === "module-04" && field.key === "tableNo" ? <select value={form.tableNo || ""} onChange={(event) => setValue(field.key, event.target.value)}><option value="">اختر الطاولة</option>{(allData.restaurant?.["module-02"] || []).filter((table) => String(table.status || "") !== "صيانة").map((table) => <option key={table.id} value={String(table.tableNo || "")}>طاولة {String(table.tableNo || "")} · {String(table.status || "")}</option>)}</select> : isBookingSystem && field.key === "branchId" ? <select value={form.branchId || ""} onChange={(event) => setValue("branchId", event.target.value)}><option value="">اختر الفرع</option>{snapshot.branches.filter((branch) => !branch.off).map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</select> : isBookingSystem && activeModuleDef.key === "module-06" && field.key === "service" && field.options ? <select value={form.service || ""} onChange={(event) => { const name = event.target.value; const service = (allData[dataSystemKey]?.["module-05"] || []).find((entry) => String(entry.name || "") === name); const total = Number(service?.price || 0); const percent = Number(service?.depositPercent || bookingSettings.depositPercent || 0); setForm((current) => ({ ...current, service: name, duration: String(service?.duration || 30), price: String(total), depositRequired: String(service?.depositRequired === "نعم" ? Math.round(total * Math.max(0,Math.min(100,percent))) / 100 : 0) })); }}><option value="">اختر الخدمة</option>{field.options.map((option) => <option key={option} value={option}>{option}</option>)}</select> : isBookingSystem && activeModuleDef.key === "module-06" && field.key === "customer" && field.options ? <select value={form.customer || ""} onChange={(event) => { const name = event.target.value; const customer = (allData[dataSystemKey]?.["module-03"] || []).find((entry) => String(entry.name || "") === name); setForm((current) => ({ ...current, customer: name, phone: String(customer?.phone || current.phone || ""), partyId: String(customer?.partyId || "") })); }}><option value="">اختر العميل</option>{field.options.map((option) => <option key={option} value={option}>{option}</option>)}</select> : field.options ? <select value={form[field.key] || ""} onChange={(event) => setValue(field.key, event.target.value)}><option value="">اختر</option>{field.options.map((option) => <option key={option} value={option}>{option}</option>)}</select> : <input type={field.type || "text"} value={form[field.key] || ""} onChange={(event) => setValue(field.key, event.target.value)} required={field.key === activeFields[0]?.key} />}</label>)}
         {selectedSystemKey === "shipping" && activeModuleDef.key === "module-02" && editing && <section className="erp-panel" style={{ gridColumn: "1 / -1" }}>
           <h3>سجل حركة الشحنة</h3>
           <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>التاريخ والوقت</th><th>من الحالة</th><th>إلى الحالة</th><th>الإجراء</th></tr></thead><tbody>
@@ -1994,14 +2026,14 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
         </section>}
         <div className="erp-form-actions"><button type="button" className="erp-action secondary" disabled={busy} onClick={() => { setRecordFormOpen(false); setEditing(null); setForm({}); }}>إلغاء</button><button className="erp-action primary" disabled={busy}>{editing ? "حفظ التعديلات" : "حفظ السجل"}</button></div>
       </form></ErpModal>}
-      <div className="erp-table-wrap"><table className="erp-table"><thead><tr>{visibleFields.map((field) => <th key={field.key}>{textOverrides[field.label] || field.label}</th>)}<th>الإجراءات</th></tr></thead><tbody>{filteredRows.length ? filteredRows.map((row) => <tr key={row.id}>{visibleFields.map((field) => <td key={field.key}>{String(row[field.key] ?? "—")}</td>)}<td>{isBookingSystem && activeModuleDef.key === "module-06" && <>
-        {!row.invoiceId && <button type="button" className="erp-action primary" disabled={busy} onClick={() => void createBookingInvoice(row)}>إصدار فاتورة</button>}
-        {row.invoiceId && <button type="button" className="erp-action primary" disabled={busy} onClick={() => openBookingPayment(row,"module-06")}>تسجيل عربون / تحصيل</button>}
+      <div className="erp-table-wrap"><table className="erp-table"><thead><tr>{scopedVisibleFields.map((field) => <th key={field.key}>{textOverrides[field.label] || field.label}</th>)}<th>الإجراءات</th></tr></thead><tbody>{filteredRows.length ? filteredRows.map((row) => <tr key={row.id}>{scopedVisibleFields.map((field) => <td key={field.key}>{String(row[field.key] ?? "—")}</td>)}<td>{isBookingSystem && activeModuleDef.key === "module-06" && <>
+        {!isRealEstateViewing && !row.invoiceId && <button type="button" className="erp-action primary" disabled={busy} onClick={() => void createBookingInvoice(row)}>إصدار فاتورة (اختياري)</button>}
+        {!isRealEstateViewing && row.invoiceId && <button type="button" className="erp-action primary" disabled={busy} onClick={() => openBookingPayment(row,"module-06")}>تسجيل عربون / تحصيل</button>}
         {!["حضر","منتهي","ملغي","لم يحضر"].includes(String(row.status || "")) && <button type="button" className="erp-action secondary" disabled={busy} onClick={() => void markBookingAttended(row)}>تسجيل الحضور</button>}
         {!["منتهي","ملغي","لم يحضر"].includes(String(row.status || "")) && <button type="button" className="erp-action secondary" disabled={busy} onClick={() => void markBookingNoShow(row)}>لم يحضر</button>}
         {!["منتهي","ملغي","لم يحضر"].includes(String(row.status || "")) && <button type="button" className="erp-action primary" disabled={busy} onClick={() => void completeBooking(row)}>إنهاء الحجز</button>}
         {!["ملغي","منتهي"].includes(String(row.status || "")) && <button type="button" className="erp-action secondary" disabled={busy} onClick={() => { openEdit(row); setForm((current) => ({ ...current, status: "مؤجل" })); }}>تأجيل / تغيير الموعد</button>}
-        {!["ملغي","منتهي"].includes(String(row.status || "")) && <button type="button" className="erp-action danger" disabled={busy} onClick={() => void cancelBooking(row)}>إلغاء واسترداد</button>}
+        {!["ملغي","منتهي"].includes(String(row.status || "")) && <button type="button" className="erp-action danger" disabled={busy} onClick={() => void cancelBooking(row)}>{isRealEstateViewing ? "إلغاء المعاينة" : "إلغاء واسترداد"}</button>}
       </>}
       {isBookingSystem && activeModuleDef.key === "module-07" && <button type="button" className="erp-action primary" disabled={busy || String(row.status || "متاحة") !== "متاحة"} onClick={() => { setSubscriptionPackageTarget(row); setSubscriptionCustomer(""); setSubscriptionPhone(""); setSubscriptionStartDate(today()); setSubscriptionEndDate(""); }}>بيع الباقة</button>}
       {isBookingSystem && activeModuleDef.key === "module-11" && !row.invoiceId && <button type="button" className="erp-action primary" disabled={busy} onClick={() => void createSubscriptionInvoice(row)}>إصدار فاتورة الاشتراك</button>}
