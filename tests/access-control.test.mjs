@@ -844,6 +844,10 @@ test("booking page access does not bypass separate sales, customer, product or t
   const receipt = operation("voucher.create", { voucher: { id: "booking-receipt", type: "قبض من عميل", branchId: "branch-main" } });
   const customer = operation("party.save", { party: { id: "booking-customer", n: "عميل الحجز", branchId: "branch-main" } });
   const product = operation("item.save", { item: { id: "booking-product", code: "BK-1", n: "صنف" } });
+  const bookingServiceItem = operation("item.save", { item: {
+    id: "booking-service", code: "BKG-BOOK-1", n: "خدمة حجز", cat: "خدمات الحجوزات",
+    kind: "service", cost: 0, price: 100, stock: { "branch-main": 0 }
+  } });
   const permissions = snapshot.systemSettings.roles[0].permissions;
   permissions["المبيعات"] = { view: false, add: false, edit: false, delete: false };
   permissions["العملاء"] = { view: false, add: false, edit: false, delete: false };
@@ -852,6 +856,9 @@ test("booking page access does not bypass separate sales, customer, product or t
   snapshot.systemSettings.roles[0].pages["إضافة فاتورة"] = false;
   snapshot.systemSettings.roles[0].pages["الخزينة"] = false;
   assert.equal(canApplyOperation(snapshot, access, booking), true);
+  assert.equal(permissionModuleForOperation(bookingServiceItem, snapshot), "إدارة الحجوزات");
+  assert.equal(canApplyOperation(snapshot, access, bookingServiceItem), true);
+  assert.equal(canAccessBranchOperation(snapshot, access, bookingServiceItem), true);
   assert.equal(canApplyOperation(snapshot, access, invoice), false);
   assert.equal(canApplyOperation(snapshot, access, receipt), false);
   assert.equal(canApplyOperation(snapshot, access, customer), false);
