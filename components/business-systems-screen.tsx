@@ -746,6 +746,10 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
           baseRecord.partyId = await bookingParty(String(values.name || ""), String(values.phone || ""), branchId);
         }
       }
+      if (selected.key === "custom-bookings" && activeModuleDef.key === "module-06") {
+        const selectedCustomer = (allData["custom-bookings"]?.["module-03"] || []).find((entry) => String(entry.name || "") === String(values.customer || ""));
+        baseRecord.partyId = String(form.partyId || selectedCustomer?.partyId || editing?.partyId || await bookingParty(String(values.customer || ""), String(values.phone || ""), branchId));
+      }
       if (selected.key === "custom-bookings" && activeModuleDef.key === "module-06" && !editing) {
         const pattern = String(values.repeatPattern || "مرة واحدة");
         const count = Math.max(1, Math.min(52, Math.trunc(Number(values.repeatCount || 1))));
@@ -784,7 +788,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     const cleanName = name.trim(), cleanPhone = phone.trim();
     if (!cleanName) throw new Error("اسم العميل مطلوب.");
     const existing = snapshot.parties.find((party) => party.c === 1 && !party.off &&
-      ((cleanPhone && String(party.phone || "").trim() === cleanPhone) || String(party.n || "").trim() === cleanName));
+      (cleanPhone ? String(party.phone || "").trim() === cleanPhone : String(party.n || "").trim() === cleanName));
     if (existing) return existing.id;
     const partyId = makeId();
     await onCommit("party.save", { party: { id: partyId, n: cleanName, phone: cleanPhone, c: 1, bal: 0, branchId, createdAt: new Date().toISOString() } });
@@ -815,7 +819,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     const amount = packageMode ? Number(row.price || 0) : Math.max(0, Number(row.price || 0) - Number(row.discount || 0));
     if (!Number.isFinite(amount) || amount <= 0) throw new Error("قيمة الحجز أو الباقة يجب أن تكون أكبر من صفر.");
     const branchId = bookingBranchId(row);
-    const partyId = packageMode ? String(row.partyId || await bookingParty(String(row.customer || ""), String(row.phone || ""), branchId)) : await bookingParty(String(row.customer || ""), String(row.phone || ""), branchId);
+    const partyId = String(row.partyId || await bookingParty(String(row.customer || ""), String(row.phone || ""), branchId));
     const itemId = await bookingServiceItem(row, amount, branchId, packageMode);
     const resource = packageMode ? undefined : (allData["custom-bookings"]?.["module-04"] || []).find((item) => String(item.name || "") === String(row.resource || ""));
     const seller = resource?.seller ? snapshot.sellers.find((entry) => !entry.off && entry.n === String(resource.seller)) : undefined;
