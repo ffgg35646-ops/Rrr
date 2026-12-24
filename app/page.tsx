@@ -16,7 +16,7 @@ import SystemLogo from "@/components/system-logo";
 import LicenseGate, { type LicenseStatus } from "@/components/license-gate";
 import LicenseHomeCard from "@/components/license-home-card";
 import { licenseApiUrl, LICENSE_SERVER_BASE_URL } from "@/lib/license-server";
-import { DEFAULT_PLATFORM_CATALOG, normalisePlatformCatalog, pagesForDomain, type PlatformCatalog } from "@/lib/platform-catalog";
+import { DEFAULT_PLATFORM_CATALOG, normalisePlatformCatalog, pagesForDomain, PAGE_GROUPS, type PlatformCatalog } from "@/lib/platform-catalog";
 import { getBusinessNavigationLabel, getBusinessTerminology, getBusinessTerminologyOverrides } from "@/lib/business-terminology";
 
 const PAGE_ICONS: Record<string, string> = {
@@ -32,7 +32,7 @@ const PAGE_ICONS: Record<string, string> = {
   "الورديات": "🕒", "الموافقات": "✅", "المشاريع والمهام": "🗂️", "ملاحظاتي": "📝",
   "نظام إدارة المطاعم": "🍽️", "نظام إدارة الملابس": "👕", "نظام إدارة العيادات": "🩺",
   "نظام إدارة المدرسين": "👨‍🏫", "نظام إدارة السوبر ماركت": "🛒", "نظام إدارة المزارع": "🌾", "نظام إدارة المصانع": "🏭",
-  "نظام إدارة الصيدليات": "💊", "نظام إدارة الجيمات": "🏋️", "نظام إدارة العقارات": "🏠"
+  "نظام إدارة الصيدليات": "💊", "نظام إدارة الجيمات": "🏋️", "نظام إدارة العقارات": "🏠", "الحجوزات": "📅"
 };
 function pageIcon(label: string, group = ""): string {
   if (PAGE_ICONS[label]) return PAGE_ICONS[label];
@@ -155,6 +155,7 @@ const MENU: Record<string, string[]> = {
   "التقارير": ["مركز التقارير", "مركز التنبيهات", "تقارير المبيعات", "التقارير المالية والموارد البشرية", "مركز الاستعلامات", "تقارير المخزون", "تقارير الحسابات", "الحسابات الختامية"],
   "الموارد البشرية": HRMS_NAVIGATION_PAGES,
   "إدارة النظام": ["المستخدمين", "سجل العمليات", "المزامنة", "استيراد وتصدير البيانات", "النسخ الاحتياطي", "الفروع", "البائعين", "العمولات", "الإعدادات", "ملاحظاتي"],
+  "الأنظمة المتخصصة": PAGE_GROUPS["الأنظمة المتخصصة"],
 };
 
 type LoginResponse = {
