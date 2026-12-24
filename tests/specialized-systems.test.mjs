@@ -1105,3 +1105,20 @@ test("custom domain source keys are used by the specialized administration face"
   assert.match(workspace, /getBusinessDomainSourceKey\(snapshot\.businessDomainKey \|\| selected\?\.key, snapshot\.businessDomainName\)/);
   assert.match(workspace, /sourceSystem: activityScopeKey/);
 });
+
+
+test("booking page is a dedicated workflow, not an invoice screen renamed", () => {
+  const screen = read("../components/business-systems-screen.tsx");
+  assert.match(screen, /إضافة حجز جديد/);
+  assert.match(screen, /تسجيل موعد مستقل وربطه بالعميل والخدمة ومقدم الخدمة/);
+  assert.match(screen, /جدول المواعيد اليومي/);
+  assert.match(screen, /جدول المواعيد الأسبوعي/);
+  assert.match(screen, /إعدادات الحجز/);
+  assert.match(screen, /الموارد ومقدمو الخدمة/);
+  assert.match(screen, /الخدمات والأسعار/);
+  assert.match(screen, /إلغاء الحجز/);
+  assert.match(screen, /حجوزات الطلاب والحصص/);
+  assert.match(screen, /حجوزات السفر/);
+  assert.match(screen, /معاينات العملاء/);
+  assert.match(screen, /إصدار فاتورة \(اختياري\)/);
+});
