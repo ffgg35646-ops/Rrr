@@ -104,6 +104,24 @@ export function getSpecializedWorkflowActions(
     else if (status === "قيد التجهيز") addStatus(["خروج للتوصيل", "خرج للتوصيل"], ["إلغاء الطلب", "ملغي"]);
     else if (status === "خرج للتوصيل") addStatus(["تأكيد التسليم", "تم التسليم"]);
   }
+  if (systemKey === "shipping" && moduleKey === "module-02") {
+    if (status === "جديدة") addStatus(["استلام الشحنة بالمخزن", "في المخزن"], ["إلغاء الشحنة", "ملغاة"]);
+    else if (status === "في المخزن") addStatus(["إدراج الشحنة للتوزيع", "جاهزة للتوزيع"]);
+    else if (status === "جاهزة للتوزيع") addStatus(["تسليم للمندوب", "مع المندوب"]);
+    else if (status === "مع المندوب") addStatus(["تأكيد التسليم", "تم التسليم"], ["تسجيل تسليم جزئي", "تسليم جزئي"], ["تأجيل التسليم", "مؤجلة"], ["تسجيل المرتجع", "مرتجع"]);
+    else if (status === "تسليم جزئي") addStatus(["استكمال التسليم", "تم التسليم"], ["تأجيل المتبقي", "مؤجلة"], ["إرجاع الشحنة", "مرتجع"]);
+    else if (status === "مؤجلة") addStatus(["إعادة للمندوب", "مع المندوب"], ["تسجيل المرتجع", "مرتجع"]);
+  }
+  if (systemKey === "shipping" && moduleKey === "module-04") {
+    if (status === "مرتجع قيد الفحص") addStatus(["اعتماد إعادة الشحنة للتاجر", "مرتجع للتاجر"], ["إعادة الشحنة للمخزن", "مستلمة بالمخزن"]);
+    else if (status === "مرتجع للتاجر") addStatus(["تأكيد إعادة الشحنة", "تمت الإعادة"]);
+  }
+  if (systemKey === "shipping" && moduleKey === "module-05") {
+    if (status === "مسودة") addStatus(["إرسال التسوية للمراجعة", "بانتظار الاعتماد"]);
+    else if (status === "بانتظار الاعتماد") addStatus(["اعتماد التسوية", "معتمدة"]);
+    else if (status === "معتمدة" && String(row.kind || "") === "تقفيل مندوب") addStatus(["تأكيد توريد المندوب", "تم التوريد"]);
+    else if (status === "معتمدة" && String(row.kind || "") === "تسوية تاجر") addStatus(["تأكيد صرف مستحق التاجر", "تم الصرف"]);
+  }
   if (systemKey === "commerce-operations" && moduleKey === "module-05") {
     if (status === "جديد") addStatus(["اعتماد الطلب وبدء التجهيز", "قيد التجهيز"], ["إلغاء الطلب", "ملغي"]);
     else if (status === "قيد التجهيز") addStatus(["تأكيد اكتمال التحضير", "تم التحضير"]);
