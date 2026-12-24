@@ -877,6 +877,17 @@ test("booking page access does not bypass separate sales, customer, product or t
   assert.equal(canApplyOperation(snapshot, access, product), true);
   const otherBranchBooking = operation("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-06", record: { id: "booking-3", branchId: "branch-other" } });
   assert.equal(canAccessBranchOperation(snapshot, access, otherBranchBooking), false);
+  snapshot.businessSystems = {
+    ...snapshot.businessSystems,
+    "custom-bookings": {
+      ...(snapshot.businessSystems?.["custom-bookings"] || {}),
+      "module-06": [{ id: "booking-other-branch", branchId: "branch-other" }]
+    }
+  };
+  const deleteOtherBranchBooking = operation("business.record.delete", {
+    systemKey: "custom-bookings", moduleKey: "module-06", recordId: "booking-other-branch"
+  });
+  assert.equal(canAccessBranchOperation(snapshot, access, deleteOtherBranchBooking), false);
 });
 
 test("booking configuration and resource setup have separate role permissions", () => {
