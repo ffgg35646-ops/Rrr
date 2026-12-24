@@ -423,7 +423,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       ? referencedRows.filter((row) => !row.branchId || String(row.branchId) === selectedBranch)
       : referencedRows;
     const eligibleRows = selected.key === "custom-bookings" && activeModuleDef.key === "module-06" && field.key === "subscriptionId"
-      ? branchRows.filter((row) => ["نشط","مدفوع جزئيًا"].includes(String(row.status || "")) && Number(row.remainingSessions || 0) > 0 && (!row.endDate || String(row.endDate) >= today()))
+      ? branchRows.filter((row) => String(row.subscriptionNo || "") === String(form.subscriptionId || "") || (["نشط","مدفوع جزئيًا"].includes(String(row.status || "")) && Number(row.remainingSessions || 0) > 0 && (!row.endDate || String(row.endDate) >= today())))
       : branchRows;
     const options = eligibleRows.map((row) => String(row[reference[1]] || "").trim()).filter(Boolean);
     const customLabel = selected.key === "custom-bookings"
@@ -753,13 +753,13 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       const service = (allData["custom-bookings"]?.["module-05"] || []).find((item) => String(item.name || "") === String(form.service || ""));
       const resource = (allData["custom-bookings"]?.["module-04"] || []).find((item) => String(item.name || "") === String(form.resource || ""));
       if (!service || !resource) { setMessage("اختر خدمة وموردًا/مقدم خدمة معرفين مسبقًا."); return; }
-      if (form.subscriptionId) {
+      if (form.subscriptionId && !editing?.sessionDeducted) {
         const subscription = (allData["custom-bookings"]?.["module-11"] || []).find((item) => item.id === String(form.subscriptionId) || item.subscriptionNo === String(form.subscriptionId));
         if (!subscription || !["نشط","مدفوع جزئيًا"].includes(String(subscription.status || "")) || Number(subscription.remainingSessions || 0) <= 0) { setMessage("الاشتراك المحدد غير نشط أو لا توجد جلسات متبقية."); return; }
         if (subscription.endDate && String(subscription.endDate) < String(form.date || "")) { setMessage("تاريخ الحجز يتجاوز صلاحية الاشتراك."); return; }
         if (String(subscription.customer || "") !== String(form.customer || "") || bookingBranchId(subscription) !== String(form.branchId || bookingBranchId(subscription))) { setMessage("الاشتراك لا يخص العميل أو الفرع المحدد."); return; }
         if (subscription.service && String(subscription.service) !== String(form.service || "")) { setMessage("الاشتراك لا يغطي الخدمة المختارة."); return; }
-        const repeatCount = String(form.repeatPattern || "مرة واحدة") === "مرة واحدة" ? 1 : Math.max(1, Math.trunc(Number(form.repeatCount || 1)));
+        const repeatCount = editing ? 1 : String(form.repeatPattern || "مرة واحدة") === "مرة واحدة" ? 1 : Math.max(1, Math.trunc(Number(form.repeatCount || 1)));
         if (repeatCount > Number(subscription.remainingSessions || 0)) { setMessage("عدد المواعيد المتكررة أكبر من الجلسات المتبقية في الاشتراك."); return; }
       }
       const settings = (allData["custom-bookings"]?.["module-02"] || [])[0] || {};
