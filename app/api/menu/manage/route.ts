@@ -133,9 +133,9 @@ export async function POST(request: Request) {
         delivery: (body.serviceModes as Record<string, unknown> | undefined)?.delivery !== false
       },
       openingHours: String(body.openingHours || "").slice(0, 300),
-      openingTime: /^([01]\\d|2[0-3]):[0-5]\\d$/.test(String(body.openingTime || "")) ? String(body.openingTime) : "",
-      closingTime: /^([01]\\d|2[0-3]):[0-5]\\d$/.test(String(body.closingTime || "")) ? String(body.closingTime) : "",
-      scheduleEnabled: body.scheduleEnabled === true && /^([01]\\d|2[0-3]):[0-5]\\d$/.test(String(body.openingTime || "")) && /^([01]\\d|2[0-3]):[0-5]\\d$/.test(String(body.closingTime || "")),
+      openingTime: /^([01]\d|2[0-3]):[0-5]\d$/.test(String(body.openingTime || "")) ? String(body.openingTime) : "",
+      closingTime: /^([01]\d|2[0-3]):[0-5]\d$/.test(String(body.closingTime || "")) ? String(body.closingTime) : "",
+      scheduleEnabled: body.scheduleEnabled === true && /^([01]\d|2[0-3]):[0-5]\d$/.test(String(body.openingTime || "")) && /^([01]\d|2[0-3]):[0-5]\d$/.test(String(body.closingTime || "")),
       timeZone: String(body.timeZone || "Africa/Cairo").slice(0, 80),
       tables: Array.isArray(body.tables) ? (body.tables as Array<Record<string, unknown>>).slice(0, 200).map((table, index) => ({
         id: String(table.id || "table-" + index).slice(0, 80),
