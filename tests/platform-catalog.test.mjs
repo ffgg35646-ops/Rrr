@@ -471,7 +471,7 @@ test("booking workspace is assigned to teachers and receives domain-specific lab
   const teachers = catalog.systems.find(system => system.key === "teachers");
   assert.ok(teachers);
   assert.equal(teachers.pageIds.includes("page:الحجوزات"), true);
-  assert.equal(pageLabelForDomain(catalog, "clinic", "page:الحجوزات"), "حجوزات المرضى");
-  assert.equal(pageLabelForDomain(catalog, "teachers", "page:الحجوزات"), "حجوزات الطلاب");
-  assert.equal(pageLabelForDomain(catalog, "real-estate", "page:الحجوزات"), "معاينات العملاء");
+  assert.equal(pageLabelForDomain(catalog, "clinic", "", "page:الحجوزات"), "حجوزات المرضى");
+  assert.equal(pageLabelForDomain(catalog, "teachers", "", "page:الحجوزات"), "حجوزات الطلاب");
+  assert.equal(pageLabelForDomain(catalog, "real-estate", "", "page:الحجوزات"), "معاينات العملاء");
 });
