@@ -73,7 +73,8 @@ export default function OwnerAdminPage() {
   const [newOwnerPassword, setNewOwnerPassword] = useState("");
   const [confirmOwnerPassword, setConfirmOwnerPassword] = useState("");
   const [devices, setDevices] = useState<Device[]>([]);
-  const [codes, setCodes] = useState<CodeRecord[]>([]);\n  const [managedAccounts, setManagedAccounts] = useState<ManagedAccount[]>([]);
+  const [codes, setCodes] = useState<CodeRecord[]>([]);
+  const [managedAccounts, setManagedAccounts] = useState<ManagedAccount[]>([]);
   const [whatsapp, setWhatsapp] = useState("");
   const [facebookUrl, setFacebookUrl] = useState("");
   const [trialValue, setTrialValue] = useState(7);
@@ -128,7 +129,8 @@ export default function OwnerAdminPage() {
     setOwnerEmail(profileData.email || "");
     setNextOwnerEmail(profileData.email || "");
     setDevices(deviceData.devices || []);
-    setCodes(codeData.codes || []);\n    try { const accountData = await api("/api/owner-admin/accounts"); setManagedAccounts(accountData.accounts || []); } catch { setManagedAccounts([]); }
+    setCodes(codeData.codes || []);
+    try { const accountData = await api("/api/owner-admin/accounts"); setManagedAccounts(accountData.accounts || []); } catch { setManagedAccounts([]); }
     if (settingsData) {
       setWhatsapp(settingsData.whatsapp || "");
       setFacebookUrl(settingsData.facebookUrl || "");
@@ -529,7 +531,8 @@ export default function OwnerAdminPage() {
     { id: "training", label: "الفيديوهات التعليمية", icon: "▶" },
     { id: "support", label: "التواصل مع الدعم", icon: "💬" },
     { id: "codes", label: "أكواد التفعيل", icon: "🔑" },
-    { id: "devices", label: "الأجهزة", icon: "💻" },\n    { id: "accounts", label: "حسابات المؤسسات", icon: "🏢" }
+    { id: "devices", label: "الأجهزة", icon: "💻" },
+    { id: "accounts", label: "حسابات المؤسسات", icon: "🏢" }
   ];
 
   return (
@@ -857,7 +860,8 @@ export default function OwnerAdminPage() {
               {!managedAccounts.length && <p style={{color:"#718096"}}>لا توجد حسابات مؤسسات مسجلة حتى الآن.</p>}
             </section>
 )}
-\n{activeSection === "devices" && (
+
+{activeSection === "devices" && (
             <section id="owner-devices" className="owner-admin-section" style={{ ...panel, display: "grid", gap: 14 }}>
               <div><h2 style={{ margin: "0 0 5px" }}>الأجهزة التي استخدمت النظام</h2><p style={{ margin: 0, color: "#718096" }}>تظهر الأجهزة بعد تسجيل الدخول أو أول اتصال ناجح بالترخيص. الحظر يمنع الجهاز من المزامنة ويقفل واجهة النظام عند وصول التحديث إليه.</p></div>
               <div style={{ display: "grid", gridTemplateColumns: "minmax(180px,1fr) repeat(2,minmax(150px,190px))", gap: 9 }}>
