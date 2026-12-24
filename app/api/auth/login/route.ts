@@ -13,8 +13,8 @@ export async function POST(request: Request) {
     const email = String(body.email || "").trim().toLowerCase();
     const loginType = body.loginType === "user" ? "user" : "admin";
     const password = String(body.password || "");
-    if (!(username || email) || (username && username.length > 80) || (email && (email.length > 254 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))) || !password || password.length > 256) {
-      return NextResponse.json({ error: loginType === "user" ? "اكتب البريد الإلكتروني واسم المستخدم وكلمة المرور بشكل صحيح." : "اكتب اسم مستخدم الأدمن وكلمة المرور بشكل صحيح." }, { status: 400 });
+    if (!(username || email) || (username && username.length > 80) || (email && (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) || !password || password.length > 256) {
+      return NextResponse.json({ error: loginType === "user" ? "اكتب اسم المستخدم أو البريد الإلكتروني وكلمة المرور بشكل صحيح." : "اكتب اسم مستخدم الأدمن وكلمة المرور بشكل صحيح." }, { status: 400 });
     }
 
     diagnosticStage = "database_config";
