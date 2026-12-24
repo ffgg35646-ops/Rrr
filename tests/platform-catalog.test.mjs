@@ -464,3 +464,14 @@ test("digital menu is available only to restaurant and cafe domains", () => {
   assert.equal(pagesForDomain(catalog, "cafe").has("page:المنيو الإلكتروني"), true);
   assert.equal(catalog.pages.find(page => page.id === "page:المنيو الإلكتروني")?.group, "إدارة المنيو الإلكتروني");
 });
+
+
+test("booking workspace is assigned to teachers and receives domain-specific labels", () => {
+  const catalog = normalisePlatformCatalog({});
+  const teachers = catalog.systems.find(system => system.key === "teachers");
+  assert.ok(teachers);
+  assert.equal(teachers.pageIds.includes("page:الحجوزات"), true);
+  assert.equal(pageLabelForDomain(catalog, "clinic", "page:الحجوزات"), "حجوزات المرضى");
+  assert.equal(pageLabelForDomain(catalog, "teachers", "page:الحجوزات"), "حجوزات الطلاب");
+  assert.equal(pageLabelForDomain(catalog, "real-estate", "page:الحجوزات"), "معاينات العملاء");
+});
