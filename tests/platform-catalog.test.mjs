@@ -46,13 +46,14 @@ test("custom domains receive common ERP pages but only owner-selected specialize
       { id: "custom-page:unsafe", label: "رابط غير آمن", targetPage: "external:javascript:alert(1)", group: "صفحات مخصصة", enabled: true }
     ],
     customDomains: [
-      { id: "domain-repairs", name: "مركز الصيانة", enabled: true, pageIds: ["custom-page:repairs", "custom-page:portal", "custom-page:unsafe", "page:المبيعات", "page:نظام إدارة قطع الغيار"] }
+      { id: "domain-repairs", name: "مركز الصيانة", enabled: true, pageIds: ["custom-page:repairs", "custom-page:portal", "custom-page:unsafe", "page:المبيعات", "page:نظام إدارة قطع الغيار", "page:المنيو الإلكتروني"] }
     ]
   });
 
   const assigned = pagesForDomain(catalog, "custom", "  مركز الصيانة ");
   assert.equal(SHARED_BUSINESS_PAGE_IDS.every(pageId => assigned.has(pageId)), true);
   assert.equal(assigned.has("page:نظام إدارة قطع الغيار"), true);
+  assert.equal(assigned.has("page:المنيو الإلكتروني"), false, "custom domains cannot use the restaurant-only digital menu");
   assert.equal(assigned.has("page:نظام إدارة حجز الطيران"), false);
   assert.equal(assigned.has("page:نظام إدارة العيادات"), false);
   assert.equal(assigned.has("custom-page:portal"), true);
