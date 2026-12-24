@@ -281,7 +281,7 @@ export default function HomePage() {
     const redirectedPage = legacyPageRedirects[activePage];
     if (redirectedPage) setActivePage(redirectedPage);
   }, [activePage]);
-  const activePageStorageKey = auth ? "rrr.activePage.v1:" + String(auth.user.username || "user") + ":" + String(auth.user.businessDomainKey || "default") : "";
+  const activePageStorageKey = auth ? "rrr.activePage.v1:" + String(auth.user.accountId || "local") + ":" + String(auth.user.storeId || "device") + ":" + String(auth.user.username || "user") + ":" + String(auth.user.businessDomainKey || "default") : "";
   const [restoredActivePageKey, setRestoredActivePageKey] = useState("");
   useEffect(() => {
     if (!startupReady || !activePageStorageKey || restoredActivePageKey === activePageStorageKey) return;
