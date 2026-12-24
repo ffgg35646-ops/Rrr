@@ -424,7 +424,9 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       : referencedRows;
     const eligibleRows = selected.key === "custom-bookings" && activeModuleDef.key === "module-06" && field.key === "subscriptionId"
       ? branchRows.filter((row) => String(row.subscriptionNo || "") === String(form.subscriptionId || "") || (["نشط","مدفوع جزئيًا"].includes(String(row.status || "")) && Number(row.remainingSessions || 0) > 0 && (!row.endDate || String(row.endDate) >= today())))
-      : branchRows;
+      : selected.key === "custom-bookings" && activeModuleDef.key === "module-06" && field.key === "customer"
+        ? branchRows.filter((row) => String(row.status || "نشط") !== "موقوف")
+        : branchRows;
     const options = eligibleRows.map((row) => String(row[reference[1]] || "").trim()).filter(Boolean);
     const customLabel = selected.key === "custom-bookings"
       ? ((activeModuleDef.key === "module-03" && field.key === "name") || (activeModuleDef.key === "module-06" && field.key === "customer")
@@ -860,6 +862,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       }
       if (selected.key === "custom-bookings" && activeModuleDef.key === "module-06") {
         const selectedCustomer = (allData["custom-bookings"]?.["module-03"] || []).find((entry) => String(entry.name || "") === String(values.customer || ""));
+        if (selectedCustomer && String(selectedCustomer.status || "نشط") === "موقوف") { setMessage("العميل موقوف ولا يمكن إنشاء حجز جديد له."); return; }
         baseRecord.partyId = String(form.partyId || selectedCustomer?.partyId || editing?.partyId || await bookingParty(String(values.customer || ""), String(values.phone || ""), branchId));
       }
       if (selected.key === "custom-bookings" && activeModuleDef.key === "module-06" && !editing) {
