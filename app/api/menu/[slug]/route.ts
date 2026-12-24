@@ -34,6 +34,21 @@ export async function GET(request: Request, context: { params: Promise<{ slug: s
     const labels: Record<string, string> = { "جديد": "اتبعث", "قيد التجهيز": "بيتحضر", "جاهز": "جاهز", "تم التسليم": "اتسلم", "ملغي": "ملغي" };
     return NextResponse.json({ status: labels[String(order.status)] || String(order.status), updatedAt: order.updatedAt || null }, { headers: { "Cache-Control": "no-store" } });
   }
+  const action = String(body.action || "");
+  if (action === "waiter-call" || action === "request-bill" || action === "rate-order") {
+    const orderId = String(body.orderId || "").slice(0, 80);
+    const order = orderId ? await db.collection("menu_orders").findOne({ _id: orderId, storeId: String(menu.storeId) }) : null;
+    if (!order) return NextResponse.json({ error: "الطلب غير موجود." }, { status: 404 });
+    if (action === "waiter-call" || action === "request-bill") {
+      const field = action === "waiter-call" ? "waiterCalledAt" : "billRequestedAt";
+      await db.collection("menu_orders").updateOne({ _id: orderId, storeId: String(menu.storeId) }, { $set: { [field]: new Date(), updatedAt: new Date() } });
+      return NextResponse.json({ ok: true, message: action === "waiter-call" ? "تم إرسال نداء الويتر." : "تم إرسال طلب الحساب." });
+    }
+    const rating = Number(body.rating);
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) return NextResponse.json({ error: "اختر تقييمًا من نجمة إلى خمس نجوم." }, { status: 400 });
+    await db.collection("menu_orders").updateOne({ _id: orderId, storeId: String(menu.storeId), status: "تم التسليم" }, { $set: { rating, review: String(body.review || "").slice(0, 500), ratedAt: new Date() } });
+    return NextResponse.json({ ok: true });
+  }
   const state = await db.collection<{ _id: string; snapshot?: Record<string, unknown> }>("shop_state").findOne({ _id: String(menu.storeId) });
   const snapshot = (state?.snapshot || {}) as {
     items?: PublicItem[]; categories?: string[]; branches?: Array<Record<string, unknown>>;
