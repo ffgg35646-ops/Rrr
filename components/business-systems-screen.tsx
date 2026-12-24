@@ -38,6 +38,7 @@ const systems: System[] = [
   { key: "farms", name: "نظام إدارة المزارع", english: "Farm Management", description: "إدارة الأراضي والمحاصيل ودورات الزراعة والري والمستلزمات والحصاد والعمالة.", modules: moduleNames(["لوحة المزرعة","الأراضي والحقول","المحاصيل","دورات الزراعة والعمليات","الري والتسميد","المستلزمات الزراعية","الحصاد والإنتاج","المبيعات والمشتريات","العمالة والمصروفات","التقارير"]), fields: [{key:"code",label:"الكود"},{key:"name",label:"الاسم"},{key:"field",label:"الحقل/الأرض"},{key:"crop",label:"المحصول"},{key:"area",label:"المساحة"},{key:"date",label:"التاريخ",type:"date"},{key:"quantity",label:"الكمية",type:"number"},{key:"cost",label:"التكلفة",type:"number"},{key:"status",label:"الحالة",options:["مخطط","قيد التنفيذ","مكتمل","مؤجل"]}] },
   { key: "factories", name: "نظام إدارة المصانع", english: "Factory Management", description: "إدارة المنتجات والخامات وأوامر التصنيع ومراحل الإنتاج والجودة والصيانة والتكاليف.", modules: moduleNames(["لوحة المصنع","المنتجات وخطوط الإنتاج","الخامات والمواد الخام","أوامر التصنيع","مراحل الإنتاج والتشغيل","الجودة والفحص","الصيانة والأعطال","المخازن","الورديات والعمالة","التكاليف والتقارير"]), fields: [{key:"code",label:"الكود"},{key:"name",label:"المنتج/الخامة"},{key:"quantity",label:"الكمية",type:"number"},{key:"unit",label:"الوحدة"},{key:"productionOrder",label:"أمر التصنيع"},{key:"line",label:"خط الإنتاج"},{key:"date",label:"التاريخ",type:"date"},{key:"cost",label:"التكلفة",type:"number"},{key:"status",label:"الحالة",options:["جديد","قيد التشغيل","مكتمل","موقوف","مرفوض"]}] },
   { key: "commerce-operations", name: "إدارة التجارة والتشغيل", english: "Commerce Operations", description: "إدارة التوصيل والشحن والمسوقين والولاء والعروض وخدمة العملاء وتسويات التشغيل.", modules: moduleNames(["لوحة متابعة التجارة والتشغيل","مناديب التوصيل","شركات الشحن","المحافظات والمدن والمناطق","طلبات التوصيل والشحن","تسويات مناديب التوصيل","تسويات شركات الشحن","المسوقون بالعمولة","أهداف المسوقين على الأصناف","تسوية عمولات المسوقين","حركات نقاط الولاء","العروض والخصومات والبونص","كوبونات الخصم","شرائح الأسعار حسب الكمية","الشركات المنتجة","شكاوى وخدمة العملاء","متابعة العميل بعد الطلب","الأصناف الراكدة والنافدة","الجرد الجزئي والكلي","توزيع تكاليف المشتريات","مشتريات الموظفين وخصوماتهم","المنتجات المفضلة للموردين","طلبات استبدال الأصناف","تجميعات المنتجات"]), fields: [{key:"name",label:"الاسم"},{key:"code",label:"الكود"},{key:"date",label:"التاريخ",type:"date"},{key:"status",label:"الحالة"}] },
+  { key: "custom-bookings", name: "الحجوزات", english: "Bookings", description: "إدارة حجوزات المجال المخصص ومواعيد العملاء والخدمات.", modules: moduleNames(["الحجوزات"]), fields: [f("customer","اسم العميل"),f("phone","الهاتف","tel"),f("service","الخدمة"),f("description","وصف الحجز","textarea"),f("date","تاريخ الحجز","date"),f("time","وقت الحجز","time"),f("duration","المدة بالدقائق","number"),f("price","السعر","number"),f("discount","الخصم","number"),f("paid","المدفوع","number"),f("total","الإجمالي","number"),f("remaining","المتبقي","number"),f("paymentMethod","طريقة الدفع","select",["نقدي","بطاقة","تحويل","محفظة"]),f("status","الحالة","select",["جديد","مؤكد","مكتمل","ملغي","لم يحضر"])] },
 
 ];
 
@@ -247,6 +248,9 @@ const moduleFields: Record<string, Field[][]> = {
     [f("supplier","المورد"),f("itemCode","كود الصنف"),f("itemName","اسم الصنف"),f("preferredPrice","السعر المفضل","number"),f("lastPurchasePrice","آخر سعر شراء","number"),f("leadTime","مدة التوريد بالأيام","number"),f("preferred","مورد مفضل","select",["نعم","لا"]),f("notes","ملاحظات")],
     [f("returnNo","رقم الاستبدال"),f("invoiceNo","فاتورة البيع الأصلية"),f("customer","العميل"),f("oldItems","الأصناف المرتجعة"),f("newItems","الأصناف البديلة"),f("oldValue","قيمة المرتجع","number"),f("newValue","قيمة البديل","number"),f("difference","فرق القيمة","number"),f("settlement","طريقة التسوية","select",["تحصيل فرق","رد فرق","بدون فرق"]),f("status","الحالة","select",["مسودة","معتمد","مكتمل","ملغي"])],
     [f("bundleCode","كود التجميعة"),f("name","اسم التجميعة"),f("components","الأصناف والمكونات"),f("quantity","عدد التجميعات","number"),f("cost","تكلفة التجميعة","number"),f("price","سعر البيع","number"),f("status","الحالة","select",["نشطة","موقوفة"])]
+  ],
+  "custom-bookings": [
+    [f("customer","اسم العميل"),f("phone","الهاتف","tel"),f("service","الخدمة"),f("description","وصف الحجز","textarea"),f("date","تاريخ الحجز","date"),f("time","وقت الحجز","time"),f("duration","المدة بالدقائق","number"),f("price","السعر","number"),f("discount","الخصم","number"),f("paid","المدفوع","number"),f("total","الإجمالي","number"),f("remaining","المتبقي","number"),f("paymentMethod","طريقة الدفع","select",["نقدي","بطاقة","تحويل","محفظة"]),f("status","الحالة","select",["جديد","مؤكد","مكتمل","ملغي","لم يحضر"])]
   ],
 };
 const EMPTY_ROWS: RecordRow[] = [];
@@ -558,6 +562,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     if (!branchId || !snapshot.branches.some((branch) => branch.id === branchId && !branch.off)) { setMessage("اختر فرعًا نشطًا لهذا السجل."); return; }
     const firstField = activeFields[0];
     if (firstField && !String(form[firstField.key] || "").trim()) { setMessage("أدخل " + firstField.label + " أولًا."); return; }
+    if (selected.key === "custom-bookings") { const price = Number(form.price || 0); const discount = Number(form.discount || 0); const paid = Number(form.paid || 0); if (![price, discount, paid].every(Number.isFinite) || price < 0 || discount < 0 || discount > price || paid < 0 || paid > price - discount) { setMessage("راجع السعر والخصم والمبلغ المدفوع."); return; } }
     if (selected.key === "driving-school" && activeModuleDef.key === "module-10") {
       const requiredFields = ["certificateNo", "trainee", "program", "completionDate", "issuedAt", "issuedBy"];
       if (requiredFields.some((key) => !String(form[key] || "").trim())) { setMessage("أكمل جميع بيانات الشهادة المطلوبة."); return; }
@@ -584,6 +589,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     try {
       const values: Record<string, unknown> = Object.fromEntries(activeFields.map((field) => [field.key, field.type === "number" ? Number(form[field.key] || 0) : String(form[field.key] || "")]));
       values.branchId = branchId;
+      if (selected.key === "custom-bookings") { const total = Math.max(0, Number(values.price || 0) - Number(values.discount || 0)); values.total = total; values.remaining = Math.max(0, total - Number(values.paid || 0)); }
       if (isRestaurantOrder) {
         const discount = Number(values.discount || 0);
         const deliveryFee = activeModuleDef.key === "module-05" ? Number(values.deliveryFee || 0) : 0;
@@ -732,7 +738,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   return <div className="erp-workspace">
     <section className="erp-panel"><div className="erp-page-title"><div><span>{selected.english}</span><h1>{selected.name}</h1></div></div><p className="erp-muted">{selected.description}</p>{selected.note && <p className="erp-message">{selected.note}</p>}</section>
     <section className="erp-panel"><h2>أقسام النظام</h2><div className="erp-tabs">{selected.modules.map((item) => <button type="button" key={item.key} className={"erp-tab " + (activeModule === item.key ? "active" : "")} onClick={() => { setActiveModule(item.key); setEditing(null); setForm({}); setOrderLines([]); setDraftItemCode(""); setCertificateToPrint(null); setOrderToPrint(null); setKitchenToPrint(null); setQuery(""); setMessage(""); }}>{item.label} <small>({(allData[selected.key]?.[item.key] || []).length})</small></button>)}</div></section>
-    {activeModuleDef?.key === "module-01" && <section className="erp-panel">
+    {activeModuleDef?.key === "module-01" && selected?.key !== "custom-bookings" && <section className="erp-panel">
       <h2>ملخص النشاط</h2>
       <div className="erp-summary-grid">
         <article className="erp-summary"><small>فواتير المبيعات</small><strong>{domainSales.length.toLocaleString("ar-EG")}</strong><span className="erp-muted">صافي المبيعات · {salesRevenue.toLocaleString("en-US",{maximumFractionDigits:2})} {currencyLabel}</span></article>
@@ -841,7 +847,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       {liveReport.entries.length > 500 && <p className="erp-muted">يعرض التقرير أول 500 سجل. إجماليات التقرير محسوبة على جميع السجلات المطابقة.</p>}
       <p className="erp-muted">يُحسب المبلغ من أول حقل مالي متاح في كل سجل، حسب بنية القسم؛ والسجلات بلا تاريخ لا تدخل عند تحديد فترة زمنية.</p>
     </section>}
-    {activeModuleDef && activeModuleDef.key !== "module-01" && !isReportModule && <section className="erp-panel">
+    {activeModuleDef && (activeModuleDef.key !== "module-01" || selected?.key === "custom-bookings") && !isReportModule && <section className="erp-panel">
       <div className="erp-page-title"><div><span>{selected.english}</span><h2>{activeModuleDef.label}</h2>{selected.key === "restaurant" && activeModuleDef.key === "module-06" && <small>تذاكر المطبخ تُنشأ تلقائيًا من الطلبات وتُدار من هذه الشاشة.</small>}</div>{!(selected.key === "restaurant" && activeModuleDef.key === "module-06") && <button type="button" className="erp-action primary" onClick={openNew}>إضافة سجل جديد</button>}</div>
       {message && <div className="erp-message" role="status">{message}</div>}
       <label className="erp-field"><span>بحث داخل السجلات</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="ابحث بالاسم أو الرقم أو الحالة..." /></label>
