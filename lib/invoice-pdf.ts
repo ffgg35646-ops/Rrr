@@ -58,9 +58,9 @@ async function inlineOrRemoveExternalImages(element: HTMLElement) {
       image.removeAttribute("src");
       return;
     }
-    if (url.origin === window.location.origin) return;
     try {
-      const response = await fetch(url.href, { mode: "cors", credentials: "omit" });
+      const sameOrigin = url.origin === window.location.origin;
+      const response = await fetch(url.href, { mode: sameOrigin ? "same-origin" : "cors", credentials: sameOrigin ? "same-origin" : "omit" });
       if (!response.ok) throw new Error("تعذر تحميل صورة خارجية.");
       const blob = await response.blob();
       const dataUrl = await new Promise<string>((resolve, reject) => {
