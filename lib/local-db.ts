@@ -89,7 +89,13 @@ export async function switchLocalDbScope(accountId: string, storeId: string) {
     await target.kv.put({ key: "legacySessionMigrationComplete", value: true });
   }
 
-  await legacy.kv.put({ key: "activeTenantScope", value: { accountId: account, storeId: store, databaseName: targetName } });
+  const scopeValue = JSON.stringify({ accountId: account, storeId: store });
+  try {
+    // sessionStorage isolates simultaneous tabs; localStorage is only the
+    // last-account fallback when the browser starts a fresh session.
+    window.sessionStorage.setItem("rrr.activeTenantScope.v1", scopeValue);
+    window.localStorage.setItem("rrr.lastTenantScope.v1", scopeValue);
+  } catch { /* IndexedDB isolation still works for the current page session. */ }
   activeDatabaseName = targetName;
   return target;
 }
