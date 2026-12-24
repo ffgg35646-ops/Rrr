@@ -297,6 +297,15 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   const [reportFrom, setReportFrom] = useState("");
   const [reportTo, setReportTo] = useState("");
   const [reportSection, setReportSection] = useState("all");
+  const [bookingPaymentTarget, setBookingPaymentTarget] = useState<{ row: RecordRow; moduleKey: string } | null>(null);
+  const [bookingPaymentAmount, setBookingPaymentAmount] = useState("");
+  const [bookingPaymentTreasuryId, setBookingPaymentTreasuryId] = useState("");
+  const [bookingCalendarDate, setBookingCalendarDate] = useState(today());
+  const [subscriptionPackageTarget, setSubscriptionPackageTarget] = useState<RecordRow | null>(null);
+  const [subscriptionCustomer, setSubscriptionCustomer] = useState("");
+  const [subscriptionPhone, setSubscriptionPhone] = useState("");
+  const [subscriptionStartDate, setSubscriptionStartDate] = useState(today());
+  const [subscriptionEndDate, setSubscriptionEndDate] = useState("");
   const [capitalKind, setCapitalKind] = useState<"إضافة" | "سحب">("إضافة");
   const [capitalAmount, setCapitalAmount] = useState("");
   const [capitalAccount, setCapitalAccount] = useState("0");
@@ -694,6 +703,242 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       await onCommit("business.record.save", { systemKey: selected.key, moduleKey: activeModuleDef.key, record: { ...values, id: editing?.id || makeId(), createdAt: editing?.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() } });
       setForm({}); setEditing(null); setOrderLines([]); setDraftItemCode(""); setCertificateToPrint(null); setOrderToPrint(null); setRecordFormOpen(false); setMessage("تم حفظ السجل محليًا، وسيتم إدراجه في المزامنة تلقائيًا.");
     } catch (error) { setMessage(getUserFacingError(error, "تعذر حفظ السجل.")); }
+    finally { setBusy(false); }
+  };
+  const bookingBranchId = (row: RecordRow) => String(row.branchId || snapshot.branches.find((branch) => branch.primary && !branch.off)?.id || snapshot.branches.find((branch) => !branch.off)?.id || "");
+  const bookingPaidAmount = (invoice: ShopSnapshot["docs"][number]) => Number(invoice.paidAmount ?? (Array.isArray(invoice.paymentParts) ? invoice.paymentParts.reduce((sum, part) => sum + Number(part.amount || 0), 0) : Number(invoice.pay) >= 0 ? invoice.total : 0));
+  const bookingParty = async (name: string, phone: string, branchId: string) => {
+    const cleanName = name.trim(), cleanPhone = phone.trim();
+    if (!cleanName) throw new Error("اسم العميل مطلوب.");
+    const existing = snapshot.parties.find((party) => party.c === 1 && !party.off &&
+      ((cleanPhone && String(party.phone || "").trim() === cleanPhone) || String(party.n || "").trim() === cleanName));
+    if (existing) return existing.id;
+    const partyId = makeId();
+    await onCommit("party.save", { party: { id: partyId, n: cleanName, phone: cleanPhone, c: 1, bal: 0, branchId, createdAt: new Date().toISOString() } });
+    return partyId;
+  };
+  const bookingServiceItem = async (row: RecordRow, amount: number, branchId: string, packageMode = false) => {
+    const serviceName = packageMode ? "باقة: " + String(row.name || row.packageCode || "باقة") : String(row.service || "خدمة حجز");
+    const codePart = String(packageMode ? row.packageCode || row.id : row.bookingNo || row.id).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32);
+    const code = "BKG-" + codePart;
+    const existing = snapshot.items.find((item) => item.code === code);
+    if (existing) {
+      if (existing.kind !== "service") throw new Error("كود خدمة الحجز مستخدم لصنف مخزني؛ راجع كتالوج الأصناف قبل إصدار الفاتورة.");
+      if (Math.abs(Number(existing.price || 0) - amount) > 0.001) {
+        await onCommit("item.save", { item: { ...existing, price: amount, cost: 0, kind: "service" } });
+      }
+      return existing.id;
+    }
+    const itemId = makeId();
+    await onCommit("item.save", { item: {
+      id: itemId, code, n: serviceName + (packageMode ? "" : " · " + String(row.bookingNo || "")),
+      bar: "", cat: "خدمات الحجوزات", unit: "خدمة", cost: 0, price: amount, min: 0,
+      stock: Object.fromEntries(snapshot.branches.filter((branch) => !branch.off).map((branch) => [branch.id, 0])),
+      kind: "service", description: "خدمة غير مخزنية مرتبطة بالحجوزات"
+    } });
+    return itemId;
+  };
+  const issueBookingInvoice = async (row: RecordRow, packageMode = false) => {
+    const amount = packageMode ? Number(row.price || 0) : Math.max(0, Number(row.price || 0) - Number(row.discount || 0));
+    if (!Number.isFinite(amount) || amount <= 0) throw new Error("قيمة الحجز أو الباقة يجب أن تكون أكبر من صفر.");
+    const branchId = bookingBranchId(row);
+    const partyId = packageMode ? String(row.partyId || await bookingParty(String(row.customer || ""), String(row.phone || ""), branchId)) : await bookingParty(String(row.customer || ""), String(row.phone || ""), branchId);
+    const itemId = await bookingServiceItem(row, amount, branchId, packageMode);
+    const resource = packageMode ? undefined : (allData["custom-bookings"]?.["module-04"] || []).find((item) => String(item.name || "") === String(row.resource || ""));
+    const seller = resource?.seller ? snapshot.sellers.find((entry) => !entry.off && entry.n === String(resource.seller)) : undefined;
+    const invoiceId = makeId();
+    const invoiceCode = (packageMode ? "SUB-" : "BK-") + String(packageMode ? row.subscriptionNo || row.id : row.bookingNo || row.id).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32);
+    const invoice = {
+      id: invoiceId, code: invoiceCode, name: "المبيعات", partyId, branchId,
+      cart: [{ itemId, q: 1, p: amount, cost: 0, description: serviceNameForInvoice(row, packageMode), unit: "خدمة" }],
+      disc: 0, total: amount, refId: null, sellerId: seller?.id || null, pay: -1,
+      paidAmount: 0, date: String(packageMode ? row.startDate || today() : row.date || today()),
+      hour: new Date().getHours(), createdAt: new Date().toISOString(),
+      sourceSystem: activityScopeKey, notes: packageMode ? "اشتراك باقة حجوزات " + String(row.name || "") : "حجز رقم " + String(row.bookingNo || ""),
+      bookingId: String(row.id || "")
+    };
+    await onCommit("invoice.create", { invoice, autoCode: true });
+    return { invoiceId, invoiceCode, partyId };
+  };
+  const serviceNameForInvoice = (row: RecordRow, packageMode: boolean) => {
+    if (packageMode) return "باقة " + String(row.name || "");
+    return String(row.service || "خدمة حجز") + " · " + String(row.date || "") + " " + String(row.time || "");
+  };
+  const openBookingPayment = (row: RecordRow, moduleKey = "module-06") => {
+    const invoice = snapshot.docs.find((doc) => doc.id === String(row.invoiceId || ""));
+    if (!invoice || invoice.name !== "المبيعات" || invoice.status === "cancelled") { setMessage("أصدر فاتورة الحجز أولًا قبل تسجيل العربون أو التحصيل."); return; }
+    const due = Math.max(0, Number(invoice.total || 0) - bookingPaidAmount(invoice));
+    if (due <= 0.009) { setMessage("الفاتورة مسددة بالكامل."); return; }
+    const treasury = snapshot.treasuries.find((entry) => entry.active && entry.receive && entry.branchId === String(invoice.branchId || bookingBranchId(row)));
+    setBookingPaymentTarget({ row, moduleKey });
+    setBookingPaymentAmount(due.toFixed(2));
+    setBookingPaymentTreasuryId(treasury?.id || "");
+  };
+  const submitBookingPayment = async () => {
+    if (!bookingPaymentTarget || busy) return;
+    const { row, moduleKey } = bookingPaymentTarget;
+    const invoice = snapshot.docs.find((doc) => doc.id === String(row.invoiceId || ""));
+    const amount = Math.round(Number(bookingPaymentAmount) * 100) / 100;
+    const treasury = snapshot.treasuries.find((entry) => entry.id === bookingPaymentTreasuryId && entry.active && entry.receive && entry.branchId === String(invoice?.branchId || bookingBranchId(row)));
+    if (!invoice || invoice.pay !== -1 || !Number.isFinite(amount) || amount <= 0 || amount > Number(invoice.total || 0) - bookingPaidAmount(invoice) + 0.009) { setMessage("راجع الفاتورة والمبلغ؛ يجب ألا يتجاوز التحصيل المتبقي."); return; }
+    if (!treasury) { setMessage("اختر خزينة أو حسابًا نشطًا يسمح بالاستلام في فرع الحجز."); return; }
+    const account = treasury.type === "bank" ? 1 : treasury.type === "wallet" ? 2 : 0;
+    const voucherId = makeId();
+    setBusy(true);
+    try {
+      await onCommit("voucher.create", { voucher: {
+        id: voucherId, type: "قبض من عميل", partyId: invoice.partyId, branchId: invoice.branchId,
+        parts: [0,0,0].map((value,index) => index === account ? amount : value),
+        paymentLines: [{ account, amount, treasuryId: treasury.id, treasuryName: treasury.name }],
+        note: (moduleKey === "module-11" ? "تحصيل اشتراك " : "عربون/تحصيل حجز ") + String(row.bookingNo || row.subscriptionNo || row.id),
+        date: today(), allocations: [{ invoiceId: invoice.id, amount }]
+      } });
+      await onCommit("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-08", record: {
+        id: makeId(), bookingNo: String(row.bookingNo || row.subscriptionNo || ""), customer: String(row.customer || ""),
+        date: today(), amount, kind: moduleKey === "module-11" ? "اشتراك" : bookingPaidAmount(invoice) === 0 ? "عربون" : "دفعة",
+        method: treasury.type === "bank" ? "بنك" : treasury.type === "wallet" ? "محفظة" : "نقدي",
+        account: treasury.name, reference: voucherId, invoiceId: invoice.id, partyId: invoice.partyId,
+        createdAt: new Date().toISOString()
+      } });
+      if (moduleKey === "module-06") {
+        const paid = bookingPaidAmount(invoice) + amount;
+        await onCommit("business.record.save", { systemKey: "custom-bookings", moduleKey, record: {
+          ...row, paid, remaining: Math.max(0, Number(invoice.total || 0) - paid),
+          status: String(row.status || "") === "مبدئي" ? "مؤكد" : row.status, updatedAt: new Date().toISOString()
+        } });
+      } else {
+        const paid = bookingPaidAmount(invoice) + amount;
+        await onCommit("business.record.save", { systemKey: "custom-bookings", moduleKey, record: {
+          ...row, paid, remaining: Math.max(0, Number(invoice.total || 0) - paid),
+          status: paid >= Number(invoice.total || 0) - 0.009 ? "نشط" : "مدفوع جزئيًا",
+          updatedAt: new Date().toISOString()
+        } });
+      }
+      setBookingPaymentTarget(null); setBookingPaymentAmount(""); setBookingPaymentTreasuryId("");
+      setMessage("تم تسجيل التحصيل في سند قبض الخزينة وربطه بفاتورة الحجز وتحديث رصيد العميل.");
+    } catch (error) { setMessage(getUserFacingError(error, "تعذر تسجيل تحصيل الحجز.")); }
+    finally { setBusy(false); }
+  };
+  const createBookingInvoice = async (row: RecordRow) => {
+    if (busy || row.invoiceId) return;
+    setBusy(true); setMessage("");
+    try {
+      const saved = await issueBookingInvoice(row);
+      await onCommit("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-06", record: {
+        ...row, invoiceId: saved.invoiceId, invoiceCode: saved.invoiceCode, partyId: saved.partyId,
+        paid: 0, remaining: Math.max(0, Number(row.price || 0) - Number(row.discount || 0)),
+        updatedAt: new Date().toISOString()
+      } });
+      setMessage("تم إصدار فاتورة بيع فعلية للخدمة وربطها بالحجز وحساب العميل.");
+    } catch (error) { setMessage(getUserFacingError(error, "تعذر إصدار فاتورة الحجز.")); }
+    finally { setBusy(false); }
+  };
+  const cancelBooking = async (row: RecordRow) => {
+    if (busy || String(row.status || "") === "ملغي") return;
+    if (!window.confirm("سيتم إلغاء الحجز وإعادة إتاحة الموعد. إذا كانت له فاتورة، سيُنشأ مرتجع ويُرد المبلغ المحصل من الحساب المناسب. هل تريد المتابعة؟")) return;
+    setBusy(true); setMessage("");
+    try {
+      const source = snapshot.docs.find((doc) => doc.id === String(row.invoiceId || ""));
+      let refundInvoiceId = "";
+      let refundAmount = 0;
+      if (source && source.status !== "cancelled") {
+        const paid = bookingPaidAmount(source);
+        refundAmount = paid;
+        let paymentParts: Array<{ account: 0 | 1 | 2; amount: number; treasuryId: string; treasuryName: string }> = [];
+        if (paid > 0.009) {
+          const treasury = snapshot.treasuries.find((entry) => entry.active && entry.issue && entry.branchId === String(source.branchId || "") &&
+            entry.type === "cash" && Number(snapshot.balances[0] || 0) >= paid) ||
+            snapshot.treasuries.find((entry) => entry.active && entry.issue && entry.branchId === String(source.branchId || "") &&
+              entry.type === "bank" && Number(snapshot.balances[1] || 0) >= paid) ||
+            snapshot.treasuries.find((entry) => entry.active && entry.issue && entry.branchId === String(source.branchId || "") &&
+              entry.type === "wallet" && Number(snapshot.balances[2] || 0) >= paid);
+          if (!treasury) throw new Error("لا توجد خزينة/حساب نشط يسمح بالصرف ورصيده يكفي لرد المبلغ المحصل.");
+          const account = treasury.type === "bank" ? 1 : treasury.type === "wallet" ? 2 : 0;
+          paymentParts = [{ account, amount: paid, treasuryId: treasury.id, treasuryName: treasury.name }];
+        }
+        refundInvoiceId = makeId();
+        const returnInvoice = {
+          id: refundInvoiceId, code: "RET-" + String(source.code || row.bookingNo || row.id),
+          name: "مرتجع مبيعات", partyId: source.partyId, branchId: source.branchId,
+          cart: source.cart.map((line) => ({ ...line })), disc: Number(source.disc || 0), total: Number(source.total || 0),
+          refId: source.id, sellerId: source.sellerId, pay: -1, paymentParts,
+          date: today(), hour: new Date().getHours(), createdAt: new Date().toISOString(),
+          sourceSystem: source.sourceSystem, taxAmount: Number(source.taxAmount || 0),
+          taxIncludedAmount: Number(source.taxIncludedAmount || 0), invoiceDiscountAmount: Number(source.invoiceDiscountAmount || 0),
+          settlementAmount: Number(source.settlementAmount || 0), shippingFee: Number(source.shippingFee || 0),
+          reason: "إلغاء حجز " + String(row.bookingNo || "")
+        };
+        await onCommit("invoice.create", { invoice: returnInvoice, autoCode: true });
+      }
+      await onCommit("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-06", record: {
+        ...row, status: "ملغي", refundInvoiceId, refundAmount, updatedAt: new Date().toISOString()
+      } });
+      await onCommit("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-09", record: {
+        id: makeId(), bookingNo: String(row.bookingNo || ""), customer: String(row.customer || ""), date: today(),
+        reason: "إلغاء الحجز", refundAmount, refundMethod: "حسب الخزينة/الحساب المحدد", voucherNo: refundInvoiceId,
+        status: refundAmount > 0 ? "مسترد" : "معتمد", invoiceId: source?.id || "", refundInvoiceId,
+        createdAt: new Date().toISOString()
+      } });
+      setMessage(refundAmount > 0 ? "تم إلغاء الحجز وإنشاء فاتورة مرتجع فعلية ورد المبلغ المحصل من الخزينة/الحساب." : "تم إلغاء الحجز وإعادة إتاحة الموعد دون مبالغ مستحقة للاسترداد.");
+    } catch (error) { setMessage(getUserFacingError(error, "تعذر إلغاء الحجز أو رد المبلغ.")); }
+    finally { setBusy(false); }
+  };
+  const completeBooking = async (row: RecordRow) => {
+    if (busy || row.sessionDeducted) return;
+    setBusy(true); setMessage("");
+    try {
+      const subscriptionId = String(row.subscriptionId || "");
+      if (subscriptionId) {
+        const subscription = (allData["custom-bookings"]?.["module-11"] || []).find((entry) => entry.id === subscriptionId);
+        if (!subscription || Number(subscription.remainingSessions || 0) <= 0 || !["نشط","مدفوع جزئيًا"].includes(String(subscription.status || ""))) throw new Error("الاشتراك غير نشط أو لا توجد جلسات متبقية.");
+        const remaining = Number(subscription.remainingSessions || 0) - 1;
+        await onCommit("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-11", record: {
+          ...subscription, remainingSessions: remaining, status: remaining === 0 ? "مستهلك" : subscription.status,
+          updatedAt: new Date().toISOString()
+        } });
+      }
+      await onCommit("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-06", record: {
+        ...row, status: "منتهي", sessionDeducted: Boolean(subscriptionId), updatedAt: new Date().toISOString()
+      } });
+      setMessage("تم إنهاء الحجز وتسجيل الحضور وخصم جلسة واحدة من الاشتراك إن وُجد.");
+    } catch (error) { setMessage(getUserFacingError(error, "تعذر إنهاء الحجز.")); }
+    finally { setBusy(false); }
+  };
+  const markBookingAttended = async (row: RecordRow) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await onCommit("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-06", record: { ...row, status: "حضر", attendedAt: new Date().toISOString(), updatedAt: new Date().toISOString() } });
+      setMessage("تم تسجيل حضور العميل.");
+    } catch (error) { setMessage(getUserFacingError(error, "تعذر تسجيل الحضور.")); }
+    finally { setBusy(false); }
+  };
+  const sellBookingPackage = async () => {
+    if (!subscriptionPackageTarget || busy) return;
+    const packageRow = subscriptionPackageTarget;
+    const customer = subscriptionCustomer.trim();
+    const phone = subscriptionPhone.trim();
+    const sessions = Math.max(1, Math.trunc(Number(packageRow.sessions || 0)));
+    const price = Number(packageRow.price || 0);
+    if (!customer || !Number.isFinite(price) || price <= 0 || sessions <= 0) { setMessage("أدخل اسم العميل وتأكد من سعر الباقة وعدد جلساتها."); return; }
+    setBusy(true); setMessage("");
+    try {
+      const branchId = String(snapshot.branches.find((branch) => branch.primary && !branch.off)?.id || snapshot.branches.find((branch) => !branch.off)?.id || "");
+      const partyId = await bookingParty(customer, phone, branchId);
+      const subscription = {
+        id: makeId(), subscriptionNo: "SUB-" + String(Date.now()).slice(-8), customer, phone,
+        package: String(packageRow.name || ""), service: String(packageRow.service || ""),
+        partyId, price, totalSessions: sessions, remainingSessions: sessions,
+        startDate: subscriptionStartDate, endDate: subscriptionEndDate || "",
+        status: "غير مسدد", createdAt: new Date().toISOString()
+      } as RecordRow;
+      const saved = await issueBookingInvoice({ ...subscription, id: subscription.id } as RecordRow, true);
+      await onCommit("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-11", record: {
+        ...subscription, invoiceId: saved.invoiceId, invoiceCode: saved.invoiceCode, partyId: saved.partyId
+      } });
+      setSubscriptionPackageTarget(null); setSubscriptionCustomer(""); setSubscriptionPhone(""); setSubscriptionEndDate("");
+      setMessage("تم بيع الباقة وإنشاء فاتورة فعلية واشتراك مرتبط بالعميل. سجّل التحصيل من صفحة الاشتراكات.");
+    } catch (error) { setMessage(getUserFacingError(error, "تعذر بيع الباقة.")); }
     finally { setBusy(false); }
   };
   const runWorkflowAction = async (row: RecordRow, action: WorkflowAction) => {
