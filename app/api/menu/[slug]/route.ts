@@ -21,12 +21,19 @@ function selectedBranch(snapshot: { branches?: Array<Record<string, unknown>> },
     branches.find((branch) => branch.primary) || branches[0];
 }
 
-export async function GET(_request: Request, context: { params: Promise<{ slug: string }> }) {
+export async function GET(request: Request, context: { params: Promise<{ slug: string }> }) {
   try {
   const { slug } = await context.params;
   const db = await getDb();
   const menu = await db.collection("public_menus").findOne({ slug, enabled: true });
   if (!menu) return NextResponse.json({ error: "المنيو غير متاح." }, { status: 404 });
+  const orderId = new URL(request.url).searchParams.get("orderId");
+  if (orderId) {
+    const order = await db.collection("menu_orders").findOne({ _id: orderId, storeId: String(menu.storeId) }, { projection: { status: 1, updatedAt: 1 } });
+    if (!order) return NextResponse.json({ error: "الطلب غير موجود." }, { status: 404 });
+    const labels: Record<string, string> = { "جديد": "اتبعث", "قيد التجهيز": "بيتحضر", "جاهز": "جاهز", "تم التسليم": "اتسلم", "ملغي": "ملغي" };
+    return NextResponse.json({ status: labels[String(order.status)] || String(order.status), updatedAt: order.updatedAt || null }, { headers: { "Cache-Control": "no-store" } });
+  }
   const state = await db.collection<{ _id: string; snapshot?: Record<string, unknown> }>("shop_state").findOne({ _id: String(menu.storeId) });
   const snapshot = (state?.snapshot || {}) as {
     items?: PublicItem[]; categories?: string[]; branches?: Array<Record<string, unknown>>;
