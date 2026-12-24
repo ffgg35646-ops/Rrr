@@ -821,7 +821,7 @@ test("POS-only cashiers receive branch treasury routing references and only sess
 
 test("custom bookings require the dedicated bookings page permission and specialized-system access", () => {
   const snapshot = configuredSnapshot();
-  snapshot.systemSettings.roles[0].permissions["الأنظمة المتخصصة"] = { view: true, add: true, edit: true, delete: false };
+  snapshot.systemSettings.roles[0].permissions["إدارة الحجوزات"] = { view: true, add: true, edit: true, delete: false };
   snapshot.systemSettings.roles[0].pages = { "الحجوزات": true };
   const saveBooking = operation("business.record.save", {
     systemKey: "custom-bookings", moduleKey: "module-06",
@@ -831,7 +831,7 @@ test("custom bookings require the dedicated bookings page permission and special
   snapshot.systemSettings.roles[0].pages["الحجوزات"] = false;
   assert.equal(canApplyOperation(snapshot, access, saveBooking), false);
   snapshot.systemSettings.roles[0].pages["الحجوزات"] = true;
-  snapshot.systemSettings.roles[0].permissions["الأنظمة المتخصصة"].add = false;
+  snapshot.systemSettings.roles[0].permissions["إدارة الحجوزات"].add = false;
   assert.equal(canApplyOperation(snapshot, access, saveBooking), false);
 });
 
