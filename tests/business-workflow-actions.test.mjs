@@ -172,7 +172,7 @@ test("affiliate commissions require approval before paid status", () => {
 });
 
 test("shipping shipments follow warehouse, courier, delivery and return transitions", () => {
-  assert.deepEqual(patches(getSpecializedWorkflowActions("shipping","module-02",row({status:"جديدة"}))),[{status:"في المخزن"}]);
+  assert.deepEqual(patches(getSpecializedWorkflowActions("shipping","module-02",row({status:"جديدة"}))),[{status:"في المخزن"},{status:"ملغاة"}]);
   assert.deepEqual(patches(getSpecializedWorkflowActions("shipping","module-02",row({status:"في المخزن"}))),[{status:"جاهزة للتوزيع"}]);
   assert.deepEqual(patches(getSpecializedWorkflowActions("shipping","module-02",row({status:"جاهزة للتوزيع"}))),[{status:"مع المندوب"}]);
   assert.deepEqual(patches(getSpecializedWorkflowActions("shipping","module-02",row({status:"مع المندوب"}))),[{status:"تم التسليم"},{status:"تسليم جزئي"},{status:"مؤجلة"},{status:"مرتجع"}]);
