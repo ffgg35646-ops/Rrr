@@ -4,7 +4,7 @@ import { ObjectId, type Document } from "mongodb";
 import { getDb, getMongoClient } from "@/lib/mongodb";
 import { bearerToken, verifySession } from "@/lib/auth";
 import { getActiveDevice } from "@/lib/device-sync-auth";
-import { getLicenseAccessError } from "@/lib/license-device";
+import { accountLicenseDeviceId, getLicenseAccessError } from "@/lib/license-device";
 import { isAppendOnlyOperation } from "@/lib/sync-policy";
 import { canApplyOperation, canAccessHRMSOperation, canAccessBranchOperation, canApproveInvoiceDiscount, canDecideBusinessReturn, restrictOperationForAccess, restrictSnapshotForAccess, type AccessContext } from "@/lib/access-control";
 import {
@@ -72,7 +72,7 @@ async function authorized(request: Request) {
       username: String(session.username || "").trim().toLowerCase(),
       deviceId: undefined,
       side: "web" as const,
-      clientId: String(session.deviceId || request.headers.get("x-rrr-client-id") || "web-legacy").slice(0, 120)
+      clientId: accountLicenseDeviceId(String(session.accountId || ""), String(session.storeId))
     };
   }
 
