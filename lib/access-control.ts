@@ -522,7 +522,7 @@ function operationPageForPermission(snapshot: ShopSnapshot, operation: ShopOpera
       "law-office": "نظام إدارة مكاتب المحاماة", "spare-parts": "نظام إدارة قطع الغيار",
       salon: "نظام إدارة صالونات الحلاقة", "flight-booking": "نظام إدارة حجز الطيران",
       "driving-school": "نظام إدارة مدارس تعليم القيادة", restaurant: "نظام إدارة المطاعم",
-      cashier: "نظام الكاشير", "clothing-commerce": "نظام إدارة الملابس"
+      cashier: "نظام الكاشير", "clothing-commerce": "نظام إدارة الملابس", "custom-bookings": "الحجوزات"
     };
     return names[String(operation.payload?.systemKey || "")] || null;
   }
