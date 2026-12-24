@@ -413,7 +413,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     }
     const referencedRows = allData[selected.key]?.[reference[0]] || [];
     const eligibleRows = selected.key === "custom-bookings" && activeModuleDef.key === "module-06" && field.key === "subscriptionId"
-      ? referencedRows.filter((row) => ["نشط","مدفوع جزئيًا"].includes(String(row.status || "")) && Number(row.remainingSessions || 0) > 0 && (!row.endDate || String(row.endDate) >= today()))
+      ? referencedRows.filter((row) => ["نشط","مدفوع جزئيًا"].includes(String(row.status || "")) && Number(row.remainingSessions || 0) > 0 && (!row.endDate || String(row.endDate) >= today()) && (!row.branchId || String(row.branchId) === String(form.branchId || snapshot.branches.find((branch) => branch.primary && !branch.off)?.id || "")))
       : referencedRows;
     const options = eligibleRows.map((row) => String(row[reference[1]] || "").trim()).filter(Boolean);
     const customLabel = selected.key === "custom-bookings" ? (activeModuleDef.key === "module-03" && field.key === "name" ? String(bookingSettings.customerLabel || "") : activeModuleDef.key === "module-04" && field.key === "name" ? String(bookingSettings.resourceLabel || "") : activeModuleDef.key === "module-05" && field.key === "name" ? String(bookingSettings.serviceLabel || "") : "");
@@ -661,7 +661,8 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       });
       if (slotIssue) { setMessage(slotIssue); return; }
       const requestedDeposit = Number(form.depositRequired || 0);
-      if (requestedDeposit < 0 || requestedDeposit > Number(form.price || service.price || 0)) { setMessage("قيمة العربون يجب ألا تتجاوز سعر الخدمة."); return; }
+      const bookingNetTotal = Math.max(0, Number(form.price || service.price || 0) - Number(form.discount || 0));
+      if (requestedDeposit < 0 || requestedDeposit > bookingNetTotal) { setMessage("قيمة العربون يجب ألا تتجاوز إجمالي الحجز بعد الخصم."); return; }
       if (String(service.status || "متاحة") !== "متاحة" || String(resource.status || "نشط") !== "نشط") { setMessage("الخدمة أو المورد/مقدم الخدمة موقوف."); return; }
       if (Number(form.paid || 0) > 0 && (!editing || Number(form.paid || 0) !== Number(editing.paid || 0))) { setMessage("لا تدخل المدفوع يدويًا. أصدر فاتورة الحجز ثم سجّل العربون من قسم المدفوعات حتى يظهر في الخزينة والحسابات."); return; }
       if (String(form.status || "") === "مؤكد" && Number(form.paid || 0) + 0.009 < Number(form.depositRequired || 0)) { setMessage("لا يمكن تأكيد الحجز قبل تحصيل العربون المطلوب."); return; }
@@ -687,7 +688,15 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     try {
       const values: Record<string, unknown> = Object.fromEntries(activeFields.map((field) => [field.key, field.type === "number" ? Number(form[field.key] || 0) : String(form[field.key] || "")]));
       values.branchId = branchId;
-      if (selected.key === "custom-bookings" && activeModuleDef.key === "module-06") { const total = Math.max(0, Number(values.price || 0) - Number(values.discount || 0)); values.total = total; values.remaining = Math.max(0, total - Number(values.paid || 0)); }
+      if (selected.key === "custom-bookings" && activeModuleDef.key === "module-06") {
+        const total = Math.max(0, Number(values.price || 0) - Number(values.discount || 0));
+        const selectedService = (allData["custom-bookings"]?.["module-05"] || []).find((item) => String(item.name || "") === String(values.service || ""));
+        if (String(selectedService?.depositRequired || "لا") === "نعم" && Number(values.depositRequired || 0) === 0) {
+          const percent = Math.max(0, Math.min(100, Number(selectedService?.depositPercent || bookingSettings.depositPercent || 0)));
+          values.depositRequired = Math.round(total * percent) / 100;
+        }
+        values.total = total; values.remaining = Math.max(0, total - Number(values.paid || 0));
+      }
       if (isRestaurantOrder) {
         const discount = Number(values.discount || 0);
         const deliveryFee = activeModuleDef.key === "module-05" ? Number(values.deliveryFee || 0) : 0;
@@ -984,7 +993,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   };
   const cancelSubscription = async (row: RecordRow) => {
     if (busy || ["ملغي","مستهلك"].includes(String(row.status || ""))) return;
-    if (Number(row.remainingSessions || 0) !== Number(row.totalSessions || 0)) {
+    if (Number(row.remainingSessions || 0) !== Number(row.totalSessions || 0) || (Array.isArray(row.consumedBookingIds) && row.consumedBookingIds.length > 0)) {
       setMessage("لا يمكن إلغاء واسترداد اشتراك بعد استخدام جلسات؛ يجب تسوية الجلسات المستخدمة أولًا.");
       return;
     }
@@ -1019,11 +1028,16 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
         const subscription = (allData["custom-bookings"]?.["module-11"] || []).find((entry) => entry.id === subscriptionId || entry.subscriptionNo === subscriptionId);
         if (!subscription || Number(subscription.remainingSessions || 0) <= 0 || !["نشط","مدفوع جزئيًا"].includes(String(subscription.status || ""))) throw new Error("الاشتراك غير نشط أو لا توجد جلسات متبقية.");
         if (subscription.endDate && String(subscription.endDate) < today()) throw new Error("انتهت صلاحية الاشتراك ولا يمكن خصم جلسة منه.");
-        const remaining = Number(subscription.remainingSessions || 0) - 1;
-        await onCommit("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-11", record: {
-          ...subscription, branchId: bookingBranchId(row), remainingSessions: remaining, status: remaining === 0 ? "مستهلك" : subscription.status,
-          updatedAt: new Date().toISOString()
-        } });
+        if (bookingBranchId(subscription) !== bookingBranchId(row) || String(subscription.customer || "") !== String(row.customer || "")) throw new Error("الاشتراك لا يخص نفس العميل أو الفرع المحدد للحجز.");
+        const consumed = Array.isArray(subscription.consumedBookingIds) ? subscription.consumedBookingIds.map(String) : [];
+        if (!consumed.includes(row.id)) {
+          const remaining = Number(subscription.remainingSessions || 0) - 1;
+          await onCommit("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-11", record: {
+            ...subscription, branchId: bookingBranchId(row), remainingSessions: remaining,
+            consumedBookingIds: [...consumed, row.id], status: remaining === 0 ? "مستهلك" : subscription.status,
+            updatedAt: new Date().toISOString()
+          } });
+        }
       }
       await onCommit("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-06", record: {
         ...row, branchId: bookingBranchId(row), status: "منتهي", sessionDeducted: Boolean(subscriptionId), updatedAt: new Date().toISOString()
