@@ -771,7 +771,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       if (["pharmacy:module-09","real-estate:module-08","salon:module-09","flight-booking:module-07"].includes(selected.key + ":" + activeModuleDef.key) && Number(values.amount || 0) <= 0) {
         setMessage("أدخل مبلغًا أكبر من صفر لتسجيل الحركة المالية."); return;
       }
-      const baseRecord: Record<string, unknown> = { ...values, id: editing?.id || makeId(), createdAt: editing?.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() };
+      const baseRecord: Record<string, unknown> = { ...(editing || {}), ...values, id: editing?.id || makeId(), createdAt: editing?.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() };
       if (selected.key === "custom-bookings" && activeModuleDef.key === "module-03") {
         const linkedParty = snapshot.parties.find((party) => party.id === String(values.partyId || form.partyId || editing?.partyId || ""));
         if (linkedParty) {
@@ -1061,7 +1061,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
         refundAmount = returned.refundAmount;
       }
       await onCommit("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-06", record: {
-        ...row, branchId: bookingBranchId(row), status: "ملغي", refundInvoiceId, refundAmount, updatedAt: new Date().toISOString()
+        ...row, branchId: bookingBranchId(row), status: "ملغي", refundInvoiceId, refundVoucherId, refundAmount, updatedAt: new Date().toISOString()
       } });
       await onCommit("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-09", record: {
         id: makeId(), branchId: bookingBranchId(row), bookingNo: String(row.bookingNo || ""), customer: String(row.customer || ""), date: today(),
@@ -1089,7 +1089,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
         refundInvoiceId = returned.refundInvoiceId; refundVoucherId = returned.refundVoucherId; refundAmount = returned.refundAmount;
       }
       await onCommit("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-11", record: {
-        ...row, branchId: bookingBranchId(row), status: "ملغي", refundInvoiceId, refundAmount, updatedAt: new Date().toISOString()
+        ...row, branchId: bookingBranchId(row), status: "ملغي", refundInvoiceId, refundVoucherId, refundAmount, updatedAt: new Date().toISOString()
       } });
       await onCommit("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-09", record: {
         id: makeId(), branchId: bookingBranchId(row), bookingNo: String(row.subscriptionNo || ""), customer: String(row.customer || ""), date: today(),
