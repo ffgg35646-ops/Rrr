@@ -66,7 +66,7 @@ export async function GET(request: Request) {
       language: menu.language || "ar", acceptingOrders: menu.acceptingOrders !== false,
       serviceModes: menu.serviceModes || { dineIn: true, pickup: true, delivery: true },
       openingHours: menu.openingHours || "", tables: menu.tables || [], deliveryZones: menu.deliveryZones || [],
-      promotions: menu.promotions || [],
+      promotions: menu.promotions || [], menuItems: menu.menuItems || {}, categoryOrder: menu.categoryOrder || [],
     } : null,
     orders: orders.map(({ _id, storeId, ...order }) => ({ id: String(_id), ...order }))
   }, { headers: { "Cache-Control": "no-store" } });
@@ -125,6 +125,19 @@ export async function POST(request: Request) {
         minimum: Math.max(0, Number(zone.minimum || 0)),
         active: zone.active !== false
       })).filter((zone) => zone.name && Number.isFinite(zone.fee) && Number.isFinite(zone.minimum)) : [],
+      categoryOrder: Array.isArray(body.categoryOrder) ? body.categoryOrder.map((value) => String(value).slice(0, 80)).slice(0, 200) : [],
+      menuItems: body.menuItems && typeof body.menuItems === "object" ? Object.fromEntries(Object.entries(body.menuItems as Record<string, unknown>).slice(0, 200).map(([itemId, raw]) => {
+        const settings = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};
+        const addons = Array.isArray(settings.addons) ? settings.addons.slice(0, 30).map((addon, index) => {
+          const value = addon && typeof addon === "object" ? addon as Record<string, unknown> : {};
+          return { id: String(value.id || "addon-" + index).slice(0, 80), name: String(value.name || "").trim().slice(0, 80), price: Math.max(0, Number(value.price || 0)), active: value.active !== false };
+        }).filter((addon) => addon.name && Number.isFinite(addon.price)) : [];
+        return [String(itemId).slice(0, 100), {
+          visible: settings.visible !== false, available: settings.available !== false,
+          sortOrder: Number.isFinite(Number(settings.sortOrder)) ? Number(settings.sortOrder) : 0,
+          description: String(settings.description || "").slice(0, 500), imageUrl: String(settings.imageUrl || "").slice(0, 1000), addons
+        }];
+      })) : {},
       promotions: Array.isArray(body.promotions) ? (body.promotions as Array<Record<string, unknown>>).slice(0, 100).map((promo, index) => ({
         id: String(promo.id || "promo-" + index).slice(0, 80),
         title: String(promo.title || "").trim().slice(0, 100),
