@@ -40,6 +40,8 @@ export async function GET(_request: Request, context: { params: Promise<{ slug: 
   ).map((item) => ({
     id: String(item.id),
     name: String(item.n || ""),
+    description: String(item.description || item.notes || ""),
+    imageUrl: String(item.imageUrl || item.image || ""),
     category: String(item.cat || "عام"),
     price: Number(item.price || 0),
     unit: String(item.unit || "قطعة"),
@@ -52,7 +54,16 @@ export async function GET(_request: Request, context: { params: Promise<{ slug: 
     stock: Number(item.stock?.[branchId] || 0)
   }));
   return NextResponse.json({
-    menu: { title: menu.title, phone: menu.phone || "", address: menu.address || "", branchId, branchName: String(branch.n || ""), currencyCode: String(snapshot.systemSettings?.preferences?.baseCurrency || "EGP") },
+    menu: {
+      title: menu.title, phone: menu.phone || "", address: menu.address || "", branchId,
+      branchName: String(branch.n || ""), currencyCode: String(snapshot.systemSettings?.preferences?.baseCurrency || "EGP"),
+      logoUrl: menu.logoUrl || "", coverUrl: menu.coverUrl || "", primaryColor: menu.primaryColor || "#6d28d9",
+      language: menu.language || "ar", acceptingOrders: menu.acceptingOrders !== false,
+      serviceModes: menu.serviceModes || { dineIn: true, pickup: true, delivery: true },
+      tables: (menu.tables || []).filter((table: Record<string, unknown>) => table.active !== false),
+      deliveryZones: (menu.deliveryZones || []).filter((zone: Record<string, unknown>) => zone.active !== false),
+      promotions: (menu.promotions || []).filter((promo: Record<string, unknown>) => promo.active !== false)
+    },
     categories: snapshot.categories || [],
     items
   }, { headers: { "Cache-Control": "no-store" } });
@@ -80,6 +91,18 @@ export async function POST(request: Request, context: { params: Promise<{ slug: 
   if (!menu) return NextResponse.json({ error: "المنيو غير متاح." }, { status: 404 });
   const state = await db.collection<{ _id: string; snapshot?: Record<string, unknown> }>("shop_state").findOne({ _id: String(menu.storeId) });
   const snapshot = (state?.snapshot || {}) as { items?: PublicItem[]; branches?: Array<Record<string, unknown>> };
+  const serviceType = ["dineIn", "pickup", "delivery"].includes(String(body.serviceType)) ? String(body.serviceType) : "pickup";
+  const serviceModes = (menu.serviceModes || { dineIn: true, pickup: true, delivery: true }) as Record<string, boolean>;
+  if (menu.acceptingOrders === false || serviceModes[serviceType] === false) {
+    return NextResponse.json({ error: "استقبال هذا النوع من الطلبات متوقف حاليًا." }, { status: 409 });
+  }
+  const tableId = String(body.tableId || "").slice(0, 80);
+  const table = serviceType === "dineIn" ? (menu.tables || []).find((entry: Record<string, unknown>) => entry.id === tableId && entry.active !== false) : null;
+  if (serviceType === "dineIn" && !table) return NextResponse.json({ error: "اختر رقم الطاولة من القائمة." }, { status: 400 });
+  const zoneId = String(body.zoneId || "").slice(0, 80);
+  const zone = serviceType === "delivery" ? (menu.deliveryZones || []).find((entry: Record<string, unknown>) => entry.id === zoneId && entry.active !== false) : null;
+  if (serviceType === "delivery" && !zone) return NextResponse.json({ error: "اختر منطقة التوصيل." }, { status: 400 });
+  if (serviceType === "delivery" && String(body.address || "").trim().length < 5) return NextResponse.json({ error: "اكتب عنوان التوصيل بالتفصيل." }, { status: 400 });
   const branch = selectedBranch(snapshot, menu);
   if (!branch) return NextResponse.json({ error: "لا يوجد فرع نشط لاستقبال الطلبات." }, { status: 409 });
   const branchId = String(branch.id);
@@ -123,7 +146,15 @@ export async function POST(request: Request, context: { params: Promise<{ slug: 
     const available = Number(variant ? variant.stock?.[branchId] || 0 : item.stock?.[branchId] || 0);
     if (available < quantity) return NextResponse.json({ error: "الكمية المطلوبة غير متاحة حاليًا في فرع " + String(branch.n || "") + "." }, { status: 409 });
   }
-  const total = lines.reduce((sum, line) => sum + line.quantity * line.price, 0);
+  const subtotal = lines.reduce((sum, line) => sum + line.quantity * line.price, 0);
+  const deliveryFee = zone ? Number(zone.fee || 0) : 0;
+  const minimum = zone ? Number(zone.minimum || 0) : 0;
+  if (serviceType === "delivery" && subtotal < minimum) return NextResponse.json({ error: "الحد الأدنى للطلب في هذه المنطقة هو " + minimum + "." }, { status: 400 });
+  const couponCode = String(body.couponCode || "").trim().toUpperCase();
+  const promotion = couponCode ? (menu.promotions || []).find((entry: Record<string, unknown>) => entry.active !== false && String(entry.code || "").toUpperCase() === couponCode) : null;
+  if (couponCode && !promotion) return NextResponse.json({ error: "كود الخصم غير صحيح أو غير فعال." }, { status: 400 });
+  const discount = promotion ? Math.min(subtotal, promotion.kind === "fixed" ? Number(promotion.value || 0) : subtotal * Math.min(100, Number(promotion.value || 0)) / 100) : 0;
+  const total = Math.max(0, subtotal - discount + deliveryFee);
   if (!Number.isFinite(total) || total <= 0) return NextResponse.json({ error: "إجمالي الطلب يجب أن يكون أكبر من صفر." }, { status: 400 });
   const order = {
     _id: randomUUID(),
@@ -133,6 +164,15 @@ export async function POST(request: Request, context: { params: Promise<{ slug: 
     phone: String(body.phone || "").trim().slice(0, 40),
     address: String(body.address || "").trim().slice(0, 250),
     note: String(body.note || "").trim().slice(0, 500),
+    serviceType,
+    tableId: table ? String(table.id) : "",
+    tableName: table ? String(table.name || "") : "",
+    zoneId: zone ? String(zone.id) : "",
+    zoneName: zone ? String(zone.name || "") : "",
+    deliveryFee: Math.round(deliveryFee * 100) / 100,
+    subtotal: Math.round(subtotal * 100) / 100,
+    discount: Math.round(discount * 100) / 100,
+    couponCode,
     lines,
     total: Math.round(total * 100) / 100,
     status: "جديد",
@@ -144,7 +184,7 @@ export async function POST(request: Request, context: { params: Promise<{ slug: 
     return NextResponse.json({ error: "اكتب اسم العميل ورقم هاتف صحيحًا لاستلام الطلب." }, { status: 400 });
   }
   const result = await db.collection<{ _id: string; storeId: string } & Record<string, unknown>>("menu_orders").insertOne(order);
-  return NextResponse.json({ ok: true, orderId: String(result.insertedId), branchName: String(branch.n || "") });
+  return NextResponse.json({ ok: true, orderId: String(result.insertedId), branchName: String(branch.n || ""), total: order.total });
   } catch (error) {
     console.error("[menu/public-order] request failed", error);
     return NextResponse.json({ error: "تعذر استقبال الطلب الآن، يمكنك المحاولة لاحقًا." }, { status: 503, headers: { "Cache-Control": "no-store" } });
