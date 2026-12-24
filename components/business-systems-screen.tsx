@@ -1458,6 +1458,52 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       const changedAt = new Date().toISOString();
       const nextStatus = String(action.patch.status || row.status || "");
       const history = Array.isArray(row.movementHistory) ? row.movementHistory as Array<Record<string, unknown>> : [];
+      if (selected.key === "shipping" && activeModuleDef.key === "module-05" && ["تم التوريد","تم الصرف"].includes(nextStatus)) {
+        const kind = String(row.kind || "");
+        const collection = Math.max(0, Number(row.collectionTotal || 0));
+        if (collection <= 0) throw new Error("لا يمكن ترحيل تسوية بدون تحصيل مسجل.");
+        const branchId = String(row.branchId || snapshot.branches.find((branch) => branch.primary && !branch.off)?.id || "");
+        const treasury = snapshot.treasuries.find((entry) => entry.active && (nextStatus === "تم التوريد" ? entry.receive : entry.issue) && (!branchId || entry.branchId === branchId || (entry.type === "bank" && entry.branchIds?.includes(branchId))));
+        if (!treasury) throw new Error(nextStatus === "تم التوريد" ? "لا توجد خزينة نشطة تسمح بالاستلام لهذا الفرع." : "لا توجد خزينة نشطة تسمح بالصرف لهذا الفرع.");
+        const accountIndex = treasury.type === "bank" ? 1 : treasury.type === "wallet" ? 2 : 0;
+        const cashCode = ["1101","1102","1103"][accountIndex];
+        const ensureAccount = async (code: string, name: string, parent: string) => {
+          if (!snapshot.financeAccounts.some((entry) => entry.code === code && entry.active)) {
+            await onCommit("finance.account.save", { account: { code, name, parent, active: true, branchId } });
+          }
+        };
+        await ensureAccount("2105","أمانات تحصيل الشحنات للتجار","21");
+        const lines: Array<{account:string;note:string;debit:number;credit:number}> = [];
+        if (kind === "تقفيل مندوب" && nextStatus === "تم التوريد") {
+          const commission = Math.max(0, Number(row.commission || 0));
+          const requiredDeposit = Math.max(0, collection - commission);
+          const deposited = Math.max(0, Number(row.deposited || 0));
+          if (deposited > requiredDeposit + 0.01) throw new Error("المبلغ المورد أكبر من المطلوب بعد خصم العمولة.");
+          const shortage = Math.max(0, requiredDeposit - deposited);
+          if (deposited > 0) lines.push({account:cashCode,note:"توريد مندوب شحن "+String(row.courier || ""),debit:deposited,credit:0});
+          if (commission > 0) lines.push({account:"5101",note:"عمولة مندوب شحن "+String(row.courier || ""),debit:commission,credit:0});
+          if (shortage > 0) {
+            await ensureAccount("1207","عهد وعجوزات مندوبي الشحن","12");
+            lines.push({account:"1207",note:"عجز مندوب شحن "+String(row.courier || ""),debit:shortage,credit:0});
+          }
+          lines.push({account:"2105",note:"مبالغ تحصيل مستحقة للتجار",debit:0,credit:collection});
+        } else if (kind === "تسوية تاجر" && nextStatus === "تم الصرف") {
+          const fees = Math.max(0, Number(row.shippingTotal || 0) + Number(row.returnFees || 0));
+          const net = Math.max(0, collection - fees);
+          if (Math.abs(net - Number(row.netPayable || 0)) > 0.02) throw new Error("صافي التسوية تغير؛ أعد احتساب التسوية قبل الصرف.");
+          lines.push({account:"2105",note:"تسوية مستحقات التاجر "+String(row.merchant || ""),debit:collection,credit:0});
+          if (net > 0) lines.push({account:cashCode,note:"صرف مستحقات التاجر "+String(row.merchant || ""),debit:0,credit:net});
+          if (fees > 0) lines.push({account:"4103",note:"إيراد رسوم شحن ومرتجعات",debit:0,credit:fees});
+        }
+        if (lines.length >= 2) {
+          await onCommit("finance.entry.save", { entry: {
+            id:"shipping-journal-"+row.id,
+            no:"SH-"+String(row.settlementNo || row.id).replace(/[^A-Za-z0-9_-]/g,"").slice(-24),
+            date:today(),branchId,description:kind === "تقفيل مندوب" ? "توريد تحصيل مندوب شحن" : "صرف تسوية تاجر شحن",
+            source:"نظام الشحن",lines,total:lines.reduce((sum,line) => sum + line.debit,0),status:"تمت",createdAt:new Date().toISOString()
+          }});
+        }
+      }
       await onCommit("business.record.save", {
         systemKey: dataSystemKey,
         moduleKey: activeModuleDef.key,
