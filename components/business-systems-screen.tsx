@@ -578,6 +578,11 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   const subscriptionRevenue = subscriptionInvoices.reduce((sum, doc) => sum + Number(doc.total || 0), 0) - subscriptionReturns.reduce((sum, doc) => sum + Number(doc.total || 0), 0);
   const subscriptionRefunded = Math.max(subscriptionRefundVouchers.reduce((sum, voucher) => sum + (Array.isArray(voucher.parts) ? voucher.parts.reduce((partSum, part) => partSum + Number(part || 0), 0) : 0), 0), subscriptionRefundRecords.reduce((sum, record) => sum + Number(record.refundAmount || 0), 0));
   const subscriptionCollected = subscriptionInvoices.reduce((sum, doc) => sum + bookingPaidAmount(doc), 0) - subscriptionRefunded;
+  const commissionConfig = (snapshot.systemSettings.preferences?.commissions || {}) as Record<string, unknown>;
+  const commissionEntries = Array.isArray(commissionConfig.entries) ? commissionConfig.entries as Array<Record<string, unknown>> : [];
+  const bookingRelatedInvoiceIds = new Set([...bookingInvoices, ...bookingReturns].map((invoice) => invoice.id));
+  const bookingCommissionEntries = commissionEntries.filter((entry) => bookingRelatedInvoiceIds.has(String(entry.invoiceId || "")));
+  const bookingCommissionTotal = bookingCommissionEntries.reduce((sum, entry) => sum + Number(entry.accruedAmount ?? entry.amount ?? 0), 0);
   const subscriptionOutstanding = subscriptionInvoices.reduce((sum, doc) => {
     const offsets = subscriptionReturns.filter((entry) => entry.refId === doc.id).reduce((value, entry) => value + Number(entry.returnDueOffset || 0), 0);
     return sum + Math.max(0, Number(doc.total || 0) - bookingPaidAmount(doc) - offsets);
@@ -1326,8 +1331,10 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
           <article className="erp-summary"><small>قيمة فواتير الحجوزات</small><strong>{bookingRevenue.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
           <article className="erp-summary"><small>المحصل فعليًا</small><strong>{bookingCollected.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
           <article className="erp-summary"><small>المتبقي على العملاء</small><strong>{bookingOutstanding.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
+          <article className="erp-summary"><small>العمولات المستحقة لمقدمي الخدمة</small><strong>{bookingCommissionTotal.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
           <article className="erp-summary"><small>إيراد الاشتراكات</small><strong>{subscriptionRevenue.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
           <article className="erp-summary"><small>تحصيل الاشتراكات</small><strong>{subscriptionCollected.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
+          <article className="erp-summary"><small>عمولات الحجوزات</small><strong>{bookingCommissionTotal.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
           <article className="erp-summary"><small>المتبقي من الاشتراكات</small><strong>{subscriptionOutstanding.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
         </div>
         <h3>أقرب الحجوزات القادمة</h3>
@@ -1424,6 +1431,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
           <article className="erp-summary"><small>تحصيل الاشتراكات</small><strong>{subscriptionCollected.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
         </div>
         <h3>أداء الموارد ومقدمي الخدمة</h3>
+        <p className="erp-muted">العمولات محسوبة من قواعد العمولات الحالية في RRR عند ربط المورد ببائع مسجل؛ لا يتم إنشاء قاعدة عمولة جديدة تلقائيًا.</p>
         <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>المورد / مقدم الخدمة</th><th>عدد الحجوزات</th><th>المكتملة</th><th>الملغاة</th></tr></thead><tbody>
           {(allData["custom-bookings"]?.["module-04"] || []).map((resource) => <tr key={resource.id}><td>{String(resource.name || "—")}</td><td>{bookingRows.filter((row) => row.resource === resource.name).length}</td><td>{bookingRows.filter((row) => row.resource === resource.name && row.status === "منتهي").length}</td><td>{bookingRows.filter((row) => row.resource === resource.name && row.status === "ملغي").length}</td></tr>)}
           {!(allData["custom-bookings"]?.["module-04"] || []).length && <tr><td colSpan={4} className="erp-empty">لم يتم تعريف موارد بعد.</td></tr>}
