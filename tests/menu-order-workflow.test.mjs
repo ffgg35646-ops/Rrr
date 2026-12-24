@@ -94,3 +94,10 @@ test("public invoice and menu API failures use generic non-cacheable responses",
   assert.match(license, /تعذر التحقق من ترخيص الجهاز حاليًا/);
   assert.doesNotMatch(license, /error:\s*message\s*,\s*\{\s*status:\s*503/);
 });
+
+test("digital menu invoice includes coupon discount and delivery fee",()=>{
+ const result=transition(seeded(),order({total:210,discount:10,deliveryFee:20}),"قيد التجهيز",-1,at);
+ assert.equal(result.snapshot.docs[0].disc,10);
+ assert.equal(result.snapshot.docs[0].total,210);
+ assert.equal(result.snapshot.items[0].stock["branch-main"],3);
+});
