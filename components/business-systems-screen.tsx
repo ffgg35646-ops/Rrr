@@ -42,6 +42,7 @@ const systems: System[] = [
   { key: "farms", name: "نظام إدارة المزارع", english: "Farm Management", description: "إدارة الأراضي والمحاصيل ودورات الزراعة والري والمستلزمات والحصاد والعمالة.", modules: moduleNames(["لوحة المزرعة","الأراضي والحقول","المحاصيل","دورات الزراعة والعمليات","الري والتسميد","المستلزمات الزراعية","الحصاد والإنتاج","المبيعات والمشتريات","العمالة والمصروفات","التقارير"]), fields: [{key:"code",label:"الكود"},{key:"name",label:"الاسم"},{key:"field",label:"الحقل/الأرض"},{key:"crop",label:"المحصول"},{key:"area",label:"المساحة"},{key:"date",label:"التاريخ",type:"date"},{key:"quantity",label:"الكمية",type:"number"},{key:"cost",label:"التكلفة",type:"number"},{key:"status",label:"الحالة",options:["مخطط","قيد التنفيذ","مكتمل","مؤجل"]}] },
   { key: "factories", name: "نظام إدارة المصانع", english: "Factory Management", description: "إدارة المنتجات والخامات وأوامر التصنيع ومراحل الإنتاج والجودة والصيانة والتكاليف.", modules: moduleNames(["لوحة المصنع","المنتجات وخطوط الإنتاج","الخامات والمواد الخام","أوامر التصنيع","مراحل الإنتاج والتشغيل","الجودة والفحص","الصيانة والأعطال","المخازن","الورديات والعمالة","التكاليف والتقارير"]), fields: [{key:"code",label:"الكود"},{key:"name",label:"المنتج/الخامة"},{key:"quantity",label:"الكمية",type:"number"},{key:"unit",label:"الوحدة"},{key:"productionOrder",label:"أمر التصنيع"},{key:"line",label:"خط الإنتاج"},{key:"date",label:"التاريخ",type:"date"},{key:"cost",label:"التكلفة",type:"number"},{key:"status",label:"الحالة",options:["جديد","قيد التشغيل","مكتمل","موقوف","مرفوض"]}] },
   { key: "commerce-operations", name: "إدارة التجارة والتشغيل", english: "Commerce Operations", description: "إدارة التوصيل والشحن والمسوقين والولاء والعروض وخدمة العملاء وتسويات التشغيل.", modules: moduleNames(["لوحة متابعة التجارة والتشغيل","مناديب التوصيل","شركات الشحن","المحافظات والمدن والمناطق","طلبات التوصيل والشحن","تسويات مناديب التوصيل","تسويات شركات الشحن","المسوقون بالعمولة","أهداف المسوقين على الأصناف","تسوية عمولات المسوقين","حركات نقاط الولاء","العروض والخصومات والبونص","كوبونات الخصم","شرائح الأسعار حسب الكمية","الشركات المنتجة","شكاوى وخدمة العملاء","متابعة العميل بعد الطلب","الأصناف الراكدة والنافدة","الجرد الجزئي والكلي","توزيع تكاليف المشتريات","مشتريات الموظفين وخصوماتهم","المنتجات المفضلة للموردين","طلبات استبدال الأصناف","تجميعات المنتجات"]), fields: [{key:"name",label:"الاسم"},{key:"code",label:"الكود"},{key:"date",label:"التاريخ",type:"date"},{key:"status",label:"الحالة"}] },
+  { key: "shipping", name: "نظام إدارة الشحن", english: "Shipping Management", description: "إدارة دورة الشحنة من التسجيل والاستلام والتوزيع والتسليم حتى التحصيل وتسوية حساب التاجر.", modules: moduleNames(["لوحة المتابعة","الشحنات","التوزيع على المناديب","المخزن والمرتجعات","التحصيل والتسويات","التجار","المناطق والأسعار","التقارير"]), fields: [f("trackingNo","رقم التتبع"),f("merchant","التاجر"),f("recipient","المستلم"),f("recipientPhone","موبايل المستلم","tel"),f("region","المنطقة"),f("collectionAmount","مبلغ التحصيل","number"),f("shippingFee","رسوم الشحن","number"),f("courier","المندوب"),f("status","الحالة")] },
   { key: "custom-bookings", name: "الحجوزات", english: "Bookings", description: "إدارة إعدادات الحجز والعملاء والموارد والخدمات والمواعيد والاشتراكات والتحصيل.", modules: moduleNames(["ملخص الحجوزات","إعدادات الحجز","العملاء","الموارد ومقدمو الخدمة","الخدمات والأسعار","جدول الحجوزات","الباقات","المدفوعات والعربون","الإلغاء والاسترداد","تقارير الحجوزات","اشتراكات العملاء"]), fields: [f("customer","اسم العميل"),f("phone","الهاتف","tel"),f("service","الخدمة"),f("description","وصف الحجز","textarea"),f("date","تاريخ الحجز","date"),f("time","وقت الحجز","time"),f("duration","المدة بالدقائق","number"),f("price","السعر","number"),f("discount","الخصم","number"),f("paid","المدفوع","number"),f("total","إجمالي الخدمة","number"),f("invoiceTotal","إجمالي الفاتورة","number"),f("remaining","المتبقي","number"),f("paymentMethod","طريقة الدفع","select",["نقدي","بطاقة","تحويل","محفظة"]),f("status","الحالة","select",["مبدئي","مؤكد","حضر","منتهي","مؤجل","ملغي","لم يحضر"])] },
   { key: "playgrounds", name: "نظام إدارة الملاعب", english: "Sports Facilities Management", description: "إدارة الملاعب والحجوزات الرياضية والعملاء والموارد والخدمات والباقات والتحصيل، مع جميع صفحات إدارة النشاط.", modules: moduleNames(["لوحة إدارة الملاعب","إعدادات الحجز وساعات العمل","العملاء والفرق","الملاعب والملاعب الفرعية","أنواع الحجز والأسعار","جدول حجوزات الملاعب","الباقات والاشتراكات","المدفوعات والعربون","الإلغاء والاسترداد","تقارير الحجوزات والإشغال","اشتراكات العملاء"]), fields: [f("customer","اسم العميل/الفريق"),f("phone","الهاتف","tel"),f("service","نوع الحجز"),f("description","تفاصيل الحجز","textarea"),f("date","تاريخ الحجز","date"),f("time","وقت الحجز","time"),f("duration","مدة اللعب بالدقائق","number"),f("price","السعر","number"),f("discount","الخصم","number"),f("paid","المدفوع","number"),f("total","إجمالي الحجز","number"),f("invoiceTotal","إجمالي الفاتورة","number"),f("remaining","المتبقي","number"),f("paymentMethod","طريقة الدفع","select",["نقدي","بطاقة","تحويل","محفظة"]),f("status","الحالة","select",["مبدئي","مؤكد","حضر","منتهي","مؤجل","ملغي","لم يحضر"])] },
 
@@ -283,6 +284,16 @@ moduleFields.playgrounds = moduleFields["custom-bookings"].map((fields, index) =
   if (index === 5 && field.key === "duration") return { ...field, label: "مدة اللعب بالدقائق" };
   return field;
 }));
+moduleFields.shipping = [
+  [],
+  [f("trackingNo","رقم التتبع"),f("createdAt","تاريخ التسجيل","date"),f("merchant","التاجر"),f("senderName","اسم الراسل"),f("senderPhone","هاتف الراسل","tel"),f("senderAddress","عنوان الراسل","textarea"),f("recipient","اسم المستلم"),f("recipientPhone","موبايل المستلم","tel"),f("recipientAddress","عنوان المستلم","textarea"),f("region","المنطقة"),f("contents","المحتوى"),f("weight","الوزن بالكيلو","number"),f("collectionAmount","مبلغ التحصيل","number"),f("shippingFee","سعر الشحن","number"),f("returnFee","رسوم المرتجع","number"),f("courier","المندوب"),f("status","الحالة","select",["جديدة","في المخزن","مع المندوب","تم التسليم","تسليم جزئي","مؤجلة","مرتجع","ملغاة"]),f("notes","ملاحظات","textarea")],
+  [f("region","المنطقة"),f("courier","المندوب"),f("trackingNo","رقم التتبع / الباركود"),f("shipmentCount","عدد الشحنات","number"),f("assignedAt","تاريخ التوزيع","date"),f("deliverySheetNo","رقم كشف التسليم"),f("status","الحالة","select",["قيد التجهيز","تم التوزيع","تم التسليم للمندوب","مغلق"])],
+  [f("trackingNo","رقم التتبع"),f("merchant","التاجر"),f("recipient","المستلم"),f("receivedAt","تاريخ الاستلام","date"),f("warehouseLocation","مكان التخزين"),f("returnReason","سبب المرتجع","textarea"),f("returnFee","رسوم المرتجع","number"),f("status","الحالة","select",["مستلمة بالمخزن","جاهزة للتوزيع","مرتجع قيد الفحص","مرتجع للتاجر","تمت الإعادة"])],
+  [f("settlementNo","رقم التسوية"),f("kind","نوع التسوية","select",["تقفيل مندوب","تسوية تاجر"]),f("courier","المندوب"),f("merchant","التاجر"),f("fromDate","من تاريخ","date"),f("toDate","إلى تاريخ","date"),f("deliveredCount","عدد الشحنات المسلمة","number"),f("collectionTotal","إجمالي التحصيل","number"),f("shippingTotal","رسوم الشحن","number"),f("returnFees","رسوم المرتجعات","number"),f("commission","العمولة","number"),f("requiredDeposit","المطلوب توريده","number"),f("deposited","المورد فعليًا","number"),f("shortage","العجز","number"),f("netPayable","صافي مستحق التاجر","number"),f("voucherNo","رقم سند الصرف"),f("status","الحالة","select",["مسودة","بانتظار الاعتماد","معتمدة","تم التوريد","تم الصرف"])],
+  [f("merchantCode","كود التاجر"),f("name","اسم التاجر"),f("phone","الهاتف","tel"),f("address","العنوان","textarea"),f("partyId","حساب العميل المرتبط"),f("settlementCycle","دورية التسوية","select",["يومي","أسبوعي","نصف شهري","شهري"]),f("balance","الرصيد المستحق","number"),f("status","الحالة","select",["نشط","موقوف"])],
+  [f("regionCode","كود المنطقة"),f("name","اسم المنطقة"),f("governorate","المحافظة"),f("city","المدينة"),f("shippingFee","سعر الشحن الأساسي","number"),f("extraWeightFee","رسوم الكيلو الإضافي","number"),f("returnFee","رسوم المرتجع","number"),f("estimatedDays","مدة التوصيل بالأيام","number"),f("status","الحالة","select",["نشطة","موقوفة"])],
+  [f("reportName","اسم التقرير"),f("fromDate","من تاريخ","date"),f("toDate","إلى تاريخ","date"),f("region","المنطقة"),f("merchant","التاجر"),f("courier","المندوب"),f("notes","ملاحظات","textarea")]
+];
 const EMPTY_ROWS: RecordRow[] = [];
 const makeId = () => typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : "biz-" + Date.now() + "-" + Math.random().toString(16).slice(2);
 const today = () => new Date().toLocaleDateString("en-CA");
@@ -368,6 +379,12 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       "module-05": { memberNo:["module-02","memberNo"] },
       "module-07": { memberNo:["module-02","memberNo"], trainer:["module-06","name"] },
       "module-08": { memberNo:["module-02","memberNo"] }
+    },
+    shipping: {
+      "module-02": { merchant:["module-06","name"], region:["module-07","name"] },
+      "module-03": { region:["module-07","name"] },
+      "module-04": { merchant:["module-06","name"] },
+      "module-05": { merchant:["module-06","name"] }
     },
     "custom-bookings": {
       "module-06": { customer:["module-03","name"], service:["module-05","name"], resource:["module-04","name"], subscriptionId:["module-11","subscriptionNo"] },
@@ -1421,6 +1438,26 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     <section className="erp-panel"><h2>أقسام النظام</h2><div className="erp-tabs">{selected.modules.map((item) => <button type="button" key={item.key} className={"erp-tab " + (activeModule === item.key ? "active" : "")} onClick={() => { setActiveModule(item.key); setEditing(null); setForm({}); setOrderLines([]); setDraftItemCode(""); setCertificateToPrint(null); setOrderToPrint(null); setKitchenToPrint(null); setQuery(""); setMessage(""); }}>{item.label} <small>({(allData[dataSystemKey]?.[item.key] || []).length})</small></button>)}</div></section>
     {activeModuleDef?.key === "module-01" && <section className="erp-panel">
       <h2>ملخص النشاط</h2>
+      {selectedSystemKey === "shipping" && (() => {
+        const shipments = allData.shipping?.["module-02"] || [];
+        const todayKey = today();
+        const delivered = shipments.filter(row => row.status === "تم التسليم");
+        const withCouriers = shipments.filter(row => ["مع المندوب","تم التوزيع"].includes(String(row.status || "")));
+        const returned = shipments.filter(row => row.status === "مرتجع");
+        const unremitted = shipments.reduce((sum,row) => sum + Math.max(0, Number(row.collectionAmount || 0) - Number(row.deposited || 0)),0);
+        const late = shipments.filter(row => row.status !== "تم التسليم" && row.status !== "مرتجع" && row.status !== "ملغاة" && String(row.createdAt || "") < todayKey);
+        const pendingMerchants = (allData.shipping?.["module-05"] || []).filter(row => row.kind === "تسوية تاجر" && !["معتمدة","تم الصرف"].includes(String(row.status || "")));
+        return <><h3>مؤشرات التشغيل اليومية</h3><div className="erp-summary-grid">
+          <article className="erp-summary"><small>شحنات النهارده</small><strong>{shipments.filter(row => String(row.createdAt || "") === todayKey).length}</strong></article>
+          <article className="erp-summary"><small>مع المناديب</small><strong>{withCouriers.length}</strong></article>
+          <article className="erp-summary"><small>تم التسليم</small><strong>{delivered.length}</strong></article>
+          <article className="erp-summary"><small>مرتجع</small><strong>{returned.length}</strong></article>
+          <article className="erp-summary"><small>تحصيل لم يورد</small><strong>{unremitted.toLocaleString("ar-EG")} {currencyLabel}</strong></article>
+        </div><h3>التنبيهات</h3><div className="erp-summary-grid">
+          <article className="erp-summary"><small>شحنات متأخرة</small><strong>{late.length}</strong></article>
+          <article className="erp-summary"><small>تجار بانتظار التسوية</small><strong>{pendingMerchants.length}</strong></article>
+        </div></>;
+      })()}
       {isBookingSystem && <section className="erp-panel">
         <h3>مؤشرات الحجوزات والتحصيل</h3>
         <div className="erp-summary-grid">
