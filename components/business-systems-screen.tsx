@@ -418,7 +418,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     "module-04": [{ label: "فتح شاشة الدفع والتحصيل", page: "نقاط البيع" }],
     "module-05": [{ label: "عرض فواتير البيع", page: "المبيعات" }, { label: "عرض مرتجعات البيع", page: "مرتجع مبيعات" }]
   } as Record<string, Array<{ label: string; page: string }>>) : null;
-  const rows = selected && activeModuleDef && Array.isArray(allData[selected.key]?.[activeModuleDef.key]) ? allData[selected.key][activeModuleDef.key] : EMPTY_ROWS;
+  const rows = selected && activeModuleDef ? (selected.key === "custom-bookings" && activeModuleDef.key === "module-06" ? [...(allData[selected.key]?.["module-06"] || []), ...(allData[selected.key]?.["module-01"] || []).filter((legacy) => !(allData[selected.key]?.["module-06"] || []).some((current) => current.id === legacy.id))] : Array.isArray(allData[selected.key]?.[activeModuleDef.key]) ? allData[selected.key][activeModuleDef.key] : EMPTY_ROWS) : EMPTY_ROWS;
   const isRestaurantOrder = selected?.key === "restaurant" && ["module-04", "module-05"].includes(activeModuleDef?.key || "");
   const restaurantMenu = allData.restaurant?.["module-03"] || [];
   const availableRestaurantMenu = useMemo(() => restaurantMenu.filter((item) => String(item.available || "نعم") !== "لا"), [restaurantMenu]);
@@ -605,7 +605,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       if (startMinutes < 0 || !Number.isFinite(duration) || duration <= 0) { setMessage("أدخل وقتًا ومدة صحيحة للحجز."); return; }
       const resourceStart = String(resource.workStart || "00:00"), resourceEnd = String(resource.workEnd || "23:59");
       if (start < resourceStart || endMinutes > Number(resourceEnd.slice(0,2))*60 + Number(resourceEnd.slice(3,5))) { setMessage("الموعد خارج ساعات عمل المورد/مقدم الخدمة."); return; }
-      const overlaps = (allData["custom-bookings"]?.["module-06"] || []).some((item) => {
+      const overlaps = [...(allData["custom-bookings"]?.["module-06"] || []), ...(allData["custom-bookings"]?.["module-01"] || [])].some((item) => {
         if (item.id === editing?.id || String(item.date || "") !== String(form.date || "") || String(item.resource || "") !== String(form.resource || "") || ["ملغي","مرفوض"].includes(String(item.status || ""))) return false;
         const otherStart = String(item.time || "");
         const otherMinutes = Number(otherStart.slice(0,2))*60 + Number(otherStart.slice(3,5));
