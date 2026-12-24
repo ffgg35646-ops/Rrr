@@ -25,6 +25,7 @@ export type PublicMenuOrder = {
   paymentVoucherId?: string;
   paymentStatus?: string;
   paymentAccount?: number;
+  rejectionReason?: string;
 };
 export type MenuOrderTransition = {
   snapshot: ShopSnapshot;
