@@ -1076,8 +1076,12 @@ export default function HomePage() {
         if (!desktop) {
           // Restore the last explicitly selected tenant first. On the first
           // upgrade, the legacy session is the only safe ownership proof.
-          const activeScope = await db.kv.get("activeTenantScope");
-          const scope = activeScope?.value as { accountId?: string; storeId?: string } | undefined;
+          let scope: { accountId?: string; storeId?: string } | undefined;
+          try {
+            const rawScope = window.sessionStorage.getItem("rrr.activeTenantScope.v1") ||
+              window.localStorage.getItem("rrr.lastTenantScope.v1");
+            if (rawScope) scope = JSON.parse(rawScope) as { accountId?: string; storeId?: string };
+          } catch { /* fall back to the legacy session when stored scope is unreadable */ }
           if (scope?.accountId && scope?.storeId) {
             db = await switchLocalDbScope(scope.accountId, scope.storeId);
           } else {
