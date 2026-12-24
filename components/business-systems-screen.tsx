@@ -1472,6 +1472,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       const changedAt = new Date().toISOString();
       const nextStatus = String(action.patch.status || row.status || "");
       const history = Array.isArray(row.movementHistory) ? row.movementHistory as Array<Record<string, unknown>> : [];
+      let postedSettlementVoucherNo = "";
       if (selected.key === "shipping" && activeModuleDef.key === "module-05" && ["تم التوريد","تم الصرف"].includes(nextStatus)) {
         const kind = String(row.kind || "");
         const collection = Math.max(0, Number(row.collectionTotal || 0));
@@ -1510,9 +1511,10 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
           if (fees > 0) lines.push({account:"4103",note:"إيراد رسوم شحن ومرتجعات",debit:0,credit:fees});
         }
         if (lines.length >= 2) {
+          postedSettlementVoucherNo = "SH-"+String(row.settlementNo || row.id).replace(/[^A-Za-z0-9_-]/g,"").slice(-24);
           await onCommit("finance.entry.save", { entry: {
             id:"shipping-journal-"+row.id,
-            no:"SH-"+String(row.settlementNo || row.id).replace(/[^A-Za-z0-9_-]/g,"").slice(-24),
+            no:postedSettlementVoucherNo,
             date:today(),branchId,description:kind === "تقفيل مندوب" ? "توريد تحصيل مندوب شحن" : "صرف تسوية تاجر شحن",
             source:"نظام الشحن",lines,total:lines.reduce((sum,line) => sum + line.debit,0),status:"تمت",createdAt:new Date().toISOString()
           }});
@@ -1523,6 +1525,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
         moduleKey: activeModuleDef.key,
         record: {
           ...row, ...action.patch, updatedAt: changedAt,
+          ...(postedSettlementVoucherNo ? { voucherNo: postedSettlementVoucherNo, journalId: "shipping-journal-" + row.id } : {}),
           ...(selected.key === "shipping" ? {
             ...(nextStatus === "تم التسليم" || nextStatus === "تسليم جزئي" ? { deliveredAt: changedAt } : {}),
             movementHistory: [...history, { at: changedAt, from: String(row.status || ""), to: nextStatus, action: action.label }]
