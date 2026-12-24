@@ -772,6 +772,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
         setMessage("أدخل مبلغًا أكبر من صفر لتسجيل الحركة المالية."); return;
       }
       const baseRecord: Record<string, unknown> = { ...(editing || {}), ...values, id: editing?.id || makeId(), createdAt: editing?.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() };
+      baseRecord.branchId = branchId;
       if (selected.key === "custom-bookings" && activeModuleDef.key === "module-03") {
         const linkedParty = snapshot.parties.find((party) => party.id === String(values.partyId || form.partyId || editing?.partyId || ""));
         if (linkedParty) {
