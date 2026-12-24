@@ -1104,16 +1104,22 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     } catch (error) { setMessage(getUserFacingError(error, "تعذر تسجيل الحضور.")); }
     finally { setBusy(false); }
   };
-  const createSubscriptionInvoice = async (row: RecordRow) => {
-    if (row.invoiceId) return;
-    const note = "اشتراك باقة حجوزات " + String(row.name || row.package || "") + " · " + String(row.subscriptionNo || row.id);
-    const existing = snapshot.docs.find((doc) => doc.name === "المبيعات" && doc.status !== "cancelled" && doc.sourceSystem === activityScopeKey && String(doc.notes || "") === note);
-    const saved = existing ? { invoiceId: existing.id, invoiceCode: existing.code, partyId: existing.partyId } : await issueBookingInvoice(row, true);
-    await onCommit("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-11", record: {
-      ...row, branchId: bookingBranchId(row), invoiceId: saved.invoiceId, invoiceCode: saved.invoiceCode,
-      partyId: saved.partyId, updatedAt: new Date().toISOString()
-    } });
-    setMessage("تم إصدار/استعادة فاتورة بيع الاشتراك وربطها بسجل العميل.");
+  const createSubscriptionInvoice = async (row: RecordRow, manageBusy = true) => {
+    if (row.invoiceId || (manageBusy && busy)) return;
+    if (manageBusy) setBusy(true);
+    try {
+      const note = "اشتراك باقة حجوزات " + String(row.name || row.package || "") + " · " + String(row.subscriptionNo || row.id);
+      const existing = snapshot.docs.find((doc) => doc.name === "المبيعات" && doc.status !== "cancelled" && doc.sourceSystem === activityScopeKey && String(doc.notes || "") === note);
+      const saved = existing ? { invoiceId: existing.id, invoiceCode: existing.code, partyId: existing.partyId } : await issueBookingInvoice(row, true);
+      await onCommit("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-11", record: {
+        ...row, branchId: bookingBranchId(row), invoiceId: saved.invoiceId, invoiceCode: saved.invoiceCode,
+        partyId: saved.partyId, updatedAt: new Date().toISOString()
+      } });
+      setMessage("تم إصدار/استعادة فاتورة بيع الاشتراك وربطها بسجل العميل.");
+    } catch (error) {
+      if (manageBusy) setMessage(getUserFacingError(error, "تعذر إصدار فاتورة الاشتراك."));
+      else throw error;
+    } finally { if (manageBusy) setBusy(false); }
   };
   const sellBookingPackage = async () => {
     if (!subscriptionPackageTarget || busy) return;
@@ -1142,7 +1148,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       } as RecordRow;
       await onCommit("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-11", record: subscription });
       setSubscriptionPackageTarget(null); setSubscriptionCustomer(""); setSubscriptionPhone(""); setSubscriptionEndDate("");
-      await createSubscriptionInvoice(subscription);
+      await createSubscriptionInvoice(subscription, false);
       setMessage("تم بيع الباقة وإنشاء فاتورة فعلية واشتراك مرتبط بالعميل. سجّل التحصيل من صفحة الاشتراكات.");
     } catch (error) { setMessage(getUserFacingError(error, "تم حفظ الاشتراك أو تعذر إصدار فاتورته؛ راجع سجل الاشتراكات قبل إعادة المحاولة.")); }
     finally { setBusy(false); }
