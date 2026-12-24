@@ -834,3 +834,21 @@ test("custom bookings require the dedicated bookings page permission and special
   snapshot.systemSettings.roles[0].permissions["الأنظمة المتخصصة"].add = false;
   assert.equal(canApplyOperation(snapshot, access, saveBooking), false);
 });
+
+test("booking page access does not bypass separate sales, customer, product or treasury permissions", () => {
+  const snapshot = configuredSnapshot();
+  snapshot.systemSettings.roles[0].permissions["الأنظمة المتخصصة"] = { view: true, add: true, edit: true, delete: false };
+  snapshot.systemSettings.roles[0].pages = { "الحجوزات": true };
+  const booking = operation("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-06", record: { id: "booking-2", branchId: "branch-main" } });
+  const invoice = operation("invoice.create", { invoice: { id: "booking-invoice", name: "المبيعات", branchId: "branch-main", cart: [], total: 1 } });
+  const receipt = operation("voucher.create", { voucher: { id: "booking-receipt", type: "قبض من عميل", branchId: "branch-main" } });
+  assert.equal(canApplyOperation(snapshot, access, booking), true);
+  assert.equal(canApplyOperation(snapshot, access, invoice), false);
+  assert.equal(canApplyOperation(snapshot, access, receipt), false);
+  snapshot.systemSettings.roles[0].permissions["المبيعات"] = { view: true, add: true, edit: true, delete: false };
+  snapshot.systemSettings.roles[0].permissions["الخزينة والبنوك"] = { view: true, add: true, edit: true, delete: false };
+  assert.equal(canApplyOperation(snapshot, access, invoice), true);
+  assert.equal(canApplyOperation(snapshot, access, receipt), true);
+  const otherBranchBooking = operation("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-06", record: { id: "booking-3", branchId: "branch-other" } });
+  assert.equal(canApplyOperation(snapshot, access, otherBranchBooking), false);
+});
