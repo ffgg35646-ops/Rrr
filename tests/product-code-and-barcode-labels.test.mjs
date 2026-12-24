@@ -43,3 +43,16 @@ test("product form no longer exposes the sizes, colors and models editor and lea
   assert.ok(workspace.includes("باركود المصنع (اختياري)"));
   assert.ok(!workspace.includes("أدخل اسم المنتج والكود، وأدخل باركودًا رقميًا"));
 });
+
+test("product categories support unlimited nested levels and reject ancestry cycles", () => {
+  const workspaceSource = readFileSync(new URL("../components/erp-workspace.tsx", import.meta.url), "utf8");
+  const shopSource = readFileSync(new URL("../lib/shop-data.ts", import.meta.url), "utf8");
+  assert.match(workspaceSource, /function categoryAncestors/);
+  assert.match(workspaceSource, /function categoryDescendants/);
+  assert.match(workspaceSource, /categoryAncestors\(snapshot, name\)\.join\(" \/ "\)/);
+  assert.match(workspaceSource, /category !== editingCategory && !categoryDescendants\(snapshot, editingCategory\)\.includes\(category\)/);
+  assert.match(shopSource, /while \(ancestor && !seen\.has\(ancestor\)\)/);
+  assert.match(shopSource, /ancestor === previous/);
+  assert.match(shopSource, /const removed = new Set<string>\(\[name\]\)/);
+  assert.match(shopSource, /queue\.push\(entry\)/);
+});
