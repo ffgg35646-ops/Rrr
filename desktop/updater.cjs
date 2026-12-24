@@ -125,7 +125,7 @@ function scheduleInstalledSetupUpdate(installerPath, executablePath) {
     "while ((Get-Process -Id $rrrProcessId -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }",
     "$parent = Get-WmiObject Win32_Process -Filter ('ProcessId=' + $rrrParentProcessId) -ErrorAction SilentlyContinue",
     "if ($parent -and $parent.ExecutablePath -and ([IO.Path]::GetFullPath($parent.ExecutablePath) -ieq [IO.Path]::GetFullPath($target))) { Wait-Process -Id $rrrParentProcessId -ErrorAction SilentlyContinue }",
-    "$process = Start-Process -FilePath $installer -ArgumentList @('/S', ('/D=' + $installDir)) -Wait -PassThru",
+    "$process = Start-Process -FilePath $installer -ArgumentList @('/S', ('/D="' + $installDir + '"')) -Wait -PassThru",
     "if ($process.ExitCode -ne 0) { exit $process.ExitCode }",
     "if (-not (Test-Path -LiteralPath $target)) { exit 24 }",
     "Start-Process -FilePath $target"
