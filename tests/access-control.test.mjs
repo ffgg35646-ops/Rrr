@@ -843,7 +843,7 @@ test("booking page access does not bypass separate sales, customer, product or t
   const invoice = operation("invoice.create", { invoice: { id: "booking-invoice", name: "المبيعات", branchId: "branch-main", cart: [], total: 1 } });
   const receipt = operation("voucher.create", { voucher: { id: "booking-receipt", type: "قبض من عميل", branchId: "branch-main" } });
   const customer = operation("party.save", { party: { id: "booking-customer", n: "عميل الحجز", branchId: "branch-main" } });
-  const product = operation("item.save", { item: { id: "booking-product", code: "BK-1", n: "صنف" } });
+  const product = operation("item.save", { item: { id: "item-1", code: "100", n: "صنف", bar: "", cat: "", unit: "قطعة", cost: 1, price: 2, min: 0, stock: { "branch-main": 1 } } });
   const bookingServiceItem = operation("item.save", { item: {
     id: "booking-service", code: "BKG-BOOK-1", n: "خدمة حجز", cat: "خدمات الحجوزات",
     kind: "service", cost: 0, price: 100, stock: { "branch-main": 0 }
