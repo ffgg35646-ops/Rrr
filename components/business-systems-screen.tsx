@@ -583,6 +583,11 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   const bookingRelatedInvoiceIds = new Set([...bookingInvoices, ...bookingReturns].map((invoice) => invoice.id));
   const bookingCommissionEntries = commissionEntries.filter((entry) => bookingRelatedInvoiceIds.has(String(entry.invoiceId || "")));
   const bookingCommissionTotal = bookingCommissionEntries.reduce((sum, entry) => sum + Number(entry.accruedAmount ?? entry.amount ?? 0), 0);
+  const bookingCommissionForResource = (resourceName: string) => {
+    const resource = (allData["custom-bookings"]?.["module-04"] || []).find((item) => item.name === resourceName);
+    const seller = resource?.seller ? snapshot.sellers.find((entry) => entry.n === String(resource.seller)) : undefined;
+    return seller ? bookingCommissionEntries.filter((entry) => entry.sellerId === seller.id).reduce((sum, entry) => sum + Number(entry.accruedAmount ?? entry.amount ?? 0), 0) : 0;
+  };
   const bookingDates = bookingRows.map((row) => String(row.date || "")).filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date)).sort();
   const bookingReportFrom = reportFrom || bookingDates[0] || today();
   const bookingReportTo = reportTo || bookingDates[bookingDates.length - 1] || today();
@@ -1483,7 +1488,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
         <h3>أداء الموارد ومقدمي الخدمة</h3>
         <p className="erp-muted">العمولات محسوبة من قواعد العمولات الحالية في RRR عند ربط المورد ببائع مسجل؛ لا يتم إنشاء قاعدة عمولة جديدة تلقائيًا.</p>
         <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>المورد / مقدم الخدمة</th><th>عدد الحجوزات</th><th>ساعات محجوزة</th><th>ساعات متاحة</th><th>نسبة الإشغال</th><th>العمولة</th></tr></thead><tbody>
-          {bookingOccupancy.map((resource) => <tr key={resource.resourceName}><td>{resource.resourceName}</td><td>{resource.bookingCount}</td><td>{(resource.bookedMinutes/60).toLocaleString("ar-EG",{maximumFractionDigits:1})}</td><td>{(resource.availableMinutes/60).toLocaleString("ar-EG",{maximumFractionDigits:1})}</td><td>{resource.occupancyPercent.toLocaleString("ar-EG",{maximumFractionDigits:1})}%</td><td>{bookingCommissionEntries.filter((entry) => entry.sellerId === snapshot.sellers.find((seller) => seller.n === String((allData["custom-bookings"]?.["module-04"] || []).find((item) => item.name === resource.resourceName)?.seller || ""))?.id).reduce((sum,entry) => sum + Number(entry.accruedAmount ?? entry.amount ?? 0),0).toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</td></tr>)}
+          {bookingOccupancy.map((resource) => <tr key={resource.resourceName}><td>{resource.resourceName}</td><td>{resource.bookingCount}</td><td>{(resource.bookedMinutes/60).toLocaleString("ar-EG",{maximumFractionDigits:1})}</td><td>{(resource.availableMinutes/60).toLocaleString("ar-EG",{maximumFractionDigits:1})}</td><td>{resource.occupancyPercent.toLocaleString("ar-EG",{maximumFractionDigits:1})}%</td><td>{bookingCommissionForResource(resource.resourceName).toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</td></tr>)}
           {!bookingOccupancy.length && <tr><td colSpan={6} className="erp-empty">لا توجد موارد أو لا توجد فترة تقرير صحيحة.</td></tr>}
         </tbody></table></div>
         <h3>أداء الخدمات</h3>
