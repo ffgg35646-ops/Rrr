@@ -1,0 +1,59 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  buildBookingCalendarWeek,
+  buildRecurringBookingDates,
+  findBookingSlotIssue
+} from "../lib/booking-workflow.ts";
+
+const resource = {
+  id: "room-1", name: "قاعة 1", status: "نشط", capacity: 1,
+  workStart: "09:00", workEnd: "17:00", workingDays: "الإثنين،الثلاثاء،الأربعاء،الخميس،الجمعة",
+  breaks: "12:00-13:00"
+};
+const service = { id: "service-1", name: "جلسة", status: "متاحة", capacity: 1 };
+const base = {
+  date: "2026-12-28", time: "10:00", duration: 60, resource, service,
+  settings: { slotBuffer: 0, holidays: "" }, bookings: []
+};
+
+test("booking slot accepts an available time inside resource hours", () => {
+  assert.equal(findBookingSlotIssue(base), null);
+});
+
+test("booking slot rejects malformed dates, times and non-positive durations", () => {
+  assert.match(findBookingSlotIssue({ ...base, date: "28-12-2026" }) || "", /تاريخ/);
+  assert.match(findBookingSlotIssue({ ...base, time: "25:70" }) || "", /وقت/);
+  assert.match(findBookingSlotIssue({ ...base, duration: 0 }) || "", /مدة/);
+});
+
+test("booking slot rejects resource breaks, holidays and non-working days", () => {
+  assert.match(findBookingSlotIssue({ ...base, time: "12:15" }) || "", /راحة/);
+  assert.match(findBookingSlotIssue({ ...base, settings: { holidays: "2026-12-28" } }) || "", /إجازة/);
+  assert.match(findBookingSlotIssue({ ...base, date: "2026-12-29" }) || "", /لا يعمل/);
+});
+
+test("booking slot prevents overlapping appointments but allows adjacent appointments", () => {
+  const existing = [{ id: "old", date: base.date, time: "10:30", duration: 30, resource: resource.name, status: "مؤكد" }];
+  assert.match(findBookingSlotIssue({ ...base, bookings: existing }) || "", /السعة/);
+  assert.equal(findBookingSlotIssue({ ...base, time: "11:00", bookings: existing }), null);
+});
+
+test("booking slot honors resource and service concurrent capacity and ignores cancelled records", () => {
+  const existing = [{ id: "old", date: base.date, time: "10:00", duration: 60, resource: resource.name, status: "ملغي" }];
+  assert.equal(findBookingSlotIssue({ ...base, bookings: existing }), null);
+  assert.equal(findBookingSlotIssue({ ...base, resource: { ...resource, capacity: 2 }, service: { ...service, capacity: 2 }, bookings: [
+    { id: "one", date: base.date, time: "10:00", duration: 60, resource: resource.name, status: "مؤكد" }
+  ] }), null);
+});
+
+test("booking slot applies configured buffer time", () => {
+  const existing = [{ id: "old", date: base.date, time: "09:00", duration: 60, resource: resource.name, status: "مؤكد" }];
+  assert.match(findBookingSlotIssue({ ...base, time: "10:05", settings: { slotBuffer: 10 }, bookings: existing }) || "", /السعة/);
+});
+
+test("weekly and monthly recurrence generate stable calendar dates", () => {
+  assert.deepEqual(buildRecurringBookingDates("2026-12-28", "أسبوعي", 3), ["2026-12-28","2027-01-04","2027-01-11"]);
+  assert.deepEqual(buildRecurringBookingDates("2027-01-31", "شهري", 3), ["2027-01-31","2027-02-28","2027-03-31"]);
+  assert.deepEqual(buildBookingCalendarWeek("2026-12-30"), ["2026-12-27","2026-12-28","2026-12-29","2026-12-30","2026-12-31","2027-01-01","2027-01-02"]);
+});
