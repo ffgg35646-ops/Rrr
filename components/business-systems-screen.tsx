@@ -43,6 +43,7 @@ const systems: System[] = [
   { key: "factories", name: "نظام إدارة المصانع", english: "Factory Management", description: "إدارة المنتجات والخامات وأوامر التصنيع ومراحل الإنتاج والجودة والصيانة والتكاليف.", modules: moduleNames(["لوحة المصنع","المنتجات وخطوط الإنتاج","الخامات والمواد الخام","أوامر التصنيع","مراحل الإنتاج والتشغيل","الجودة والفحص","الصيانة والأعطال","المخازن","الورديات والعمالة","التكاليف والتقارير"]), fields: [{key:"code",label:"الكود"},{key:"name",label:"المنتج/الخامة"},{key:"quantity",label:"الكمية",type:"number"},{key:"unit",label:"الوحدة"},{key:"productionOrder",label:"أمر التصنيع"},{key:"line",label:"خط الإنتاج"},{key:"date",label:"التاريخ",type:"date"},{key:"cost",label:"التكلفة",type:"number"},{key:"status",label:"الحالة",options:["جديد","قيد التشغيل","مكتمل","موقوف","مرفوض"]}] },
   { key: "commerce-operations", name: "إدارة التجارة والتشغيل", english: "Commerce Operations", description: "إدارة التوصيل والشحن والمسوقين والولاء والعروض وخدمة العملاء وتسويات التشغيل.", modules: moduleNames(["لوحة متابعة التجارة والتشغيل","مناديب التوصيل","شركات الشحن","المحافظات والمدن والمناطق","طلبات التوصيل والشحن","تسويات مناديب التوصيل","تسويات شركات الشحن","المسوقون بالعمولة","أهداف المسوقين على الأصناف","تسوية عمولات المسوقين","حركات نقاط الولاء","العروض والخصومات والبونص","كوبونات الخصم","شرائح الأسعار حسب الكمية","الشركات المنتجة","شكاوى وخدمة العملاء","متابعة العميل بعد الطلب","الأصناف الراكدة والنافدة","الجرد الجزئي والكلي","توزيع تكاليف المشتريات","مشتريات الموظفين وخصوماتهم","المنتجات المفضلة للموردين","طلبات استبدال الأصناف","تجميعات المنتجات"]), fields: [{key:"name",label:"الاسم"},{key:"code",label:"الكود"},{key:"date",label:"التاريخ",type:"date"},{key:"status",label:"الحالة"}] },
   { key: "custom-bookings", name: "الحجوزات", english: "Bookings", description: "إدارة إعدادات الحجز والعملاء والموارد والخدمات والمواعيد والاشتراكات والتحصيل.", modules: moduleNames(["ملخص الحجوزات","إعدادات الحجز","العملاء","الموارد ومقدمو الخدمة","الخدمات والأسعار","جدول الحجوزات","الباقات","المدفوعات والعربون","الإلغاء والاسترداد","تقارير الحجوزات","اشتراكات العملاء"]), fields: [f("customer","اسم العميل"),f("phone","الهاتف","tel"),f("service","الخدمة"),f("description","وصف الحجز","textarea"),f("date","تاريخ الحجز","date"),f("time","وقت الحجز","time"),f("duration","المدة بالدقائق","number"),f("price","السعر","number"),f("discount","الخصم","number"),f("paid","المدفوع","number"),f("total","إجمالي الخدمة","number"),f("invoiceTotal","إجمالي الفاتورة","number"),f("remaining","المتبقي","number"),f("paymentMethod","طريقة الدفع","select",["نقدي","بطاقة","تحويل","محفظة"]),f("status","الحالة","select",["مبدئي","مؤكد","حضر","منتهي","مؤجل","ملغي","لم يحضر"])] },
+  { key: "playgrounds", name: "نظام إدارة الملاعب", english: "Sports Facilities Management", description: "إدارة الملاعب والحجوزات الرياضية والعملاء والموارد والخدمات والباقات والتحصيل، مع جميع صفحات إدارة النشاط.", modules: moduleNames(["لوحة إدارة الملاعب","إعدادات الحجز وساعات العمل","العملاء والفرق","الملاعب والملاعب الفرعية","أنواع الحجز والأسعار","جدول حجوزات الملاعب","الباقات والاشتراكات","المدفوعات والعربون","الإلغاء والاسترداد","تقارير الحجوزات والإشغال","اشتراكات العملاء"]), fields: [f("customer","اسم العميل/الفريق"),f("phone","الهاتف","tel"),f("service","نوع الحجز"),f("description","تفاصيل الحجز","textarea"),f("date","تاريخ الحجز","date"),f("time","وقت الحجز","time"),f("duration","مدة اللعب بالدقائق","number"),f("price","السعر","number"),f("discount","الخصم","number"),f("paid","المدفوع","number"),f("total","إجمالي الحجز","number"),f("invoiceTotal","إجمالي الفاتورة","number"),f("remaining","المتبقي","number"),f("paymentMethod","طريقة الدفع","select",["نقدي","بطاقة","تحويل","محفظة"]),f("status","الحالة","select",["مبدئي","مؤكد","حضر","منتهي","مؤجل","ملغي","لم يحضر"])] },
 
 ];
 
@@ -266,6 +267,7 @@ const moduleFields: Record<string, Field[][]> = {
     [f("subscriptionNo","رقم الاشتراك"),f("customer","العميل"),f("phone","الهاتف","tel"),f("package","الباقة"),f("service","الخدمة"),f("partyId","رقم حساب العميل"),f("invoiceId","الفاتورة المرتبطة"),f("price","قيمة الاشتراك","number"),f("totalSessions","إجمالي الجلسات","number"),f("remainingSessions","الجلسات المتبقية","number"),f("startDate","بداية الاشتراك","date"),f("endDate","نهاية الاشتراك","date"),f("status","الحالة","select",["غير مسدد","نشط","منتهي","مستهلك","ملغي"])]
   ],
 };
+moduleFields.playgrounds = moduleFields["custom-bookings"];
 const EMPTY_ROWS: RecordRow[] = [];
 const makeId = () => typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : "biz-" + Date.now() + "-" + Math.random().toString(16).slice(2);
 const today = () => new Date().toLocaleDateString("en-CA");
@@ -276,6 +278,8 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   const currencyLabel = formatMoney(0, currencyCode).replace(/^0\s*/, "");
   const selected = systems.find((system) => system.name === page);
   const selectedSystemKey = selected?.key || "";
+  const isBookingSystem = selectedSystemKey === "custom-bookings" || selectedSystemKey === "playgrounds";
+  const dataSystemKey = selectedSystemKey === "playgrounds" ? "custom-bookings" : selectedSystemKey;
   const [activeModule, setActiveModule] = useState(selected?.modules[0]?.key || "");
   const [editing, setEditing] = useState<RecordRow | null>(null);
   const [form, setForm] = useState<Record<string, string>>({});
@@ -410,15 +414,16 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       "module-10": { marketer:["module-08","name"] },
     }
   };
-  const bookingSettings = (allData["custom-bookings"]?.["module-02"] || [])[0] || {};
-  const baseActiveFields = selected && moduleIndex >= 0 ? (moduleFields[selected.key]?.[moduleIndex] || selected.fields) : [];
+  dynamicFieldRefs.playgrounds = dynamicFieldRefs["custom-bookings"];
+  const bookingSettings = (allData[dataSystemKey]?.["module-02"] || [])[0] || {};
+  const baseActiveFields = selected && moduleIndex >= 0 ? (moduleFields[dataSystemKey]?.[moduleIndex] || selected.fields) : [];
   const activeFields = selected && activeModuleDef ? baseActiveFields.map((field) => {
     const reference = dynamicFieldRefs[selected.key]?.[activeModuleDef.key]?.[field.key];
     if (!reference) {
-      if (selected.key === "custom-bookings" && activeModuleDef.key === "module-04" && field.key === "seller") return { ...field, options: snapshot.sellers.filter((seller) => !seller.off).map((seller) => seller.n) };
+      if (isBookingSystem && activeModuleDef.key === "module-04" && field.key === "seller") return { ...field, options: snapshot.sellers.filter((seller) => !seller.off).map((seller) => seller.n) };
       return field;
     }
-    const referencedRows = allData[selected.key]?.[reference[0]] || [];
+    const referencedRows = allData[dataSystemKey]?.[reference[0]] || [];
     const selectedBranch = String(form.branchId || snapshot.branches.find((branch) => branch.primary && !branch.off)?.id || "");
     const branchRows = selected.key === "custom-bookings" && ["module-06","module-07"].includes(activeModuleDef.key)
       ? referencedRows.filter((row) => !row.branchId || String(row.branchId) === selectedBranch)
@@ -896,7 +901,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
           }
           records.push(bookingDate);
         }
-        for (const record of records) await onCommit("business.record.save", { systemKey: selected.key, moduleKey: activeModuleDef.key, record });
+        for (const record of records) await onCommit("business.record.save", { systemKey: dataSystemKey, moduleKey: activeModuleDef.key, record });
       } else {
         await onCommit("business.record.save", { systemKey: selected.key, moduleKey: activeModuleDef.key, record: baseRecord });
       }
@@ -1001,7 +1006,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
         note: (moduleKey === "module-11" ? "تحصيل اشتراك " : "عربون/تحصيل حجز ") + String(row.bookingNo || row.subscriptionNo || row.id),
         date: today(), allocations: [{ invoiceId: invoice.id, amount }]
       } });
-      await onCommit("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-08", record: {
+      await onCommit("business.record.save", { systemKey: dataSystemKey, moduleKey: "module-08", record: {
         id: makeId(), branchId: String(invoice.branchId || bookingBranchId(row)), bookingNo: String(row.bookingNo || row.subscriptionNo || ""), customer: String(row.customer || ""),
         date: today(), amount, kind: moduleKey === "module-11" ? "اشتراك" : bookingPaidAmount(invoice) === 0 ? "عربون" : "دفعة",
         method: bookingPaymentMethod,
@@ -1387,7 +1392,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     finally { setBusy(false); }
   };
 
-  if (selected && allowedSystemKeys && !allowedSystemKeys.includes(selected.key) && selected.key !== "commerce-operations" && selected.key !== "custom-bookings") return <div className="erp-workspace"><section className="erp-panel"><h2>هذا النظام غير متاح لمجالك الحالي</h2><p className="erp-muted">غيّر مجال النشاط أو راجع مدير النظام لتحديث الصفحات المسموح بها.</p><button type="button" className="erp-action secondary" onClick={() => onNavigate("الرئيسية")}>العودة للرئيسية</button></section></div>;
+  if (selected && allowedSystemKeys && !allowedSystemKeys.includes(selected.key) && selected.key !== "commerce-operations" && !isBookingSystem) return <div className="erp-workspace"><section className="erp-panel"><h2>هذا النظام غير متاح لمجالك الحالي</h2><p className="erp-muted">غيّر مجال النشاط أو راجع مدير النظام لتحديث الصفحات المسموح بها.</p><button type="button" className="erp-action secondary" onClick={() => onNavigate("الرئيسية")}>العودة للرئيسية</button></section></div>;
   if (!selected) return <div className="erp-workspace"><section className="erp-panel"><h2>النظام المطلوب غير متاح</h2><p className="erp-muted">اختر أحد الأنظمة المتاحة من القائمة الجانبية.</p><button type="button" className="erp-action secondary" onClick={() => onNavigate("الرئيسية")}>العودة للرئيسية</button></section></div>;
 
   return <div className="erp-workspace">
