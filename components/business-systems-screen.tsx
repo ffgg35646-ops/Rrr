@@ -552,17 +552,22 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   const visibleFields = selected?.key === "custom-bookings" && activeModuleDef?.key === "module-06" ? activeFields.filter((field) => ["bookingNo","customer","service","resource","date","time","status","total","remaining"].includes(field.key)) : activeFields.slice(0, 6);
   const bookingInvoices = snapshot.docs.filter((doc) => doc.name === "المبيعات" && doc.status !== "cancelled" && doc.sourceSystem === activityScopeKey && String(doc.notes || "").includes("حجز رقم"));
   const bookingReturns = snapshot.docs.filter((doc) => doc.name === "مرتجع مبيعات" && doc.status !== "cancelled" && bookingInvoices.some((invoice) => invoice.id === doc.refId));
+  const bookingRefundVouchers = snapshot.vouchers.filter((voucher) => voucher.type === "رد لعميل" && !voucher.off && !voucher.cancelledAt && bookingInvoices.some((invoice) => String(voucher.note || "").includes(invoice.id)));
   const subscriptionInvoices = snapshot.docs.filter((doc) => doc.name === "المبيعات" && doc.status !== "cancelled" && doc.sourceSystem === activityScopeKey && String(doc.notes || "").includes("اشتراك باقة حجوزات"));
   const subscriptionReturns = snapshot.docs.filter((doc) => doc.name === "مرتجع مبيعات" && doc.status !== "cancelled" && subscriptionInvoices.some((invoice) => invoice.id === doc.refId));
+  const subscriptionRefundVouchers = snapshot.vouchers.filter((voucher) => voucher.type === "رد لعميل" && !voucher.off && !voucher.cancelledAt && subscriptionInvoices.some((invoice) => String(voucher.note || "").includes(invoice.id)));
   const bookingRevenue = bookingInvoices.reduce((sum, doc) => sum + Number(doc.total || 0), 0) - bookingReturns.reduce((sum, doc) => sum + Number(doc.total || 0), 0);
-  const bookingCollected = bookingInvoices.reduce((sum, doc) => sum + bookingPaidAmount(doc), 0) - bookingReturns.reduce((sum, doc) => sum + (Array.isArray(doc.paymentParts) ? doc.paymentParts.reduce((partSum, part) => partSum + Number(part.amount || 0), 0) : 0), 0);
+  const bookingCollected = bookingInvoices.reduce((sum, doc) => sum + bookingPaidAmount(doc), 0) - bookingRefundVouchers.reduce((sum, voucher) => sum + (Array.isArray(voucher.parts) ? voucher.parts.reduce((partSum, part) => partSum + Number(part || 0), 0) : 0), 0);
   const bookingOutstanding = bookingInvoices.reduce((sum, doc) => {
     const offsets = bookingReturns.filter((entry) => entry.refId === doc.id).reduce((value, entry) => value + Number(entry.returnDueOffset || 0), 0);
     return sum + Math.max(0, Number(doc.total || 0) - bookingPaidAmount(doc) - offsets);
   }, 0);
   const subscriptionRevenue = subscriptionInvoices.reduce((sum, doc) => sum + Number(doc.total || 0), 0) - subscriptionReturns.reduce((sum, doc) => sum + Number(doc.total || 0), 0);
-  const subscriptionCollected = subscriptionInvoices.reduce((sum, doc) => sum + bookingPaidAmount(doc), 0) - subscriptionReturns.reduce((sum, doc) => sum + (Array.isArray(doc.paymentParts) ? doc.paymentParts.reduce((partSum, part) => partSum + Number(part.amount || 0), 0) : 0), 0);
-  const subscriptionOutstanding = subscriptionInvoices.reduce((sum, doc) => sum + Math.max(0, Number(doc.total || 0) - bookingPaidAmount(doc)), 0);
+  const subscriptionCollected = subscriptionInvoices.reduce((sum, doc) => sum + bookingPaidAmount(doc), 0) - subscriptionRefundVouchers.reduce((sum, voucher) => sum + (Array.isArray(voucher.parts) ? voucher.parts.reduce((partSum, part) => partSum + Number(part || 0), 0) : 0), 0);
+  const subscriptionOutstanding = subscriptionInvoices.reduce((sum, doc) => {
+    const offsets = subscriptionReturns.filter((entry) => entry.refId === doc.id).reduce((value, entry) => value + Number(entry.returnDueOffset || 0), 0);
+    return sum + Math.max(0, Number(doc.total || 0) - bookingPaidAmount(doc) - offsets);
+  }, 0);
   const bookingWeekDates = buildBookingCalendarWeek(String(bookingCalendarDate || today()));
   const bookingWeekRows = bookingRows.filter((row) => bookingWeekDates.includes(String(row.date || "")))
     .sort((a,b) => String(a.date || "").localeCompare(String(b.date || "")) || String(a.time || "").localeCompare(String(b.time || "")));
@@ -894,8 +899,8 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     const returnAmount = Math.round((due + refundAmount) * 100) / 100;
     if (returnAmount <= 0.009) return { refundInvoiceId: "", refundVoucherId: "", refundAmount: 0 };
     const voucherNote = "رد حجز/اشتراك · " + reason + " · " + source.id;
-    const existingReturn = snapshot.docs.find((doc) => doc.name === "مرتجع مبيعات" && doc.refId === source.id && doc.status !== "cancelled" && String(doc.notes || "") === reason);
-    const existingVoucher = snapshot.vouchers.find((voucher) => voucher.type === "رد لعميل" && !voucher.off && !voucher.cancelledAt && String(voucher.note || "") === voucherNote);
+    const existingReturn = snapshot.docs.find((doc) => doc.name === "مرتجع مبيعات" && doc.refId === source.id && doc.status !== "cancelled" && String(doc.notes || "").startsWith(reason.replace(" · إلغاء متأخر", "")));
+    const existingVoucher = snapshot.vouchers.find((voucher) => voucher.type === "رد لعميل" && !voucher.off && !voucher.cancelledAt && String(voucher.note || "").startsWith("رد حجز/اشتراك · ") && String(voucher.note || "").includes(source.id));
     let treasury: (typeof snapshot.treasuries)[number] | undefined;
     let account: 0 | 1 | 2 = 0;
     if (refundAmount > 0.009 && !existingVoucher) {
