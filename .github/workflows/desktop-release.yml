@@ -168,17 +168,25 @@ jobs:
           retention-days: 14
 
 
-      - name: Publish the latest portable app download
+      - name: Publish Windows updates (portable + installed setup)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $portable = Get-ChildItem -Path "desktop/release-portable/RRR-Windows-Portable.exe" -File | Select-Object -First 1
-          if (-not $portable) { throw "The portable download file was not produced." }
-          $hash = (Get-FileHash -LiteralPath $portable.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-          $checksum = $portable.FullName + ".sha256"
-          Set-Content -LiteralPath $checksum -Value ($hash + "  " + $portable.Name) -NoNewline -Encoding ascii
+          $assets = @()
+          $portable = Get-Item "desktop/release-portable/RRR-Windows-Portable.exe"
+          $assets += $portable
+          $assets += Get-ChildItem -Path "desktop/release/*Setup.exe" -File
+          if ($assets.Count -lt 3) { throw "Expected portable EXE and both Windows setup installers." }
+          $checksums = @()
+          foreach ($asset in $assets) {
+            $hash = (Get-FileHash -LiteralPath $asset.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            $checksum = $asset.FullName + ".sha256"
+            Set-Content -LiteralPath $checksum -Value ($hash + "  " + $asset.Name) -NoNewline -Encoding ascii
+            $checksums += Get-Item $checksum
+          }
           $tag = "desktop-build-${{ github.run_number }}"
-          gh release create $tag $portable.FullName $checksum --title "نسخة البرنامج المحمولة - ${{ github.run_number }}" --notes "أحدث نسخة محمولة من برنامج السيستم. تعمل محليًا وتحتفظ ببياناتها بجوار ملف التشغيل."
-          if ($LASTEXITCODE -ne 0) { throw "Failed to publish the portable download release." }
+          $releaseFiles = @($assets | ForEach-Object { $_.FullName }) + @($checksums | ForEach-Object { $_.FullName })
+          gh release create $tag $releaseFiles --title "تحديث Windows للسيستم - ${{ github.run_number }}" --notes "تحديثات Windows المحمولة والمثبتة. يتم التحقق من SHA-256 قبل التثبيت مع الحفاظ على البيانات المحلية."
+          if ($LASTEXITCODE -ne 0) { throw "Failed to publish Windows update release assets." }
