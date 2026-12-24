@@ -36,10 +36,20 @@ export async function GET(request: Request) {
 export async function PATCH(request: Request) {
   if (!ownerAdminFromRequest(request)) return NextResponse.json({ error: "غير مصرح." }, { status: 401 });
   try {
-    const body = await request.json() as { accountId?: string; storeId?: string; action?: string; reason?: string };
+    const body = await request.json() as { accountId?: string; storeId?: string; userId?: string; action?: string; reason?: string };
+    const users = (await getDb()).collection("users");
+    if (body.userId && ["block-user", "unblock-user"].includes(String(body.action))) {
+      if (!ObjectId.isValid(body.userId)) return NextResponse.json({ error: "معرّف المدير غير صالح." }, { status: 400 });
+      const target = await users.findOne({ _id: new ObjectId(body.userId) });
+      if (!target) return NextResponse.json({ error: "حساب المدير غير موجود." }, { status: 404 });
+      if (!["admin", "مدير النظام"].includes(String(target.role || "").trim().toLowerCase())) return NextResponse.json({ error: "يمكن إيقاف حساب المدير فقط من هنا." }, { status: 403 });
+      const active = body.action === "unblock-user";
+      await users.updateOne({ _id: target._id, accountId: target.accountId, storeId: target.storeId }, { $set: { active, blockedAt: active ? null : new Date(), blockedReason: active ? "" : String(body.reason || "تم إيقاف حساب المدير بواسطة مالك النظام.").slice(0, 300) } });
+      return NextResponse.json({ success: true, active });
+    }
     const accountId = String(body.accountId || ""), storeId = String(body.storeId || "");
     if (!accountId || !storeId || accountId.length > 120 || storeId.length > 120 || !["block", "unblock"].includes(String(body.action))) return NextResponse.json({ error: "بيانات الحساب أو الإجراء غير صحيحة." }, { status: 400 });
-    const users = (await getDb()).collection("users"), filter = { accountId, storeId };
+    const filter = { accountId, storeId };
     if (!await users.countDocuments(filter)) return NextResponse.json({ error: "الحساب غير موجود." }, { status: 404 });
     const blocked = body.action === "block";
     const result = await users.updateMany(filter, { $set: {
