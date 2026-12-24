@@ -153,6 +153,15 @@ export async function POST(request: Request) {
             { $set: { linkStatus: "linked", linkedAt: now, accountId, storeId, status: "active" } },
             { session: mongoSession }
           );
+          if (otherPlatform === "web") {
+            // Keep the account-scoped web license row in sync with the legacy
+            // browser row referenced by older activation codes.
+            await devices.updateMany(
+              { platform: "web", accountId, storeId, activationCodeId: licenseId },
+              { $set: { linkStatus: "linked", linkedAt: now, accountId, storeId, status: "active" } },
+              { session: mongoSession }
+            );
+          }
           if (!otherUse.accountId || !otherUse.storeId) {
             await codes.updateOne(
               { _id: codeRecord._id },
