@@ -139,9 +139,35 @@ function categoriesFor(snapshot: ShopSnapshot): string[] {
     ...snapshot.items.map((item) => String(item.cat || "").trim())
   ].map((category) => String(category).trim()).filter(Boolean)));
 }
+function categoryAncestors(snapshot: ShopSnapshot, name: string): string[] {
+  const result = [name];
+  const seen = new Set(result);
+  let parent = snapshot.categoryParents?.[name] || "";
+  while (parent && !seen.has(parent)) {
+    result.unshift(parent);
+    seen.add(parent);
+    parent = snapshot.categoryParents?.[parent] || "";
+  }
+  return result;
+}
 function categoryDisplay(snapshot: ShopSnapshot, name: string): string {
-  const parent = snapshot.categoryParents?.[name];
-  return parent ? parent + " / " + name : name;
+  return categoryAncestors(snapshot, name).join(" / ");
+}
+function categoryDescendants(snapshot: ShopSnapshot, name: string): string[] {
+  const result: string[] = [];
+  const queue = [name];
+  const seen = new Set(queue);
+  while (queue.length) {
+    const parent = queue.shift()!;
+    categoriesFor(snapshot).forEach((candidate) => {
+      if (snapshot.categoryParents?.[candidate] === parent && !seen.has(candidate)) {
+        seen.add(candidate);
+        result.push(candidate);
+        queue.push(candidate);
+      }
+    });
+  }
+  return result;
 }
 
 function Panel({ title, hint, children }: { title?: string; hint?: string; children: ReactNode }) {
@@ -618,13 +644,13 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           <div className="erp-product-primary-fields">
             <Field label="اسم المنتج"><TextInput value={form.n} onChange={(e) => set("n", e.target.value)} required /></Field>
             <Field label="الوصف"><textarea className="erp-product-description" rows={1} value={String(form.description || "")} onChange={(event) => set("description", event.target.value)} /></Field>
-            <Field label="الأقسام">
+            <Field label="قسم المنتج">
               <div className="erp-product-category-control">
                 <SelectInput value={String(form.cat || "")} onChange={(event) => set("cat", event.target.value)}>
-                  <option value="">اختر القسم</option>
-                  {categories.map((category) => <option key={category} value={category}>{snapshot.categoryParents?.[category] ? "↳ " + category : category}</option>)}
+                  <option value="">بدون قسم</option>
+                  {categories.slice().sort((a, b) => categoryDisplay(snapshot, a).localeCompare(categoryDisplay(snapshot, b), "ar")).map((category) => <option key={category} value={category}>{categoryDisplay(snapshot, category)}</option>)}
                 </SelectInput>
-                <Action kind="secondary" type="button" onClick={() => setShowCategoryCreator(true)}>＋ إضافة</Action>
+                <Action kind="secondary" type="button" onClick={() => setShowCategoryCreator((value) => !value)}>＋ إضافة قسم</Action>
               </div>
             </Field>
             <Field label="صورة المنتج"><input className="erp-product-image-input" type="file" accept="image/*" onChange={(event) => {
@@ -669,10 +695,10 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           <div className="erp-form-actions"><Action type="submit">{editing ? "حفظ التعديلات" : "حفظ المنتج"}</Action><Action kind="secondary" type="button" onClick={() => { setForm(blank()); setEditing(null); }}>تفريغ الحقول</Action></div>
         </form>
       </ErpModal>}
-      {showCategoryCreator && <ErpModal title="إضافة قسم" description="أنشئ قسمًا رئيسيًا أو قسمًا فرعيًا للمنتجات." onClose={() => { setShowCategoryCreator(false); setNewCategoryName(""); setNewCategoryParent(""); }}>
+      {showCategoryCreator && <ErpModal title="إضافة قسم" description="أنشئ قسمًا رئيسيًا أو اربطه بأي مستوى من مستويات الأقسام." onClose={() => { setShowCategoryCreator(false); setNewCategoryName(""); setNewCategoryParent(""); }}>
         <div className="erp-form-grid">
-          <Field label="نوع القسم"><SelectInput value={newCategoryParent} onChange={(event) => setNewCategoryParent(event.target.value)}><option value="">قسم رئيسي</option>{categories.filter((category) => !snapshot.categoryParents?.[category]).map((category) => <option key={category} value={category}>فرعي تحت: {category}</option>)}</SelectInput></Field>
-          <Field label={newCategoryParent ? "اسم القسم الفرعي" : "اسم القسم الرئيسي"}><TextInput value={newCategoryName} onChange={(event) => setNewCategoryName(event.target.value)} placeholder={newCategoryParent ? "مثال: رجالي أو حريمي" : "مثال: بنطلون"} /></Field>
+          <Field label="القسم الأب"><SelectInput value={newCategoryParent} onChange={(event) => setNewCategoryParent(event.target.value)}><option value="">بدون قسم أب (رئيسي)</option>{categories.slice().sort((a, b) => categoryDisplay(snapshot, a).localeCompare(categoryDisplay(snapshot, b), "ar")).map((category) => <option key={category} value={category}>{categoryDisplay(snapshot, category)}</option>)}</SelectInput></Field>
+          <Field label="اسم القسم الجديد"><TextInput value={newCategoryName} onChange={(event) => setNewCategoryName(event.target.value)} placeholder="مثال: جينز أو أحذية رياضية" /></Field>
           <div className="erp-form-actions"><Action type="button" kind="secondary" onClick={() => { setShowCategoryCreator(false); setNewCategoryName(""); setNewCategoryParent(""); }}>إلغاء</Action><Action type="button" onClick={() => void addCategory()}>حفظ القسم</Action></div>
         </div>
       </ErpModal>}
@@ -3694,10 +3720,10 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           <div className="erp-form-actions"><Action type="button" onClick={() => { setEditingCategory(""); setCategoryName(""); setCategoryParentName(""); setCategoryFormOpen(true); }}>＋ إضافة قسم</Action></div>
           {categoryFormOpen && <ErpModal title={editingCategory ? "تعديل القسم" : "إضافة قسم"} onClose={() => setCategoryFormOpen(false)}>
           <form className="erp-form-grid" onSubmit={submitCategory}>
-            <Field label="نوع القسم"><SelectInput value={categoryParentName} onChange={(event) => setCategoryParentName(event.target.value)}><option value="">قسم رئيسي</option>{categories.filter((category) => !snapshot.categoryParents?.[category] && category !== editingCategory).map((category) => <option key={category} value={category}>فرعي تحت: {category}</option>)}</SelectInput></Field>
-            <Field label={editingCategory ? "اسم القسم" : categoryParentName ? "اسم القسم الفرعي" : "اسم القسم الرئيسي"}><TextInput value={categoryName} onChange={(event) => setCategoryName(event.target.value)} required /></Field>
+            <Field label="القسم الأب"><SelectInput value={categoryParentName} onChange={(event) => setCategoryParentName(event.target.value)}><option value="">بدون قسم أب (رئيسي)</option>{categories.filter((category) => category !== editingCategory && !categoryDescendants(snapshot, editingCategory).includes(category)).sort((a, b) => categoryDisplay(snapshot, a).localeCompare(categoryDisplay(snapshot, b), "ar")).map((category) => <option key={category} value={category}>{categoryDisplay(snapshot, category)}</option>)}</SelectInput></Field>
+            <Field label="اسم القسم"><TextInput value={categoryName} onChange={(event) => setCategoryName(event.target.value)} required /></Field>
             <div className="erp-form-actions"><Action type="button" kind="secondary" onClick={() => setCategoryFormOpen(false)}>إلغاء</Action><Action type="submit">{editingCategory ? "حفظ التعديل" : "حفظ القسم"}</Action></div></form></ErpModal>}
-          <DataTable headers={["القسم","المستوى","عدد المنتجات","الإجراءات"]}>{categories.map((name) => <tr key={name}><td>{snapshot.categoryParents?.[name] ? "↳ " + name : name}</td><td>{snapshot.categoryParents?.[name] ? "فرعي تحت " + snapshot.categoryParents[name] : "رئيسي"}</td><td>{snapshot.items.filter((item) => item.cat === name && !item.off).length}</td><td className="erp-actions"><Action kind="secondary" onClick={() => { setEditingCategory(name); setCategoryName(name); setCategoryParentName(snapshot.categoryParents?.[name] || ""); setCategoryFormOpen(true); }}>تعديل</Action><Action kind="danger" onClick={() => run("category.delete", { name })}>حذف</Action></td></tr>)}{!categories.length && <Empty />}</DataTable>
+          <DataTable headers={["القسم","المسار الهرمي","عدد المنتجات","الإجراءات"]}>{categories.slice().sort((a, b) => categoryDisplay(snapshot, a).localeCompare(categoryDisplay(snapshot, b), "ar")).map((name) => <tr key={name}><td>{name}</td><td>{categoryDisplay(snapshot, name)}</td><td>{snapshot.items.filter((item) => item.cat === name && !item.off).length}</td><td className="erp-actions"><Action kind="secondary" onClick={() => { setEditingCategory(name); setCategoryName(name); setCategoryParentName(snapshot.categoryParents?.[name] || ""); setCategoryFormOpen(true); }}>تعديل</Action><Action kind="danger" onClick={() => { if (window.confirm("حذف القسم وكل الأقسام التابعة له؟ المنتجات ستبقى محفوظة بدون قسم.")) void run("category.delete", { name }); }}>حذف</Action></td></tr>)}{!categories.length && <Empty />}</DataTable>
         </>}
         {tab === "transactions" && <><DataTable headers={["التاريخ","نوع الحركة","المنتج","المستودع / الفرع","الكمية","البيان"]}>{snapshot.stockLog.map((entry) => <tr key={entry.id}><td>{dateText(entry.date)}</td><td>{entry.type}</td><td>{snapshot.items.find((item) => item.id === entry.itemId)?.n || "منتج محذوف"}</td><td>{snapshot.branches.find((branch) => branch.id === entry.branchId)?.n || "—"}</td><td className={entry.quantity < 0 ? "erp-danger-text" : "erp-success-text"}>{entry.quantity > 0 ? "+" : ""}{entry.quantity}</td><td>{entry.note || "—"}</td></tr>)}{!snapshot.stockLog.length && <Empty />}</DataTable>
                     <Panel title="سندات الصرف والاستلام المرتبطة بالفواتير" hint="كل حركة مخزنية ناتجة عن فاتورة مرتبطة بمصدرها؛ السند لا يُعدّل أو يُحذف مستقلًا عن الفاتورة.">

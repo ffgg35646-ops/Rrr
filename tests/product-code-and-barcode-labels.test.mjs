@@ -28,7 +28,7 @@ test("product form starts with equally sized name, description, categories and i
   const end = workspace.indexOf('      </ErpModal>', start);
   assert.ok(start >= 0 && end > start, "product form should exist");
   const form = workspace.slice(start, end);
-  const labels = ["اسم المنتج", "الوصف", "الأقسام", "صورة المنتج"];
+  const labels = ["اسم المنتج", "الوصف", "قسم المنتج", "صورة المنتج"];
   const positions = labels.map(label => form.indexOf('label="' + label + '"'));
   assert.ok(positions.every(position => position >= 0), "all four requested fields should exist");
   assert.deepEqual([...positions].sort((a, b) => a - b), positions, "requested fields should appear in the requested order");
@@ -42,4 +42,17 @@ test("product form no longer exposes the sizes, colors and models editor and lea
   assert.doesNotMatch(workspace, /const addVariant =/);
   assert.ok(workspace.includes("باركود المصنع (اختياري)"));
   assert.ok(!workspace.includes("أدخل اسم المنتج والكود، وأدخل باركودًا رقميًا"));
+});
+
+test("product categories support unlimited nested levels and reject ancestry cycles", () => {
+  const workspaceSource = readFileSync(new URL("../components/erp-workspace.tsx", import.meta.url), "utf8");
+  const shopSource = readFileSync(new URL("../lib/shop-data.ts", import.meta.url), "utf8");
+  assert.ok(workspaceSource.includes("function categoryAncestors"));
+  assert.ok(workspaceSource.includes("function categoryDescendants"));
+  assert.ok(workspaceSource.includes('return categoryAncestors(snapshot, name).join(" / ");'));
+  assert.ok(workspaceSource.includes("category !== editingCategory && !categoryDescendants(snapshot, editingCategory).includes(category)"));
+  assert.ok(shopSource.includes("while (ancestor && !seen.has(ancestor))"));
+  assert.ok(shopSource.includes("ancestor === previous"));
+  assert.ok(shopSource.includes("const removed = new Set<string>([name])"));
+  assert.ok(shopSource.includes("queue.push(entry)"));
 });
