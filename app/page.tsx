@@ -1349,6 +1349,11 @@ export default function HomePage() {
       setDomainError("اكتب اسم المجال الذي تعمل فيه.");
       return;
     }
+    const selectedSystemForDomain = platformCatalog.systems.find(item => item.key === selectedDomainKey);
+    if (selectedSystemForDomain?.maintenanceMode) {
+      setDomainError(selectedSystemForDomain.maintenanceMessage?.trim() || "هذا النظام غير متاح حاليًا.");
+      return;
+    }
     if (!businessStoreName.trim() || !businessSpecialization.trim()) {
       setDomainError("اكتب اسم النشاط والتخصص قبل المتابعة.");
       return;
@@ -2062,10 +2067,10 @@ export default function HomePage() {
           <p className="login-help">اختيارك يحدد الأنظمة والصفحات التي ستظهر في حسابك. يمكنك تغيير المجال لاحقًا، وتظل صلاحيات الدور الوظيفي مطبقة أيضًا.</p>
           <div className="domain-choice-grid">
             {enabledSystems.map(system=>(
-              <button type="button" key={system.key} className={"domain-choice"+(selectedDomainKey===system.key?" selected":"")} aria-pressed={selectedDomainKey===system.key} onClick={()=>{setSelectedDomainKey(system.key);if(auth.user.businessDomainKey!==system.key){setBusinessStoreName("");setBusinessSpecialization("");}else{setBusinessStoreName(auth.user.businessStoreName||"");setBusinessSpecialization(auth.user.businessSpecialization||"");}}}>
+              <button type="button" key={system.key} disabled={system.maintenanceMode===true} className={"domain-choice"+(selectedDomainKey===system.key?" selected":"")} aria-pressed={selectedDomainKey===system.key} onClick={()=>{setSelectedDomainKey(system.key);if(auth.user.businessDomainKey!==system.key){setBusinessStoreName("");setBusinessSpecialization("");}else{setBusinessStoreName(auth.user.businessStoreName||"");setBusinessSpecialization(auth.user.businessSpecialization||"");}}}>
                 <span className="domain-choice-icon" aria-hidden="true"><BusinessDomainIcon domainKey={system.key} name={system.name} /></span>
-                <span className="domain-choice-copy"><strong>{system.name}</strong></span>
-                <span className="domain-choice-check">{selectedDomainKey===system.key?"✓":""}</span>
+                <span className="domain-choice-copy"><strong>{system.name}</strong><small>{system.maintenanceMode===true?(system.maintenanceMessage?.trim()||"غير متاح حاليًا"):system.pageIds.length+" صفحة متاحة"}</small></span>
+                <span className="domain-choice-check">{system.maintenanceMode===true?"⏸":selectedDomainKey===system.key?"✓":""}</span>
               </button>
             ))}
             {enabledCustomDomains.map(domain=>{
@@ -2103,6 +2108,7 @@ export default function HomePage() {
   }
 
   const pageIsHome = activePage === "الرئيسية";
+  const activeSystemMaintenance = platformCatalog.systems.find(system => system.key === auth?.user.businessDomainKey && system.enabled && system.maintenanceMode === true);
   const labelForType = (type: string) => type === "sale" ? "بيع" : type === "purchase" ? "شراء" : type === "expense" ? "مصروف" : type;
   const activeRoleName = String(auth?.user.role || "").toLowerCase();
   const isPrivilegedPageUser = Boolean(auth && (
@@ -2401,7 +2407,16 @@ export default function HomePage() {
                 {pendingCount > 0 && <b>{pendingCount} عملية تنتظر المزامنة</b>}
               </div>
             )}
-            {pageIsHome ? (
+            {activeSystemMaintenance ? (
+              <div className="dashboard-content">
+                <section className="panel" style={{maxWidth:760,margin:"48px auto",padding:32,textAlign:"center",border:"1px solid #e4d7f5"}}>
+                  <div style={{fontSize:42,marginBottom:12}}>⏸</div>
+                  <h2 style={{margin:"0 0 12px"}}>{activeSystemMaintenance.name}</h2>
+                  <p style={{fontSize:18,lineHeight:1.9,whiteSpace:"pre-wrap",margin:0}}>{activeSystemMaintenance.maintenanceMessage?.trim() || "هذا النظام غير متاح حاليًا."}</p>
+                  <small style={{display:"block",marginTop:16,color:"#777"}}>يرجى المحاولة مرة أخرى لاحقًا.</small>
+                </section>
+              </div>
+            ) : pageIsHome ? (
               <div className="dashboard-content">
                 <LicenseHomeCard status={licenseStatus === "active" ? "active" : "trial"} platform={licensePlatform} deviceId={licenseDeviceId} trialEndsAt={licenseTrialEndsAt} linkStatus={licenseLinkStatus} username={auth.user.username} auth={auth} onRetry={() => refreshLicense(auth)} />
                 <section className="welcome-row">

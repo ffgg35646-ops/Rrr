@@ -666,6 +666,16 @@ export default function OwnerAdminPage() {
                     <span>{system.name}</span><small style={{color:"#718096",fontWeight:400}}>({system.pageIds.length} صفحة)</small>
                   </summary>
                   <label style={{display:"grid",gap:5,margin:"12px 0"}}>اسم النظام الظاهر<input style={input} value={system.name} aria-label={"اسم النظام الظاهر: "+system.name} onChange={e=>{const nextName=e.target.value;if(!nextName.trim())return;setSystemCatalog(current=>({...current,systems:current.systems.map(x=>x.key===system.key?{...x,name:nextName}:x)}));}}/></label>
+                  <section style={{display:"grid",gap:9,padding:12,border:"1px solid #e4d7f5",borderRadius:10,background:"#faf8ff",marginBottom:12}}>
+                    <label style={{display:"flex",alignItems:"center",gap:9,fontWeight:700}}>
+                      <input type="checkbox" checked={system.maintenanceMode===true} onChange={e=>setSystemCatalog(current=>({...current,systems:current.systems.map(x=>x.key===system.key?{...x,maintenanceMode:e.target.checked}:x)}))}/>
+                      إيقاف النظام مؤقتًا وإظهار رسالة للمستخدمين
+                    </label>
+                    <label style={{display:"grid",gap:5,fontSize:13,fontWeight:600}}>الرسالة التي تظهر للمستخدم
+                      <textarea style={{...input,minHeight:76,resize:"vertical"}} value={system.maintenanceMessage||""} onChange={e=>setSystemCatalog(current=>({...current,systems:current.systems.map(x=>x.key===system.key?{...x,maintenanceMessage:e.target.value}:x)}))} placeholder="مثال: نظام الملابس غير متاح حاليًا، سنعود قريبًا." maxLength={300}/>
+                    </label>
+                    <small style={{color:"#6b5b82"}}>الإيقاف المؤقت لا يحذف النظام أو بياناته، ويمكن إعادة تشغيله في أي وقت.</small>
+                  </section>
                   <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:10,margin:"10px 0 14px",padding:12,border:"1px solid #e8e2f0",borderRadius:10,background:"#fff"}}>
                     <label style={{display:"grid",gap:5,fontSize:12,fontWeight:700}}>اسم خانة اسم النشاط<input style={input} value={system.businessNameLabel || "اسم النشاط"} maxLength={60} onChange={e=>setSystemCatalog(current=>({...current,systems:current.systems.map(x=>x.key===system.key?{...x,businessNameLabel:e.target.value}:x)}))}/></label>
                     <label style={{display:"grid",gap:5,fontSize:12,fontWeight:700}}>اسم خانة التخصص<input style={input} value={system.businessSpecializationLabel || "التخصص"} maxLength={60} onChange={e=>setSystemCatalog(current=>({...current,systems:current.systems.map(x=>x.key===system.key?{...x,businessSpecializationLabel:e.target.value}:x)}))}/></label>
