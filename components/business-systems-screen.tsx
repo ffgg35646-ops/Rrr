@@ -1758,6 +1758,47 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
         <button type="button" className="erp-action secondary no-print" onClick={() => void printDocument()}>طباعة التقرير</button>
       </div>
       <p className="erp-muted">تقرير مباشر من سجلات {selected.name} المحفوظة. لا تُنشأ سجلات تقارير وهمية؛ يتم احتساب النتائج من بيانات الأقسام الفعلية.</p>
+      {selected.key === "shipping" && (() => {
+        const shipments = allData.shipping?.["module-02"] || [];
+        const settlements = allData.shipping?.["module-05"] || [];
+        const delivered = shipments.filter((entry) => ["تم التسليم","تسليم جزئي"].includes(String(entry.status || "")));
+        const returned = shipments.filter((entry) => entry.status === "مرتجع");
+        const totalCollected = delivered.reduce((sum,entry) => sum + Number(entry.collectionAmount || 0),0);
+        const shippingRevenue = delivered.reduce((sum,entry) => sum + Number(entry.shippingFee || 0),0) + returned.reduce((sum,entry) => sum + Number(entry.returnFee || 0),0);
+        const unremitted = shipments.reduce((sum,entry) => sum + Math.max(0,Number(entry.collectionAmount || 0)-Number(entry.deposited || 0)-Number(entry.commissionDeducted || 0)),0);
+        const merchants = (allData.shipping?.["module-06"] || []).map((merchant) => {
+          const own = shipments.filter((entry) => String(entry.merchant || "") === String(merchant.name || ""));
+          const collected = own.filter((entry) => ["تم التسليم","تسليم جزئي"].includes(String(entry.status || ""))).reduce((sum,entry) => sum + Number(entry.collectionAmount || 0),0);
+          const fees = own.filter((entry) => ["تم التسليم","تسليم جزئي"].includes(String(entry.status || ""))).reduce((sum,entry) => sum + Number(entry.shippingFee || 0),0);
+          const returns = own.filter((entry) => entry.status === "مرتجع").reduce((sum,entry) => sum + Number(entry.returnFee || 0),0);
+          const paid = settlements.filter((entry) => entry.kind === "تسوية تاجر" && entry.status === "تم الصرف" && String(entry.merchant || "") === String(merchant.name || "")).reduce((sum,entry) => sum + Number(entry.netPayable || 0),0);
+          return {id:merchant.id,name:String(merchant.name || "—"),count:own.length,collected,fees,returns,balance:collected-fees-returns-paid};
+        });
+        const couriers = [...new Set(shipments.map((entry) => String(entry.courier || "")).filter(Boolean))].map((name) => {
+          const own = shipments.filter((entry) => String(entry.courier || "") === name);
+          return {name,count:own.length,delivered:own.filter((entry) => ["تم التسليم","تسليم جزئي"].includes(String(entry.status || ""))).length,remaining:own.reduce((sum,entry) => sum + Math.max(0,Number(entry.collectionAmount || 0)-Number(entry.deposited || 0)-Number(entry.commissionDeducted || 0)),0)};
+        });
+        return <section className="erp-panel">
+          <h3>التقرير التشغيلي والمالي للشحن</h3>
+          <div className="erp-summary-grid">
+            <article className="erp-summary"><small>إجمالي الشحنات</small><strong>{shipments.length}</strong></article>
+            <article className="erp-summary"><small>تم التسليم</small><strong>{delivered.length}</strong></article>
+            <article className="erp-summary"><small>المرتجعات</small><strong>{returned.length}</strong></article>
+            <article className="erp-summary"><small>إجمالي التحصيل</small><strong>{totalCollected.toLocaleString("ar-EG")} {currencyLabel}</strong></article>
+            <article className="erp-summary"><small>رسوم الشحن والمرتجع</small><strong>{shippingRevenue.toLocaleString("ar-EG")} {currencyLabel}</strong></article>
+            <article className="erp-summary"><small>تحصيل لم يورد</small><strong>{unremitted.toLocaleString("ar-EG")} {currencyLabel}</strong></article>
+          </div>
+          <h4>أرصدة التجار</h4><div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>التاجر</th><th>الشحنات</th><th>التحصيل</th><th>رسوم الشحن</th><th>رسوم المرتجع</th><th>الصافي المستحق</th></tr></thead><tbody>
+            {merchants.map((merchant) => <tr key={merchant.id}><td>{merchant.name}</td><td>{merchant.count}</td><td>{merchant.collected.toLocaleString("ar-EG")}</td><td>{merchant.fees.toLocaleString("ar-EG")}</td><td>{merchant.returns.toLocaleString("ar-EG")}</td><td>{merchant.balance.toLocaleString("ar-EG")} {currencyLabel}</td></tr>)}
+            {!merchants.length && <tr><td colSpan={6} className="erp-empty">لا يوجد تجار مسجلون.</td></tr>}
+          </tbody></table></div>
+          <h4>أداء المناديب</h4><div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>المندوب</th><th>الشحنات</th><th>تم التسليم</th><th>تحصيل غير مورد</th></tr></thead><tbody>
+            {couriers.map((courier) => <tr key={courier.name}><td>{courier.name}</td><td>{courier.count}</td><td>{courier.delivered}</td><td>{courier.remaining.toLocaleString("ar-EG")} {currencyLabel}</td></tr>)}
+            {!couriers.length && <tr><td colSpan={4} className="erp-empty">لا توجد شحنات موزعة على مناديب.</td></tr>}
+          </tbody></table></div>
+        </section>;
+      })()}
+
       {isBookingSystem && <section className="erp-panel">
         <h3>التقرير التشغيلي والمالي للحجوزات</h3>
         <div className="erp-form-grid no-print"><label className="erp-field"><span>من تاريخ</span><input type="date" value={reportFrom} onChange={(event) => setReportFrom(event.target.value)} /></label><label className="erp-field"><span>إلى تاريخ</span><input type="date" min={reportFrom || undefined} value={reportTo} onChange={(event) => setReportTo(event.target.value)} /></label><div className="erp-form-actions"><button type="button" className="erp-action secondary" onClick={() => { setReportFrom(""); setReportTo(""); }}>كل الفترات</button></div></div>
