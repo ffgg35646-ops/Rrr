@@ -2069,7 +2069,7 @@ export default function HomePage() {
             {enabledSystems.map(system=>(
               <button type="button" key={system.key} disabled={system.maintenanceMode===true} className={"domain-choice"+(selectedDomainKey===system.key?" selected":"")} aria-pressed={selectedDomainKey===system.key} onClick={()=>{setSelectedDomainKey(system.key);if(auth.user.businessDomainKey!==system.key){setBusinessStoreName("");setBusinessSpecialization("");}else{setBusinessStoreName(auth.user.businessStoreName||"");setBusinessSpecialization(auth.user.businessSpecialization||"");}}}>
                 <span className="domain-choice-icon" aria-hidden="true"><BusinessDomainIcon domainKey={system.key} name={system.name} /></span>
-                <span className="domain-choice-copy"><strong>{system.name}</strong><small>{system.maintenanceMode===true?(system.maintenanceMessage?.trim()||"غير متاح حاليًا"):system.pageIds.length+" صفحة متاحة"}</small></span>
+                <span className="domain-choice-copy"><strong>{system.name}</strong><small>{system.maintenanceMode===true?(system.maintenanceMessage?.trim()||"غير متاح حاليًا"):"إدارة متكاملة لنشاطك"}</small></span>
                 <span className="domain-choice-check">{system.maintenanceMode===true?"⏸":selectedDomainKey===system.key?"✓":""}</span>
               </button>
             ))}
