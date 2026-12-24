@@ -165,9 +165,14 @@ export function calculateBookingOccupancy(input: BookingOccupancyInput): Booking
     const capacity = Math.max(1, Number(resource.capacity || 1));
     const availableMinutes = start !== null && end !== null && end > start
       ? Math.max(0, end - start - breakMinutes) * workingDays * capacity : 0;
-    const matched = input.bookings.filter((booking) => booking.resource === resource.name &&
-      String(booking.date || "") >= input.fromDate && String(booking.date || "") <= input.toDate &&
-      !["ملغي","لم يحضر","مرفوض"].includes(String(booking.status || "")));
+    const matched = input.bookings.filter((booking) => {
+      const bookingDate = String(booking.date || "");
+      if (booking.resource !== resource.name || bookingDate < input.fromDate || bookingDate > input.toDate ||
+          holidays.includes(bookingDate) || ["ملغي","لم يحضر","مرفوض"].includes(String(booking.status || ""))) return false;
+      const parsedDate = new Date(bookingDate + "T12:00:00");
+      if (Number.isNaN(parsedDate.getTime()) || formatDate(parsedDate) !== bookingDate) return false;
+      return !configuredDays.length || configuredDays.includes(dayNames[parsedDate.getDay()]) || configuredDays.includes(String(parsedDate.getDay()));
+    });
     const bookedMinutes = matched.reduce((sum, booking) => sum + Math.max(0, Number(booking.duration || 0)), 0);
     return {
       resourceName: String(resource.name || "—"), bookingCount: matched.length, bookedMinutes,
