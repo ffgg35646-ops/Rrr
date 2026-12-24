@@ -170,3 +170,18 @@ test("affiliate commissions require approval before paid status", () => {
     [{ status: "مدفوعة" }]
   );
 });
+
+test("shipping shipments follow warehouse, courier, delivery and return transitions", () => {
+  assert.deepEqual(patches(getSpecializedWorkflowActions("shipping","module-02",row({status:"جديدة"}))),[{status:"في المخزن"},{status:"ملغاة"}]);
+  assert.deepEqual(patches(getSpecializedWorkflowActions("shipping","module-02",row({status:"في المخزن"}))),[{status:"جاهزة للتوزيع"}]);
+  assert.deepEqual(patches(getSpecializedWorkflowActions("shipping","module-02",row({status:"جاهزة للتوزيع"}))),[{status:"مع المندوب"}]);
+  assert.deepEqual(patches(getSpecializedWorkflowActions("shipping","module-02",row({status:"مع المندوب"}))),[{status:"تم التسليم"},{status:"تسليم جزئي"},{status:"مؤجلة"},{status:"مرتجع"}]);
+  assert.deepEqual(getSpecializedWorkflowActions("shipping","module-02",row({status:"تم التسليم"})),[]);
+});
+
+test("shipping courier and merchant settlements require approval before cash posting", () => {
+  assert.deepEqual(patches(getSpecializedWorkflowActions("shipping","module-05",row({kind:"تقفيل مندوب",status:"مسودة"}))),[{status:"بانتظار الاعتماد"}]);
+  assert.deepEqual(patches(getSpecializedWorkflowActions("shipping","module-05",row({kind:"تقفيل مندوب",status:"بانتظار الاعتماد"}))),[{status:"معتمدة"}]);
+  assert.deepEqual(patches(getSpecializedWorkflowActions("shipping","module-05",row({kind:"تقفيل مندوب",status:"معتمدة"}))),[{status:"تم التوريد"}]);
+  assert.deepEqual(patches(getSpecializedWorkflowActions("shipping","module-05",row({kind:"تسوية تاجر",status:"معتمدة"}))),[{status:"تم الصرف"}]);
+});

@@ -996,6 +996,36 @@ export default function InvoiceManagementScreen(props: Props) {
     setViewTab("invoice");
     setEditorOpen(false);
   };
+  const sendInvoiceToShipping = async (doc: InvoiceDoc) => {
+    const existing = (snapshot.businessSystems?.shipping?.["module-02"] || []).find((row) => String(row.sourceInvoiceId || "") === doc.id);
+    if (existing) return tell("الفاتورة مرتبطة بالفعل بالشحنة " + String(existing.trackingNo || existing.id) + ".", true);
+    const party = partyOf(doc);
+    const partyData = (party || {}) as unknown as Record<string, unknown>;
+    const shipment = {
+      id: "shipment-" + doc.id,
+      sourceInvoiceId: doc.id,
+      trackingNo: "SH-" + String(doc.code || doc.id.slice(0, 8)),
+      createdAt: localToday(),
+      merchant: String(snapshot.businessStoreName || snapshot.businessDomainName || "تاجر غير محدد"),
+      senderName: String(snapshot.businessStoreName || ""),
+      senderPhone: "",
+      senderAddress: "",
+      recipient: String(partyData.n || partyData.name || ""),
+      recipientPhone: String(partyData.phone || partyData.tel || ""),
+      recipientAddress: String(partyData.address || partyData.a || ""),
+      region: "",
+      contents: doc.cart.map((line) => itemOf(line)?.n || line.description || "صنف").join("، "),
+      weight: 0,
+      collectionAmount: Math.max(0, Number(doc.total || 0) - paidFor(doc)),
+      shippingFee: 0,
+      returnFee: 0,
+      courier: "",
+      status: "جديدة",
+      notes: "تم إنشاء الشحنة من فاتورة " + String(doc.code || doc.id)
+    };
+    const saved = await commit("business.record.save", { systemKey: "shipping", moduleKey: "module-02", record: shipment });
+    if (saved) tell("تم إرسال الفاتورة إلى الشحن وإنشاء الشحنة " + shipment.trackingNo + ". حدّد المنطقة لحساب سعر الشحن.");
+  };
   const openTemplate = (doc: InvoiceDoc) => {
     setSelectedDocForTemplate(doc.id);
     setSelectedTemplateId(String(rawPrinter.templateId || rawPos.templateId || templates[0]?.id || "builtin-tax"));
@@ -1389,6 +1419,7 @@ export default function InvoiceManagementScreen(props: Props) {
                   <details className="rrr-invoice-action-menu"><summary>⋮</summary><div>
                     <button type="button" onClick={() => loadInvoiceForEdit(doc)} disabled={doc.status === "cancelled"}>تعديل الفاتورة</button>
                     <button type="button" onClick={() => openTemplate(doc)}>قالب المستند</button>
+                    {!isReturn && <button type="button" onClick={() => void sendInvoiceToShipping(doc)} disabled={busy || doc.status === "cancelled"}>إرسال للشحن</button>}
                     <button type="button" onClick={() => shareInvoice(doc)} disabled={sharePdfDocId === doc.id}>{sharePdfDocId === doc.id ? "تجهيز PDF..." : "مشاركة PDF"}</button>
                     <button type="button" onClick={() => void createReturnFrom(doc)} disabled={doc.status === "cancelled" || !doc.cart.some((line) => availableReturnQuantityInBranch(doc, line.itemId, line.variantId) > 0)}>إنشاء فاتورة مرتجعات</button>
                     {!isReturn && <button type="button" onClick={() => duplicateInvoice(doc)} disabled={doc.status === "cancelled"}>تكرار</button>}

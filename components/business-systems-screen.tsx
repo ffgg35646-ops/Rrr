@@ -42,6 +42,7 @@ const systems: System[] = [
   { key: "farms", name: "نظام إدارة المزارع", english: "Farm Management", description: "إدارة الأراضي والمحاصيل ودورات الزراعة والري والمستلزمات والحصاد والعمالة.", modules: moduleNames(["لوحة المزرعة","الأراضي والحقول","المحاصيل","دورات الزراعة والعمليات","الري والتسميد","المستلزمات الزراعية","الحصاد والإنتاج","المبيعات والمشتريات","العمالة والمصروفات","التقارير"]), fields: [{key:"code",label:"الكود"},{key:"name",label:"الاسم"},{key:"field",label:"الحقل/الأرض"},{key:"crop",label:"المحصول"},{key:"area",label:"المساحة"},{key:"date",label:"التاريخ",type:"date"},{key:"quantity",label:"الكمية",type:"number"},{key:"cost",label:"التكلفة",type:"number"},{key:"status",label:"الحالة",options:["مخطط","قيد التنفيذ","مكتمل","مؤجل"]}] },
   { key: "factories", name: "نظام إدارة المصانع", english: "Factory Management", description: "إدارة المنتجات والخامات وأوامر التصنيع ومراحل الإنتاج والجودة والصيانة والتكاليف.", modules: moduleNames(["لوحة المصنع","المنتجات وخطوط الإنتاج","الخامات والمواد الخام","أوامر التصنيع","مراحل الإنتاج والتشغيل","الجودة والفحص","الصيانة والأعطال","المخازن","الورديات والعمالة","التكاليف والتقارير"]), fields: [{key:"code",label:"الكود"},{key:"name",label:"المنتج/الخامة"},{key:"quantity",label:"الكمية",type:"number"},{key:"unit",label:"الوحدة"},{key:"productionOrder",label:"أمر التصنيع"},{key:"line",label:"خط الإنتاج"},{key:"date",label:"التاريخ",type:"date"},{key:"cost",label:"التكلفة",type:"number"},{key:"status",label:"الحالة",options:["جديد","قيد التشغيل","مكتمل","موقوف","مرفوض"]}] },
   { key: "commerce-operations", name: "إدارة التجارة والتشغيل", english: "Commerce Operations", description: "إدارة التوصيل والشحن والمسوقين والولاء والعروض وخدمة العملاء وتسويات التشغيل.", modules: moduleNames(["لوحة متابعة التجارة والتشغيل","مناديب التوصيل","شركات الشحن","المحافظات والمدن والمناطق","طلبات التوصيل والشحن","تسويات مناديب التوصيل","تسويات شركات الشحن","المسوقون بالعمولة","أهداف المسوقين على الأصناف","تسوية عمولات المسوقين","حركات نقاط الولاء","العروض والخصومات والبونص","كوبونات الخصم","شرائح الأسعار حسب الكمية","الشركات المنتجة","شكاوى وخدمة العملاء","متابعة العميل بعد الطلب","الأصناف الراكدة والنافدة","الجرد الجزئي والكلي","توزيع تكاليف المشتريات","مشتريات الموظفين وخصوماتهم","المنتجات المفضلة للموردين","طلبات استبدال الأصناف","تجميعات المنتجات"]), fields: [{key:"name",label:"الاسم"},{key:"code",label:"الكود"},{key:"date",label:"التاريخ",type:"date"},{key:"status",label:"الحالة"}] },
+  { key: "shipping", name: "نظام إدارة الشحن", english: "Shipping Management", description: "إدارة دورة الشحنة من التسجيل والاستلام والتوزيع والتسليم حتى التحصيل وتسوية حساب التاجر.", modules: moduleNames(["لوحة المتابعة","الشحنات","التوزيع على المناديب","المخزن والمرتجعات","التحصيل والتسويات","التجار","المناطق والأسعار","التقارير"]), fields: [f("trackingNo","رقم التتبع"),f("merchant","التاجر"),f("recipient","المستلم"),f("recipientPhone","موبايل المستلم","tel"),f("region","المنطقة"),f("collectionAmount","مبلغ التحصيل","number"),f("shippingFee","رسوم الشحن","number"),f("courier","المندوب"),f("status","الحالة")] },
   { key: "custom-bookings", name: "الحجوزات", english: "Bookings", description: "إدارة إعدادات الحجز والعملاء والموارد والخدمات والمواعيد والاشتراكات والتحصيل.", modules: moduleNames(["ملخص الحجوزات","إعدادات الحجز","العملاء","الموارد ومقدمو الخدمة","الخدمات والأسعار","جدول الحجوزات","الباقات","المدفوعات والعربون","الإلغاء والاسترداد","تقارير الحجوزات","اشتراكات العملاء"]), fields: [f("customer","اسم العميل"),f("phone","الهاتف","tel"),f("service","الخدمة"),f("description","وصف الحجز","textarea"),f("date","تاريخ الحجز","date"),f("time","وقت الحجز","time"),f("duration","المدة بالدقائق","number"),f("price","السعر","number"),f("discount","الخصم","number"),f("paid","المدفوع","number"),f("total","إجمالي الخدمة","number"),f("invoiceTotal","إجمالي الفاتورة","number"),f("remaining","المتبقي","number"),f("paymentMethod","طريقة الدفع","select",["نقدي","بطاقة","تحويل","محفظة"]),f("status","الحالة","select",["مبدئي","مؤكد","حضر","منتهي","مؤجل","ملغي","لم يحضر"])] },
   { key: "playgrounds", name: "نظام إدارة الملاعب", english: "Sports Facilities Management", description: "إدارة الملاعب والحجوزات الرياضية والعملاء والموارد والخدمات والباقات والتحصيل، مع جميع صفحات إدارة النشاط.", modules: moduleNames(["لوحة إدارة الملاعب","إعدادات الحجز وساعات العمل","العملاء والفرق","الملاعب والملاعب الفرعية","أنواع الحجز والأسعار","جدول حجوزات الملاعب","الباقات والاشتراكات","المدفوعات والعربون","الإلغاء والاسترداد","تقارير الحجوزات والإشغال","اشتراكات العملاء"]), fields: [f("customer","اسم العميل/الفريق"),f("phone","الهاتف","tel"),f("service","نوع الحجز"),f("description","تفاصيل الحجز","textarea"),f("date","تاريخ الحجز","date"),f("time","وقت الحجز","time"),f("duration","مدة اللعب بالدقائق","number"),f("price","السعر","number"),f("discount","الخصم","number"),f("paid","المدفوع","number"),f("total","إجمالي الحجز","number"),f("invoiceTotal","إجمالي الفاتورة","number"),f("remaining","المتبقي","number"),f("paymentMethod","طريقة الدفع","select",["نقدي","بطاقة","تحويل","محفظة"]),f("status","الحالة","select",["مبدئي","مؤكد","حضر","منتهي","مؤجل","ملغي","لم يحضر"])] },
 
@@ -283,12 +284,22 @@ moduleFields.playgrounds = moduleFields["custom-bookings"].map((fields, index) =
   if (index === 5 && field.key === "duration") return { ...field, label: "مدة اللعب بالدقائق" };
   return field;
 }));
+moduleFields.shipping = [
+  [],
+  [f("trackingNo","رقم التتبع"),f("createdAt","تاريخ التسجيل","date"),f("merchant","التاجر"),f("senderName","اسم الراسل"),f("senderPhone","هاتف الراسل","tel"),f("senderAddress","عنوان الراسل","textarea"),f("recipient","اسم المستلم"),f("recipientPhone","موبايل المستلم","tel"),f("recipientAddress","عنوان المستلم","textarea"),f("region","المنطقة"),f("contents","المحتوى"),f("weight","الوزن بالكيلو","number"),f("collectionAmount","مبلغ التحصيل","number"),f("shippingFee","سعر الشحن","number"),f("returnFee","رسوم المرتجع","number"),f("courier","المندوب"),f("status","الحالة","select",["جديدة","في المخزن","جاهزة للتوزيع","مع المندوب","تم التسليم","تسليم جزئي","مؤجلة","مرتجع","ملغاة"]),f("notes","ملاحظات","textarea")],
+  [f("region","المنطقة"),f("courier","المندوب"),f("trackingNo","رقم التتبع / الباركود"),f("shipmentCount","عدد الشحنات","number"),f("assignedAt","تاريخ التوزيع","date"),f("deliverySheetNo","رقم كشف التسليم"),f("status","الحالة","select",["قيد التجهيز","تم التوزيع","تم التسليم للمندوب","مغلق"])],
+  [f("trackingNo","رقم التتبع"),f("merchant","التاجر"),f("recipient","المستلم"),f("receivedAt","تاريخ الاستلام","date"),f("warehouseLocation","مكان التخزين"),f("returnReason","سبب المرتجع","textarea"),f("returnFee","رسوم المرتجع","number"),f("status","الحالة","select",["مستلمة بالمخزن","جاهزة للتوزيع","مرتجع قيد الفحص","مرتجع للتاجر","تمت الإعادة"])],
+  [f("settlementNo","رقم التسوية"),f("kind","نوع التسوية","select",["تقفيل مندوب","تسوية تاجر"]),f("courier","المندوب"),f("merchant","التاجر"),f("fromDate","من تاريخ","date"),f("toDate","إلى تاريخ","date"),f("deliveredCount","عدد الشحنات المسلمة","number"),f("collectionTotal","إجمالي التحصيل","number"),f("shippingTotal","رسوم الشحن","number"),f("returnFees","رسوم المرتجعات","number"),f("commission","العمولة","number"),f("requiredDeposit","المطلوب توريده","number"),f("deposited","المورد فعليًا","number"),f("shortage","العجز","number"),f("netPayable","صافي مستحق التاجر","number"),f("voucherNo","رقم سند/قيد الصرف"),f("status","الحالة","select",["مسودة","بانتظار الاعتماد","معتمدة","تم التوريد","تم الصرف"])],
+  [f("merchantCode","كود التاجر"),f("name","اسم التاجر"),f("phone","الهاتف","tel"),f("address","العنوان","textarea"),f("settlementCycle","دورية التسوية","select",["يومي","أسبوعي","نصف شهري","شهري"]),f("portalUsername","اسم دخول التاجر"),f("balance","الرصيد المستحق","number"),f("status","الحالة","select",["نشط","موقوف"])],
+  [f("regionCode","كود المنطقة"),f("name","اسم المنطقة"),f("governorate","المحافظة"),f("city","المدينة"),f("shippingFee","سعر الشحن الأساسي","number"),f("extraWeightFee","رسوم الكيلو الإضافي","number"),f("returnFee","رسوم المرتجع","number"),f("estimatedDays","مدة التوصيل بالأيام","number"),f("status","الحالة","select",["نشطة","موقوفة"])],
+  [f("reportName","اسم التقرير"),f("fromDate","من تاريخ","date"),f("toDate","إلى تاريخ","date"),f("region","المنطقة"),f("merchant","التاجر"),f("courier","المندوب"),f("notes","ملاحظات","textarea")]
+];
 const EMPTY_ROWS: RecordRow[] = [];
 const makeId = () => typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : "biz-" + Date.now() + "-" + Math.random().toString(16).slice(2);
 const today = () => new Date().toLocaleDateString("en-CA");
-type Props = { page: string; snapshot: ShopSnapshot; onCommit: (type: string, payload: Record<string, unknown>) => Promise<void>; onNavigate: (page: string) => void; allowedSystemKeys?: string[]; textOverrides?: Record<string, string> };
+type Props = { page: string; snapshot: ShopSnapshot; onCommit: (type: string, payload: Record<string, unknown>) => Promise<void>; onNavigate: (page: string) => void; allowedSystemKeys?: string[]; textOverrides?: Record<string, string>; userRole?: string; username?: string };
 
-export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavigate, allowedSystemKeys, textOverrides = {} }: Props) {
+export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavigate, allowedSystemKeys, textOverrides = {}, userRole = "", username = "" }: Props) {
   const currencyCode = String(snapshot.systemSettings.preferences?.baseCurrency || "EGP");
   const currencyLabel = formatMoney(0, currencyCode).replace(/^0\s*/, "");
   const selected = systems.find((system) => system.name === page);
@@ -300,6 +311,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   const [form, setForm] = useState<Record<string, string>>({});
   const [recordFormOpen, setRecordFormOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [shippingFilters, setShippingFilters] = useState({ status: "", merchant: "", courier: "", region: "", from: "", to: "" });
   const [busy, setBusy] = useState(false);
   const [message, setMessageState] = useState("");
   const setMessage = (value: string) => {
@@ -368,6 +380,12 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       "module-05": { memberNo:["module-02","memberNo"] },
       "module-07": { memberNo:["module-02","memberNo"], trainer:["module-06","name"] },
       "module-08": { memberNo:["module-02","memberNo"] }
+    },
+    shipping: {
+      "module-02": { merchant:["module-06","name"], region:["module-07","name"] },
+      "module-03": { region:["module-07","name"] },
+      "module-04": { merchant:["module-06","name"] },
+      "module-05": { merchant:["module-06","name"] }
     },
     "custom-bookings": {
       "module-06": { customer:["module-03","name"], service:["module-05","name"], resource:["module-04","name"], subscriptionId:["module-11","subscriptionNo"] },
@@ -442,6 +460,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     const reference = dynamicFieldRefs[selected.key]?.[activeModuleDef.key]?.[field.key];
     if (!reference) {
       if (isBookingSystem && activeModuleDef.key === "module-04" && field.key === "seller") return { ...field, options: snapshot.sellers.filter((seller) => !seller.off).map((seller) => seller.n) };
+      if (selectedSystemKey === "shipping" && field.key === "courier") return { ...field, options: (snapshot.hrms?.employees || []).filter((employee) => { const data = employee as unknown as Record<string, unknown>; return data.status !== "موقوف" && (data.isCourier === true || /مندوب/.test(String(data.jobTitle || data.position || data.role || data.title || ""))); }).map((employee) => { const data = employee as unknown as Record<string, unknown>; return String(data.name || data.code || ""); }).filter(Boolean) };
       return field;
     }
     const referencedRows = allData[dataSystemKey]?.[reference[0]] || [];
@@ -595,8 +614,36 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   };
   const bookingBranchId = (row: RecordRow) => String(row.branchId || snapshot.branches.find((branch) => branch.primary && !branch.off)?.id || snapshot.branches.find((branch) => !branch.off)?.id || "");
   const bookingPaidAmount = (invoice: ShopSnapshot["docs"][number]) => Math.max(Number(invoice.paidAmount || 0), Array.isArray(invoice.paymentParts) ? invoice.paymentParts.reduce((sum, part) => sum + Number(part.amount || 0), 0) : 0, Number(invoice.pay) >= 0 ? Number(invoice.total || 0) : 0);
-  const filteredRows = useMemo(() => rows.filter((row) => !query || Object.values(row).some((value) => String(value ?? "").toLowerCase().includes(query.toLowerCase()))), [rows, query]);
-  const visibleFields = selected?.key === "custom-bookings" ? activeModuleDef?.key === "module-06" ? activeFields.filter((field) => ["bookingNo","customer","service","resource","date","time","status","total","invoiceTotal","paid","remaining"].includes(field.key)) : activeModuleDef?.key === "module-03" ? activeFields.filter((field) => ["customerNo","name","phone","email","status"].includes(field.key)) : activeModuleDef?.key === "module-04" ? activeFields.filter((field) => ["resourceNo","name","kind","seller","capacity","status"].includes(field.key)) : activeModuleDef?.key === "module-05" ? activeFields.filter((field) => ["serviceCode","name","category","duration","price","capacity","status"].includes(field.key)) : activeModuleDef?.key === "module-07" ? activeFields.filter((field) => ["packageCode","name","service","sessions","price","validityDays","status"].includes(field.key)) : activeModuleDef?.key === "module-08" ? activeFields.filter((field) => ["bookingNo","customer","date","amount","kind","method","account","reference"].includes(field.key)) : activeModuleDef?.key === "module-09" ? activeFields.filter((field) => ["bookingNo","customer","date","reason","refundAmount","refundMethod","voucherNo","status"].includes(field.key)) : activeModuleDef?.key === "module-11" ? activeFields.filter((field) => ["subscriptionNo","customer","package","service","startDate","endDate","totalSessions","remainingSessions","status","price"].includes(field.key)) : activeFields.slice(0, 6) : activeFields.slice(0, 6);
+  const shippingRole = userRole.toLocaleLowerCase();
+  const isShippingCourier = selectedSystemKey === "shipping" && /مندوب|courier/.test(shippingRole);
+  const isShippingMerchant = selectedSystemKey === "shipping" && /تاجر|merchant/.test(shippingRole);
+  const shippingAllowedModules = !selected || selected.key !== "shipping" || /مدير|owner|admin/.test(shippingRole)
+    ? selected?.modules || []
+    : /خدمة العملاء|customer/.test(shippingRole) ? selected.modules.filter((item) => ["module-01","module-02"].includes(item.key))
+    : /أمين المخزن|مخزن|warehouse/.test(shippingRole) ? selected.modules.filter((item) => ["module-01","module-03","module-04"].includes(item.key))
+    : /محاسب|accountant|حسابات/.test(shippingRole) ? selected.modules.filter((item) => ["module-01","module-05","module-07","module-08"].includes(item.key))
+    : isShippingCourier ? selected.modules.filter((item) => item.key === "module-02")
+    : isShippingMerchant ? selected.modules.filter((item) => item.key === "module-02")
+    : selected.modules;
+  const filteredRows = useMemo(() => rows.filter((row) => {
+    if (selectedSystemKey === "shipping") {
+      if (isShippingCourier && String(row.courierUsername || row.courier || "").toLocaleLowerCase() !== username.toLocaleLowerCase()) return false;
+      if (isShippingMerchant && String(row.merchantUsername || "").toLocaleLowerCase() !== username.toLocaleLowerCase()) return false;
+      if (shippingFilters.status && String(row.status || "") !== shippingFilters.status) return false;
+      if (shippingFilters.merchant && String(row.merchant || "") !== shippingFilters.merchant) return false;
+      if (shippingFilters.courier && String(row.courier || "") !== shippingFilters.courier) return false;
+      if (shippingFilters.region && String(row.region || "") !== shippingFilters.region) return false;
+      const date = String(row.createdAt || row.assignedAt || "").slice(0,10);
+      if (shippingFilters.from && date < shippingFilters.from) return false;
+      if (shippingFilters.to && date > shippingFilters.to) return false;
+    }
+    return !query || Object.values(row).some((value) => String(value ?? "").toLowerCase().includes(query.toLowerCase()));
+  }), [rows, query, selectedSystemKey, isShippingCourier, isShippingMerchant, username, shippingFilters]);
+  const shippingMerchantAccount = isShippingMerchant ? (allData.shipping?.["module-06"] || []).find((entry) => String(entry.portalUsername || "").toLocaleLowerCase() === username.toLocaleLowerCase()) : undefined;
+  const shippingMerchantShipments = isShippingMerchant ? (allData.shipping?.["module-02"] || []).filter((entry) => String(entry.merchantUsername || "").toLocaleLowerCase() === username.toLocaleLowerCase()) : [];
+  const shippingMerchantPaid = isShippingMerchant ? (allData.shipping?.["module-05"] || []).filter((entry) => entry.kind === "تسوية تاجر" && entry.status === "تم الصرف" && String(entry.merchant || "") === String(shippingMerchantAccount?.name || "")).reduce((sum,entry) => sum + Number(entry.netPayable || 0),0) : 0;
+  const shippingMerchantBalance = shippingMerchantShipments.filter((entry) => ["تم التسليم","تسليم جزئي"].includes(String(entry.status || ""))).reduce((sum,entry) => sum + Number(entry.collectionAmount || 0) - Number(entry.shippingFee || 0),0) - shippingMerchantShipments.filter((entry) => entry.status === "مرتجع").reduce((sum,entry) => sum + Number(entry.returnFee || 0),0) - shippingMerchantPaid;
+  const visibleFields = selected?.key === "shipping" ? activeModuleDef?.key === "module-02" ? activeFields.filter((field) => ["trackingNo","merchant","recipient","recipientPhone","region","collectionAmount","shippingFee","courier","status"].includes(field.key)) : activeModuleDef?.key === "module-03" ? activeFields.filter((field) => ["region","courier","trackingNo","shipmentCount","assignedAt","deliverySheetNo","status"].includes(field.key)) : activeModuleDef?.key === "module-05" ? activeFields.filter((field) => ["settlementNo","kind","courier","merchant","collectionTotal","requiredDeposit","deposited","shortage","netPayable","voucherNo","status"].includes(field.key)) : activeFields.slice(0, 8) : selected?.key === "custom-bookings" ? activeModuleDef?.key === "module-06" ? activeFields.filter((field) => ["bookingNo","customer","service","resource","date","time","status","total","invoiceTotal","paid","remaining"].includes(field.key)) : activeModuleDef?.key === "module-03" ? activeFields.filter((field) => ["customerNo","name","phone","email","status"].includes(field.key)) : activeModuleDef?.key === "module-04" ? activeFields.filter((field) => ["resourceNo","name","kind","seller","capacity","status"].includes(field.key)) : activeModuleDef?.key === "module-05" ? activeFields.filter((field) => ["serviceCode","name","category","duration","price","capacity","status"].includes(field.key)) : activeModuleDef?.key === "module-07" ? activeFields.filter((field) => ["packageCode","name","service","sessions","price","validityDays","status"].includes(field.key)) : activeModuleDef?.key === "module-08" ? activeFields.filter((field) => ["bookingNo","customer","date","amount","kind","method","account","reference"].includes(field.key)) : activeModuleDef?.key === "module-09" ? activeFields.filter((field) => ["bookingNo","customer","date","reason","refundAmount","refundMethod","voucherNo","status"].includes(field.key)) : activeModuleDef?.key === "module-11" ? activeFields.filter((field) => ["subscriptionNo","customer","package","service","startDate","endDate","totalSessions","remainingSessions","status","price"].includes(field.key)) : activeFields.slice(0, 6) : activeFields.slice(0, 6);
   const bookingInvoices = snapshot.docs.filter((doc) => doc.name === "المبيعات" && doc.status !== "cancelled" && doc.sourceSystem === activityScopeKey && String(doc.notes || "").includes("حجز رقم"));
   const bookingReturns = snapshot.docs.filter((doc) => doc.name === "مرتجع مبيعات" && doc.status !== "cancelled" && bookingInvoices.some((invoice) => invoice.id === doc.refId));
   const bookingRefundVouchers = snapshot.vouchers.filter((voucher) => voucher.type === "رد لعميل" && !voucher.off && !voucher.cancelledAt && bookingInvoices.some((invoice) => String(voucher.note || "").includes(invoice.id)));
@@ -689,11 +736,23 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       reportSection
     );
   }, [selected, allData, isReportModule, activeModuleDef, reportFrom, reportTo, reportSection]);
-  const setValue = (key: string, value: string) => setForm((current) => ({ ...current, [key]: value }));
+  const setValue = (key: string, value: string) => setForm((current) => {
+    const next = { ...current, [key]: value };
+    if (selectedSystemKey === "shipping" && activeModuleDef?.key === "module-02" && ["region","weight"].includes(key)) {
+      const region = (allData.shipping?.["module-07"] || []).find((entry) => String(entry.name || "") === String(next.region || ""));
+      if (region) {
+        next.shippingFee = String(Number(region.shippingFee || 0) + Math.max(0, Number(next.weight || 0) - 1) * Number(region.extraWeightFee || 0));
+        next.returnFee = String(Number(region.returnFee || 0));
+      }
+    }
+    return next;
+  });
   const openNew = () => {
     setEditing(null); setCertificateToPrint(null); setOrderToPrint(null); setKitchenToPrint(null);
     const initial = Object.fromEntries(activeFields.map((field) => [field.key, field.type === "date" ? today() : ""]));
     initial.branchId = snapshot.branches.find((branch) => !branch.off)?.id || "";
+    if (selected?.key === "shipping" && activeModuleDef?.key === "module-02") { initial.trackingNo = "SH-" + String(Date.now()).slice(-10); initial.createdAt = today(); initial.status = "جديدة"; initial.weight = "1"; }
+    if (selected?.key === "shipping" && activeModuleDef?.key === "module-03") initial.assignedAt = today();
     if (selected?.key === "clinic" && activeModuleDef?.key === "module-04") initial.status = "جديد";
     if (selected?.key === "gym" && activeModuleDef?.key === "module-04") initial.status = "نشط";
     if (selected?.key === "salon" && activeModuleDef?.key === "module-03") initial.status = "محجوز";
@@ -882,6 +941,86 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       }
       const baseRecord: Record<string, unknown> = { ...(editing || {}), ...values, id: editing?.id || makeId(), createdAt: editing?.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() };
       baseRecord.branchId = branchId;
+      if (selected.key === "shipping" && activeModuleDef.key === "module-05") {
+        const shipmentRows = allData.shipping?.["module-02"] || [];
+        const kind = String(values.kind || "");
+        const unsettled = shipmentRows.filter((row) => !row.settlementId &&
+          (kind === "تقفيل مندوب"
+            ? String(row.courier || "") === String(values.courier || "") && ["تم التسليم","تسليم جزئي"].includes(String(row.status || ""))
+            : String(row.merchant || "") === String(values.merchant || "") && ["تم التسليم","تسليم جزئي","مرتجع"].includes(String(row.status || ""))));
+        const collectionTotal = unsettled.filter((row) => ["تم التسليم","تسليم جزئي"].includes(String(row.status || ""))).reduce((sum,row) => sum + Number(row.collectionAmount || 0),0);
+        const shippingTotal = unsettled.reduce((sum,row) => sum + Number(row.shippingFee || 0),0);
+        const returnFees = unsettled.reduce((sum,row) => sum + (row.status === "مرتجع" ? Number(row.returnFee || 0) : 0),0);
+        baseRecord.settlementShipmentIds = unsettled.map(row => row.id);
+        baseRecord.deliveredCount = unsettled.filter(row => ["تم التسليم","تسليم جزئي"].includes(String(row.status || ""))).length;
+        baseRecord.collectionTotal = collectionTotal;
+        baseRecord.shippingTotal = shippingTotal;
+        baseRecord.returnFees = returnFees;
+        if (kind === "تقفيل مندوب") {
+          const commission = Number(values.commission || 0);
+          const requiredDeposit = Math.max(0, collectionTotal - commission);
+          baseRecord.requiredDeposit = requiredDeposit;
+          baseRecord.shortage = Math.max(0, requiredDeposit - Number(values.deposited || 0));
+        } else {
+          baseRecord.netPayable = Math.max(0, collectionTotal - shippingTotal - returnFees);
+        }
+      }
+      if (selected.key === "shipping" && activeModuleDef.key === "module-02") {
+        const zone = (allData.shipping?.["module-07"] || []).find((entry) => String(entry.name || "") === String(values.region || ""));
+        if (zone) {
+          const weight = Math.max(0, Number(values.weight || 0));
+          baseRecord.shippingFee = Number(zone.shippingFee || 0) + Math.max(0, weight - 1) * Number(zone.extraWeightFee || 0);
+          baseRecord.returnFee = Number(zone.returnFee || 0);
+        }
+        baseRecord.status = String(values.status || "جديدة");
+      }
+      if (selected.key === "shipping" && activeModuleDef.key === "module-05") {
+        const collection = Number(values.collectionTotal || 0);
+        const commission = Number(values.commission || 0);
+        const deposited = Number(values.deposited || 0);
+        if (String(values.kind || "") === "تقفيل مندوب") {
+          baseRecord.requiredDeposit = Math.max(0, collection - commission);
+          baseRecord.shortage = Math.max(0, collection - commission - deposited);
+        } else if (String(values.kind || "") === "تسوية تاجر") {
+          baseRecord.netPayable = Math.max(0, collection - Number(values.shippingTotal || 0) - Number(values.returnFees || 0));
+        }
+      }
+      if (selected.key === "shipping" && activeModuleDef.key === "module-03") {
+        const trackingNo = String(values.trackingNo || "").trim();
+        const shipment = (allData.shipping?.["module-02"] || []).find((entry) => String(entry.trackingNo || "").trim() === trackingNo);
+        if (!shipment) { setMessage("امسح باركود شحنة مسجلة أو أدخل رقم تتبع صحيح."); return; }
+        if (!["جديدة","في المخزن","جاهزة للتوزيع","مؤجلة"].includes(String(shipment.status || ""))) {
+          setMessage("الشحنة غير متاحة للتوزيع بحالتها الحالية."); return;
+        }
+        if (!String(values.courier || "").trim() || !String(values.region || "").trim()) { setMessage("حدد المنطقة والمندوب قبل التوزيع."); return; }
+        await onCommit("business.record.save", { systemKey: "shipping", moduleKey: "module-02", record: {
+          ...shipment, region: String(values.region), courier: String(values.courier), status: "مع المندوب",
+          assignedAt: new Date().toISOString(), distributionId: baseRecord.id,
+          courierUsername: String(((snapshot.hrms?.employees || []).find((entry) => String(entry.name || "") === String(values.courier || "")) || {}).username || ""),
+          movementHistory: [...(Array.isArray(shipment.movementHistory) ? shipment.movementHistory as Array<Record<string, unknown>> : []), { at: new Date().toISOString(), from: String(shipment.status || ""), to: "مع المندوب", action: "توزيع على المندوب " + String(values.courier) }]
+        } });
+        baseRecord.status = "تم التوزيع";
+        baseRecord.shipmentCount = 1;
+      }
+      if (selected.key === "shipping" && activeModuleDef.key === "module-02") {
+        const merchant = (allData.shipping?.["module-06"] || []).find((entry) => String(entry.name || "") === String(values.merchant || ""));
+        if (merchant) baseRecord.merchantUsername = String(merchant.portalUsername || "");
+        const employee = (snapshot.hrms?.employees || []).find((entry) => String((entry as unknown as Record<string, unknown>).name || "") === String(values.courier || ""));
+        if (employee) baseRecord.courierUsername = String((employee as unknown as Record<string, unknown>).username || "");
+      }
+      if (selected.key === "shipping" && activeModuleDef.key === "module-06") {
+        const merchantName = String(values.name || "").trim();
+        const merchantPhone = String(values.phone || "").trim();
+        if (!merchantName) { setMessage("اسم التاجر مطلوب."); return; }
+        const linkedParty = snapshot.parties.find((party) => party.c === 1 && !party.off &&
+          (merchantPhone ? String(party.phone || "").trim() === merchantPhone : String(party.n || "").trim() === merchantName));
+        const partyId = linkedParty?.id || makeId();
+        await onCommit("party.save", { party: {
+          ...(linkedParty || {}), id: partyId, n: merchantName, phone: merchantPhone, c: 1, bal: Number(linkedParty?.bal || 0),
+          branchId, type: "تاجر", customerType: "تاجر", createdAt: linkedParty?.createdAt || new Date().toISOString()
+        } });
+        baseRecord.partyId = partyId;
+      }
       if (isBookingSystem && activeModuleDef.key === "module-03") {
         const linkedParty = snapshot.parties.find((party) => party.id === String(values.partyId || form.partyId || editing?.partyId || ""));
         if (linkedParty) {
@@ -925,6 +1064,22 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
         for (const record of records) await onCommit("business.record.save", { systemKey: dataSystemKey, moduleKey: activeModuleDef.key, record });
       } else {
         await onCommit("business.record.save", { systemKey: dataSystemKey, moduleKey: activeModuleDef.key, record: baseRecord });
+        if (selected.key === "shipping" && activeModuleDef.key === "module-05") {
+          const ids = new Set(Array.isArray(baseRecord.settlementShipmentIds) ? baseRecord.settlementShipmentIds.map(String) : []);
+          for (const shipment of allData.shipping?.["module-02"] || []) {
+            if (!ids.has(shipment.id)) continue;
+            const settlementKind = String(baseRecord.kind || "");
+            const collection = Number(baseRecord.collectionTotal || 0);
+            const share = collection > 0 && ["تم التسليم","تسليم جزئي"].includes(String(shipment.status || "")) ? Number(shipment.collectionAmount || 0) / collection : 0;
+            await onCommit("business.record.save", { systemKey: "shipping", moduleKey: "module-02", record: {
+              ...shipment, settlementId: baseRecord.id, settledAt: new Date().toISOString(),
+              ...(settlementKind === "تقفيل مندوب" ? {
+                deposited: Math.round(Number(baseRecord.deposited || 0) * share * 100) / 100,
+                commissionDeducted: Math.round(Number(baseRecord.commission || 0) * share * 100) / 100
+              } : {})
+            } });
+          }
+        }
       }
       setForm({}); setEditing(null); setOrderLines([]); setDraftItemCode(""); setCertificateToPrint(null); setOrderToPrint(null); setRecordFormOpen(false); setMessage(isBookingSystem && activeModuleDef.key === "module-06" ? "تم حفظ الحجز ومواعيده المتكررة. أصدر الفاتورة وسجّل العربون من الإجراءات لربطهما بالخزينة." : "تم حفظ السجل محليًا، وسيتم إدراجه في المزامنة تلقائيًا.");
     } catch (error) { setMessage(getUserFacingError(error, "تعذر حفظ السجل.")); }
@@ -1314,11 +1469,80 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     if (!selected || !activeModuleDef || busy) return;
     setBusy(true); setMessage("");
     try {
+      const changedAt = new Date().toISOString();
+      const nextStatus = String(action.patch.status || row.status || "");
+      const history = Array.isArray(row.movementHistory) ? row.movementHistory as Array<Record<string, unknown>> : [];
+      let postedSettlementVoucherNo = "";
+      if (selected.key === "shipping" && activeModuleDef.key === "module-05" && ["تم التوريد","تم الصرف"].includes(nextStatus)) {
+        const kind = String(row.kind || "");
+        const collection = Math.max(0, Number(row.collectionTotal || 0));
+        if (collection <= 0) throw new Error("لا يمكن ترحيل تسوية بدون تحصيل مسجل.");
+        const branchId = String(row.branchId || snapshot.branches.find((branch) => branch.primary && !branch.off)?.id || "");
+        const treasury = snapshot.treasuries.find((entry) => entry.active && (nextStatus === "تم التوريد" ? entry.receive : entry.issue) && (!branchId || entry.branchId === branchId || (entry.type === "bank" && entry.branchIds?.includes(branchId))));
+        if (!treasury) throw new Error(nextStatus === "تم التوريد" ? "لا توجد خزينة نشطة تسمح بالاستلام لهذا الفرع." : "لا توجد خزينة نشطة تسمح بالصرف لهذا الفرع.");
+        const accountIndex = treasury.type === "bank" ? 1 : treasury.type === "wallet" ? 2 : 0;
+        const cashCode = ["1101","1102","1103"][accountIndex];
+        const ensureAccount = async (code: string, name: string, parent: string) => {
+          if (!snapshot.financeAccounts.some((entry) => entry.code === code && entry.active)) {
+            await onCommit("finance.account.save", { account: { code, name, parent, active: true, branchId } });
+          }
+        };
+        await ensureAccount("2105","أمانات تحصيل الشحنات للتجار","21");
+        const lines: Array<{account:string;note:string;debit:number;credit:number}> = [];
+        if (kind === "تقفيل مندوب" && nextStatus === "تم التوريد") {
+          const commission = Math.max(0, Number(row.commission || 0));
+          const requiredDeposit = Math.max(0, collection - commission);
+          const deposited = Math.max(0, Number(row.deposited || 0));
+          if (deposited > requiredDeposit + 0.01) throw new Error("المبلغ المورد أكبر من المطلوب بعد خصم العمولة.");
+          const shortage = Math.max(0, requiredDeposit - deposited);
+          if (deposited > 0) lines.push({account:cashCode,note:"توريد مندوب شحن "+String(row.courier || ""),debit:deposited,credit:0});
+          if (commission > 0) lines.push({account:"5101",note:"عمولة مندوب شحن "+String(row.courier || ""),debit:commission,credit:0});
+          if (shortage > 0) {
+            await ensureAccount("1207","عهد وعجوزات مندوبي الشحن","12");
+            lines.push({account:"1207",note:"عجز مندوب شحن "+String(row.courier || ""),debit:shortage,credit:0});
+          }
+          lines.push({account:"2105",note:"مبالغ تحصيل مستحقة للتجار",debit:0,credit:collection});
+        } else if (kind === "تسوية تاجر" && nextStatus === "تم الصرف") {
+          const fees = Math.max(0, Number(row.shippingTotal || 0) + Number(row.returnFees || 0));
+          const net = Math.max(0, collection - fees);
+          if (Math.abs(net - Number(row.netPayable || 0)) > 0.02) throw new Error("صافي التسوية تغير؛ أعد احتساب التسوية قبل الصرف.");
+          lines.push({account:"2105",note:"تسوية مستحقات التاجر "+String(row.merchant || ""),debit:collection,credit:0});
+          if (net > 0) lines.push({account:cashCode,note:"صرف مستحقات التاجر "+String(row.merchant || ""),debit:0,credit:net});
+          if (fees > 0) lines.push({account:"4103",note:"إيراد رسوم شحن ومرتجعات",debit:0,credit:fees});
+        }
+        if (lines.length >= 2) {
+          postedSettlementVoucherNo = "SH-"+String(row.settlementNo || row.id).replace(/[^A-Za-z0-9_-]/g,"").slice(-24);
+          await onCommit("finance.entry.save", { entry: {
+            id:"shipping-journal-"+row.id,
+            no:postedSettlementVoucherNo,
+            date:today(),branchId,description:kind === "تقفيل مندوب" ? "توريد تحصيل مندوب شحن" : "صرف تسوية تاجر شحن",
+            source:"نظام الشحن",lines,total:lines.reduce((sum,line) => sum + line.debit,0),status:"تمت",createdAt:new Date().toISOString()
+          }});
+        }
+      }
       await onCommit("business.record.save", {
         systemKey: dataSystemKey,
         moduleKey: activeModuleDef.key,
-        record: { ...row, ...action.patch, updatedAt: new Date().toISOString() }
+        record: {
+          ...row, ...action.patch, updatedAt: changedAt,
+          ...(postedSettlementVoucherNo ? { voucherNo: postedSettlementVoucherNo, journalId: "shipping-journal-" + row.id } : {}),
+          ...(selected.key === "shipping" ? {
+            ...(nextStatus === "تم التسليم" || nextStatus === "تسليم جزئي" ? { deliveredAt: changedAt } : {}),
+            movementHistory: [...history, { at: changedAt, from: String(row.status || ""), to: nextStatus, action: action.label }]
+          } : {})
+        }
       });
+      if (selected.key === "shipping" && activeModuleDef.key === "module-02" && nextStatus === "مرتجع") {
+        const returnRows = allData.shipping?.["module-04"] || [];
+        if (!returnRows.some((entry) => String(entry.trackingNo || "") === String(row.trackingNo || ""))) {
+          await onCommit("business.record.save", { systemKey:"shipping", moduleKey:"module-04", record:{
+            id:"return-"+row.id,trackingNo:String(row.trackingNo || ""),merchant:String(row.merchant || ""),
+            recipient:String(row.recipient || ""),receivedAt:today(),returnFee:Number(row.returnFee || 0),
+            status:"مرتجع قيد الفحص",returnReason:String(row.returnReason || "مرتجع من المندوب"),
+            branchId:String(row.branchId || "")
+          }});
+        }
+      }
       setMessage(action.success);
     } catch (error) {
       setMessage(getUserFacingError(error, "تعذر تنفيذ الإجراء."));
@@ -1418,9 +1642,29 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
 
   return <div className="erp-workspace">
     <section className="erp-panel"><div className="erp-page-title"><div><span>{selected.english}</span><h1>{selected.name}</h1></div></div><p className="erp-muted">{selected.description}</p>{selected.note && <p className="erp-message">{selected.note}</p>}</section>
-    <section className="erp-panel"><h2>أقسام النظام</h2><div className="erp-tabs">{selected.modules.map((item) => <button type="button" key={item.key} className={"erp-tab " + (activeModule === item.key ? "active" : "")} onClick={() => { setActiveModule(item.key); setEditing(null); setForm({}); setOrderLines([]); setDraftItemCode(""); setCertificateToPrint(null); setOrderToPrint(null); setKitchenToPrint(null); setQuery(""); setMessage(""); }}>{item.label} <small>({(allData[dataSystemKey]?.[item.key] || []).length})</small></button>)}</div></section>
+    <section className="erp-panel"><h2>أقسام النظام</h2><div className="erp-tabs">{shippingAllowedModules.map((item) => <button type="button" key={item.key} className={"erp-tab " + (activeModule === item.key ? "active" : "")} onClick={() => { setActiveModule(item.key); setEditing(null); setForm({}); setOrderLines([]); setDraftItemCode(""); setCertificateToPrint(null); setOrderToPrint(null); setKitchenToPrint(null); setQuery(""); setMessage(""); }}>{item.label} <small>({(allData[dataSystemKey]?.[item.key] || []).length})</small></button>)}</div></section>
     {activeModuleDef?.key === "module-01" && <section className="erp-panel">
       <h2>ملخص النشاط</h2>
+      {selectedSystemKey === "shipping" && (() => {
+        const shipments = allData.shipping?.["module-02"] || [];
+        const todayKey = today();
+        const delivered = shipments.filter(row => row.status === "تم التسليم");
+        const withCouriers = shipments.filter(row => ["مع المندوب","تم التوزيع"].includes(String(row.status || "")));
+        const returned = shipments.filter(row => row.status === "مرتجع");
+        const unremitted = shipments.reduce((sum,row) => sum + Math.max(0, Number(row.collectionAmount || 0) - Number(row.deposited || 0) - Number(row.commissionDeducted || 0)),0);
+        const late = shipments.filter(row => row.status !== "تم التسليم" && row.status !== "مرتجع" && row.status !== "ملغاة" && String(row.createdAt || "") < todayKey);
+        const pendingMerchants = (allData.shipping?.["module-05"] || []).filter(row => row.kind === "تسوية تاجر" && !["معتمدة","تم الصرف"].includes(String(row.status || "")));
+        return <><h3>مؤشرات التشغيل اليومية</h3><div className="erp-summary-grid">
+          <article className="erp-summary"><small>شحنات النهارده</small><strong>{shipments.filter(row => String(row.createdAt || "") === todayKey).length}</strong></article>
+          <article className="erp-summary"><small>مع المناديب</small><strong>{withCouriers.length}</strong></article>
+          <article className="erp-summary"><small>تم التسليم</small><strong>{delivered.length}</strong></article>
+          <article className="erp-summary"><small>مرتجع</small><strong>{returned.length}</strong></article>
+          <article className="erp-summary"><small>تحصيل لم يورد</small><strong>{unremitted.toLocaleString("ar-EG")} {currencyLabel}</strong></article>
+        </div><h3>التنبيهات</h3><div className="erp-summary-grid">
+          <article className="erp-summary"><small>شحنات متأخرة</small><strong>{late.length}</strong></article>
+          <article className="erp-summary"><small>تجار بانتظار التسوية</small><strong>{pendingMerchants.length}</strong></article>
+        </div></>;
+      })()}
       {isBookingSystem && <section className="erp-panel">
         <h3>مؤشرات الحجوزات والتحصيل</h3>
         <div className="erp-summary-grid">
@@ -1517,6 +1761,47 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
         <button type="button" className="erp-action secondary no-print" onClick={() => void printDocument()}>طباعة التقرير</button>
       </div>
       <p className="erp-muted">تقرير مباشر من سجلات {selected.name} المحفوظة. لا تُنشأ سجلات تقارير وهمية؛ يتم احتساب النتائج من بيانات الأقسام الفعلية.</p>
+      {selected.key === "shipping" && (() => {
+        const shipments = allData.shipping?.["module-02"] || [];
+        const settlements = allData.shipping?.["module-05"] || [];
+        const delivered = shipments.filter((entry) => ["تم التسليم","تسليم جزئي"].includes(String(entry.status || "")));
+        const returned = shipments.filter((entry) => entry.status === "مرتجع");
+        const totalCollected = delivered.reduce((sum,entry) => sum + Number(entry.collectionAmount || 0),0);
+        const shippingRevenue = delivered.reduce((sum,entry) => sum + Number(entry.shippingFee || 0),0) + returned.reduce((sum,entry) => sum + Number(entry.returnFee || 0),0);
+        const unremitted = shipments.reduce((sum,entry) => sum + Math.max(0,Number(entry.collectionAmount || 0)-Number(entry.deposited || 0)-Number(entry.commissionDeducted || 0)),0);
+        const merchants = (allData.shipping?.["module-06"] || []).map((merchant) => {
+          const own = shipments.filter((entry) => String(entry.merchant || "") === String(merchant.name || ""));
+          const collected = own.filter((entry) => ["تم التسليم","تسليم جزئي"].includes(String(entry.status || ""))).reduce((sum,entry) => sum + Number(entry.collectionAmount || 0),0);
+          const fees = own.filter((entry) => ["تم التسليم","تسليم جزئي"].includes(String(entry.status || ""))).reduce((sum,entry) => sum + Number(entry.shippingFee || 0),0);
+          const returns = own.filter((entry) => entry.status === "مرتجع").reduce((sum,entry) => sum + Number(entry.returnFee || 0),0);
+          const paid = settlements.filter((entry) => entry.kind === "تسوية تاجر" && entry.status === "تم الصرف" && String(entry.merchant || "") === String(merchant.name || "")).reduce((sum,entry) => sum + Number(entry.netPayable || 0),0);
+          return {id:merchant.id,name:String(merchant.name || "—"),count:own.length,collected,fees,returns,balance:collected-fees-returns-paid};
+        });
+        const couriers = [...new Set(shipments.map((entry) => String(entry.courier || "")).filter(Boolean))].map((name) => {
+          const own = shipments.filter((entry) => String(entry.courier || "") === name);
+          return {name,count:own.length,delivered:own.filter((entry) => ["تم التسليم","تسليم جزئي"].includes(String(entry.status || ""))).length,remaining:own.reduce((sum,entry) => sum + Math.max(0,Number(entry.collectionAmount || 0)-Number(entry.deposited || 0)-Number(entry.commissionDeducted || 0)),0)};
+        });
+        return <section className="erp-panel">
+          <h3>التقرير التشغيلي والمالي للشحن</h3>
+          <div className="erp-summary-grid">
+            <article className="erp-summary"><small>إجمالي الشحنات</small><strong>{shipments.length}</strong></article>
+            <article className="erp-summary"><small>تم التسليم</small><strong>{delivered.length}</strong></article>
+            <article className="erp-summary"><small>المرتجعات</small><strong>{returned.length}</strong></article>
+            <article className="erp-summary"><small>إجمالي التحصيل</small><strong>{totalCollected.toLocaleString("ar-EG")} {currencyLabel}</strong></article>
+            <article className="erp-summary"><small>رسوم الشحن والمرتجع</small><strong>{shippingRevenue.toLocaleString("ar-EG")} {currencyLabel}</strong></article>
+            <article className="erp-summary"><small>تحصيل لم يورد</small><strong>{unremitted.toLocaleString("ar-EG")} {currencyLabel}</strong></article>
+          </div>
+          <h4>أرصدة التجار</h4><div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>التاجر</th><th>الشحنات</th><th>التحصيل</th><th>رسوم الشحن</th><th>رسوم المرتجع</th><th>الصافي المستحق</th></tr></thead><tbody>
+            {merchants.map((merchant) => <tr key={merchant.id}><td>{merchant.name}</td><td>{merchant.count}</td><td>{merchant.collected.toLocaleString("ar-EG")}</td><td>{merchant.fees.toLocaleString("ar-EG")}</td><td>{merchant.returns.toLocaleString("ar-EG")}</td><td>{merchant.balance.toLocaleString("ar-EG")} {currencyLabel}</td></tr>)}
+            {!merchants.length && <tr><td colSpan={6} className="erp-empty">لا يوجد تجار مسجلون.</td></tr>}
+          </tbody></table></div>
+          <h4>أداء المناديب</h4><div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>المندوب</th><th>الشحنات</th><th>تم التسليم</th><th>تحصيل غير مورد</th></tr></thead><tbody>
+            {couriers.map((courier) => <tr key={courier.name}><td>{courier.name}</td><td>{courier.count}</td><td>{courier.delivered}</td><td>{courier.remaining.toLocaleString("ar-EG")} {currencyLabel}</td></tr>)}
+            {!couriers.length && <tr><td colSpan={4} className="erp-empty">لا توجد شحنات موزعة على مناديب.</td></tr>}
+          </tbody></table></div>
+        </section>;
+      })()}
+
       {isBookingSystem && <section className="erp-panel">
         <h3>التقرير التشغيلي والمالي للحجوزات</h3>
         <div className="erp-form-grid no-print"><label className="erp-field"><span>من تاريخ</span><input type="date" value={reportFrom} onChange={(event) => setReportFrom(event.target.value)} /></label><label className="erp-field"><span>إلى تاريخ</span><input type="date" min={reportFrom || undefined} value={reportTo} onChange={(event) => setReportTo(event.target.value)} /></label><div className="erp-form-actions"><button type="button" className="erp-action secondary" onClick={() => { setReportFrom(""); setReportTo(""); }}>كل الفترات</button></div></div>
@@ -1581,9 +1866,54 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       <p className="erp-muted">يُحسب المبلغ من أول حقل مالي متاح في كل سجل، حسب بنية القسم؛ والسجلات بلا تاريخ لا تدخل عند تحديد فترة زمنية.</p>
     </section>}
     {activeModuleDef && activeModuleDef.key !== "module-01" && !isReportModule && <section className="erp-panel">
-      <div className="erp-page-title"><div><span>{selected.english}</span><h2>{activeModuleDef.label}</h2>{selected.key === "restaurant" && activeModuleDef.key === "module-06" && <small>تذاكر المطبخ تُنشأ تلقائيًا من الطلبات وتُدار من هذه الشاشة.</small>}</div>{isBookingSystem && activeModuleDef.key === "module-07" ? <button type="button" className="erp-action primary" onClick={() => { setSubscriptionPackageTarget(null); setSubscriptionCustomer(""); setSubscriptionPhone(""); setSubscriptionStartDate(today()); setSubscriptionEndDate(""); setRecordFormOpen(false); }}>بيع باقة</button> : !bookingReadOnlyModule && !(selected.key === "restaurant" && activeModuleDef.key === "module-06") ? <button type="button" className="erp-action primary" onClick={openNew}>إضافة سجل جديد</button> : null}</div>
+      <div className="erp-page-title"><div><span>{selected.english}</span><h2>{activeModuleDef.label}</h2>{selected.key === "restaurant" && activeModuleDef.key === "module-06" && <small>تذاكر المطبخ تُنشأ تلقائيًا من الطلبات وتُدار من هذه الشاشة.</small>}</div>{isBookingSystem && activeModuleDef.key === "module-07" ? <button type="button" className="erp-action primary" onClick={() => { setSubscriptionPackageTarget(null); setSubscriptionCustomer(""); setSubscriptionPhone(""); setSubscriptionStartDate(today()); setSubscriptionEndDate(""); setRecordFormOpen(false); }}>بيع باقة</button> : !bookingReadOnlyModule && !(selected.key === "restaurant" && activeModuleDef.key === "module-06") ? <button type="button" className="erp-action primary" onClick={openNew}>{selected.key === "shipping" && activeModuleDef.key === "module-02" ? "شحنة جديدة" : selected.key === "shipping" && activeModuleDef.key === "module-03" ? "إضافة كشف توزيع" : "إضافة سجل جديد"}</button> : null}</div>
       {message && <div className="erp-message" role="status">{message}</div>}
-      <label className="erp-field"><span>بحث داخل السجلات</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="ابحث بالاسم أو الرقم أو الحالة..." /></label>
+      {isShippingMerchant && activeModuleDef.key === "module-02" && <section className="erp-summary-grid">
+        <article className="erp-summary"><small>إجمالي شحناتك</small><strong>{shippingMerchantShipments.length}</strong></article>
+        <article className="erp-summary"><small>رصيدك المستحق</small><strong>{shippingMerchantBalance.toLocaleString("ar-EG")} {currencyLabel}</strong></article>
+        <article className="erp-summary"><small>حالة الحساب</small><strong>{shippingMerchantBalance > 0 ? "مستحق لك" : "لا توجد مستحقات"}</strong></article>
+      </section>}
+      {isShippingCourier && activeModuleDef.key === "module-02" && <section className="erp-summary-grid">
+        <article className="erp-summary"><small>شحناتك الحالية</small><strong>{filteredRows.length}</strong></article>
+        <article className="erp-summary"><small>تحصيل مطلوب توريده</small><strong>{filteredRows.filter((entry) => ["تم التسليم","تسليم جزئي"].includes(String(entry.status || ""))).reduce((sum,entry) => sum + Math.max(0,Number(entry.collectionAmount || 0)-Number(entry.deposited || 0)-Number(entry.commissionDeducted || 0)),0).toLocaleString("ar-EG")} {currencyLabel}</strong></article>
+      </section>}
+      <label className="erp-field"><span>{selected.key === "shipping" && activeModuleDef.key === "module-02" ? "بحث برقم التتبع أو موبايل المستلم" : "بحث داخل السجلات"}</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="ابحث بالاسم أو الرقم أو الحالة..." /></label>
+      {selected.key === "shipping" && activeModuleDef.key === "module-03" && <div className="erp-form-actions no-print"><button type="button" className="erp-action secondary" onClick={() => window.print()}>طباعة كشف التسليم للمناديب</button></div>}
+      {selected.key === "shipping" && activeModuleDef.key === "module-02" && <>
+        <div className="erp-form-grid no-print">
+          <label className="erp-field"><span>الحالة</span><select value={shippingFilters.status} onChange={(event) => setShippingFilters((v) => ({...v,status:event.target.value}))}><option value="">كل الحالات</option>{["جديدة","في المخزن","جاهزة للتوزيع","مع المندوب","تم التسليم","تسليم جزئي","مؤجلة","مرتجع","ملغاة"].map((v) => <option key={v}>{v}</option>)}</select></label>
+          <label className="erp-field"><span>التاجر</span><select value={shippingFilters.merchant} onChange={(event) => setShippingFilters((v) => ({...v,merchant:event.target.value}))}><option value="">كل التجار</option>{(allData.shipping?.["module-06"] || []).map((v) => <option key={v.id} value={String(v.name || "")}>{String(v.name || "")}</option>)}</select></label>
+          <label className="erp-field"><span>المندوب</span><select value={shippingFilters.courier} onChange={(event) => setShippingFilters((v) => ({...v,courier:event.target.value}))}><option value="">كل المناديب</option>{(snapshot.hrms?.employees || []).map((v) => <option key={v.id} value={String(v.name || "")}>{String(v.name || "")}</option>)}</select></label>
+          <label className="erp-field"><span>المنطقة</span><select value={shippingFilters.region} onChange={(event) => setShippingFilters((v) => ({...v,region:event.target.value}))}><option value="">كل المناطق</option>{(allData.shipping?.["module-07"] || []).map((v) => <option key={v.id} value={String(v.name || "")}>{String(v.name || "")}</option>)}</select></label>
+          <label className="erp-field"><span>من تاريخ</span><input type="date" value={shippingFilters.from} onChange={(event) => setShippingFilters((v) => ({...v,from:event.target.value}))}/></label>
+          <label className="erp-field"><span>إلى تاريخ</span><input type="date" value={shippingFilters.to} min={shippingFilters.from || undefined} onChange={(event) => setShippingFilters((v) => ({...v,to:event.target.value}))}/></label>
+        </div>
+        <div className="erp-form-actions no-print">
+          <button type="button" className="erp-action secondary" onClick={() => setShippingFilters({status:"",merchant:"",courier:"",region:"",from:"",to:""})}>مسح الفلاتر</button>
+          <label className="erp-action secondary" style={{display:"inline-flex",alignItems:"center",gap:8,cursor:"pointer"}}>استيراد Excel (CSV)<input type="file" accept=".csv,text/csv" hidden onChange={async (event) => {
+            const file = event.target.files?.[0]; event.target.value = ""; if (!file) return;
+            try {
+              const raw = await file.text(); const lines = raw.replace(/^\uFEFF/,"").split(/\r?\n/).filter((line) => line.trim());
+              if (lines.length < 2) throw new Error("الملف لا يحتوي على صفوف بيانات.");
+              const parse = (line: string) => { const out: string[] = []; let value = "", quoted = false; for (let i=0;i<line.length;i++) { const ch=line[i]; if (ch === '"' && line[i+1] === '"' && quoted) { value += '"'; i++; } else if (ch === '"') quoted=!quoted; else if (ch === ',' && !quoted) { out.push(value.trim()); value=""; } else value += ch; } out.push(value.trim()); return out; };
+              const headers = parse(lines[0]).map((v) => v.replace(/^"|"$/g,"").trim());
+              const aliases: Record<string,string> = { "رقم التتبع":"trackingNo","رقم الشحنة":"trackingNo","التاجر":"merchant","اسم التاجر":"merchant","المستلم":"recipient","اسم المستلم":"recipient","الموبايل":"recipientPhone","موبايل المستلم":"recipientPhone","المنطقة":"region","مبلغ التحصيل":"collectionAmount","التحصيل":"collectionAmount","الوزن":"weight","رسوم الشحن":"shippingFee" };
+              let imported = 0;
+              for (const line of lines.slice(1)) {
+                const cells = parse(line); const row: Record<string,string> = {};
+                headers.forEach((header,index) => { const key = aliases[header] || header; row[key] = cells[index] || ""; });
+                if (!row.recipient || !row.region) continue;
+                const trackingNo = row.trackingNo || ("SH-" + Date.now().toString().slice(-8) + "-" + imported);
+                await onCommit("business.record.save", { systemKey:"shipping", moduleKey:"module-02", record:{...row,id:makeId(),trackingNo,createdAt:today(),status:"جديدة",collectionAmount:Number(row.collectionAmount || 0),weight:Number(row.weight || 1),shippingFee:Number(row.shippingFee || 0),returnFee:0,movementHistory:[]} });
+                imported++;
+              }
+              setMessage("تم استيراد " + imported + " شحنة. راجع الأسعار والمبالغ قبل التوزيع.");
+            } catch (error) { setMessage(getUserFacingError(error,"تعذر استيراد ملف الشحن.")); }
+          }}/></label>
+          <button type="button" className="erp-action secondary" onClick={() => window.print()}>طباعة بوالص الشحن</button>
+        </div>
+      </>}
+
       {isBookingSystem && activeModuleDef.key === "module-06" && <section className="erp-panel">
         <div className="erp-page-title"><div><h3>{bookingCalendarMode === "day" ? "جدول المواعيد اليومي" : "جدول المواعيد الأسبوعي"}</h3><p className="erp-muted">عرض الحجوزات حسب اليوم والوقت ومقدم الخدمة. الأيام والساعات المتاحة تُطبق من الإعدادات.</p></div>
           <div className="erp-form-actions"><button type="button" className={"erp-action " + (bookingCalendarMode === "day" ? "primary" : "secondary")} onClick={() => setBookingCalendarMode("day")}>اليوم</button><button type="button" className={"erp-action " + (bookingCalendarMode === "week" ? "primary" : "secondary")} onClick={() => setBookingCalendarMode("week")}>الأسبوع</button><button type="button" className="erp-action secondary" onClick={() => { const date = new Date(bookingCalendarDate + "T12:00:00"); date.setDate(date.getDate()-(bookingCalendarMode === "day" ? 1 : 7)); setBookingCalendarDate(date.toLocaleDateString("en-CA")); }}>{bookingCalendarMode === "day" ? "اليوم السابق" : "الأسبوع السابق"}</button><input aria-label="تاريخ العرض" type="date" value={bookingCalendarDate} onChange={(event) => setBookingCalendarDate(event.target.value)} /><button type="button" className="erp-action secondary" onClick={() => { const date = new Date(bookingCalendarDate + "T12:00:00"); date.setDate(date.getDate()+(bookingCalendarMode === "day" ? 1 : 7)); setBookingCalendarDate(date.toLocaleDateString("en-CA")); }}>{bookingCalendarMode === "day" ? "اليوم التالي" : "الأسبوع التالي"}</button></div>
@@ -1655,6 +1985,13 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
         </section>}
         {snapshot.branches.filter((branch) => !branch.off).length > 1 && <label className="erp-field"><span>الفرع</span><select value={form.branchId || snapshot.branches.find((branch) => !branch.off)?.id || ""} onChange={(event) => setValue("branchId", event.target.value)} required><option value="">اختر الفرع</option>{snapshot.branches.filter((branch) => !branch.off).map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</select></label>}
         {activeFields.filter((field) => !(isRestaurantOrder && ["itemCode","itemName","quantity","unitPrice","total"].includes(field.key))).map((field) => <label className="erp-field" key={field.key}><span>{textOverrides[field.label] || field.label}</span>{isBookingSystem && activeModuleDef.key === "module-06" && ["paid","remaining","total","invoiceTotal"].includes(field.key) ? <input type="number" readOnly value={field.key === "total" ? Math.max(0,Number(form.price || 0)-Number(form.discount || 0)) : field.key === "invoiceTotal" ? Number(form.invoiceTotal || Math.max(0,Number(form.price || 0)-Number(form.discount || 0))) : field.key === "remaining" ? Math.max(0,Number(form.invoiceTotal || Number(form.price || 0)-Number(form.discount || 0))-Number(form.paid || 0)) : Number(form.paid || 0)} /> : field.type === "textarea" ? <textarea rows={4} value={form[field.key] || ""} onChange={(event) => setValue(field.key, event.target.value)} placeholder={field.key === "recipe" ? "مثال:\\nRICE-01:0.20\\nCHICKEN-01:0.15" : undefined} /> : selected.key === "restaurant" && activeModuleDef.key === "module-04" && field.key === "tableNo" ? <select value={form.tableNo || ""} onChange={(event) => setValue(field.key, event.target.value)}><option value="">اختر الطاولة</option>{(allData.restaurant?.["module-02"] || []).filter((table) => String(table.status || "") !== "صيانة").map((table) => <option key={table.id} value={String(table.tableNo || "")}>طاولة {String(table.tableNo || "")} · {String(table.status || "")}</option>)}</select> : isBookingSystem && field.key === "branchId" ? <select value={form.branchId || ""} onChange={(event) => setValue("branchId", event.target.value)}><option value="">اختر الفرع</option>{snapshot.branches.filter((branch) => !branch.off).map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</select> : isBookingSystem && activeModuleDef.key === "module-06" && field.key === "service" && field.options ? <select value={form.service || ""} onChange={(event) => { const name = event.target.value; const service = (allData[dataSystemKey]?.["module-05"] || []).find((entry) => String(entry.name || "") === name); const total = Number(service?.price || 0); const percent = Number(service?.depositPercent || bookingSettings.depositPercent || 0); setForm((current) => ({ ...current, service: name, duration: String(service?.duration || 30), price: String(total), depositRequired: String(service?.depositRequired === "نعم" ? Math.round(total * Math.max(0,Math.min(100,percent))) / 100 : 0) })); }}><option value="">اختر الخدمة</option>{field.options.map((option) => <option key={option} value={option}>{option}</option>)}</select> : isBookingSystem && activeModuleDef.key === "module-06" && field.key === "customer" && field.options ? <select value={form.customer || ""} onChange={(event) => { const name = event.target.value; const customer = (allData[dataSystemKey]?.["module-03"] || []).find((entry) => String(entry.name || "") === name); setForm((current) => ({ ...current, customer: name, phone: String(customer?.phone || current.phone || ""), partyId: String(customer?.partyId || "") })); }}><option value="">اختر العميل</option>{field.options.map((option) => <option key={option} value={option}>{option}</option>)}</select> : field.options ? <select value={form[field.key] || ""} onChange={(event) => setValue(field.key, event.target.value)}><option value="">اختر</option>{field.options.map((option) => <option key={option} value={option}>{option}</option>)}</select> : <input type={field.type || "text"} value={form[field.key] || ""} onChange={(event) => setValue(field.key, event.target.value)} required={field.key === activeFields[0]?.key} />}</label>)}
+        {selectedSystemKey === "shipping" && activeModuleDef.key === "module-02" && editing && <section className="erp-panel" style={{ gridColumn: "1 / -1" }}>
+          <h3>سجل حركة الشحنة</h3>
+          <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>التاريخ والوقت</th><th>من الحالة</th><th>إلى الحالة</th><th>الإجراء</th></tr></thead><tbody>
+            {(Array.isArray(editing.movementHistory) ? editing.movementHistory as Array<Record<string, unknown>> : []).slice().reverse().map((entry,index) => <tr key={String(entry.at || index)}><td>{String(entry.at || "—")}</td><td>{String(entry.from || "—")}</td><td>{String(entry.to || "—")}</td><td>{String(entry.action || "—")}</td></tr>)}
+            {!(Array.isArray(editing.movementHistory) && editing.movementHistory.length) && <tr><td colSpan={4} className="erp-empty">لا يوجد سجل حركة سابق لهذه الشحنة.</td></tr>}
+          </tbody></table></div>
+        </section>}
         <div className="erp-form-actions"><button type="button" className="erp-action secondary" disabled={busy} onClick={() => { setRecordFormOpen(false); setEditing(null); setForm({}); }}>إلغاء</button><button className="erp-action primary" disabled={busy}>{editing ? "حفظ التعديلات" : "حفظ السجل"}</button></div>
       </form></ErpModal>}
       <div className="erp-table-wrap"><table className="erp-table"><thead><tr>{visibleFields.map((field) => <th key={field.key}>{textOverrides[field.label] || field.label}</th>)}<th>الإجراءات</th></tr></thead><tbody>{filteredRows.length ? filteredRows.map((row) => <tr key={row.id}>{visibleFields.map((field) => <td key={field.key}>{String(row[field.key] ?? "—")}</td>)}<td>{isBookingSystem && activeModuleDef.key === "module-06" && <>
@@ -1670,7 +2007,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       {isBookingSystem && activeModuleDef.key === "module-11" && !row.invoiceId && <button type="button" className="erp-action primary" disabled={busy} onClick={() => void createSubscriptionInvoice(row)}>إصدار فاتورة الاشتراك</button>}
       {isBookingSystem && activeModuleDef.key === "module-11" && Boolean(row.invoiceId) && <button type="button" className="erp-action primary" disabled={busy || ["نشط","مستهلك","ملغي"].includes(String(row.status || ""))} onClick={() => openBookingPayment(row,"module-11")}>تحصيل الاشتراك</button>}
       {isBookingSystem && activeModuleDef.key === "module-11" && !["ملغي","مستهلك"].includes(String(row.status || "")) && <button type="button" className="erp-action danger" disabled={busy} onClick={() => void cancelSubscription(row)}>إلغاء الاشتراك واسترداد</button>}
-      {getSpecializedWorkflowActions(selected.key, activeModuleDef.key, row).map((action) => <button key={action.label} type="button" className="erp-action primary" disabled={busy} onClick={() => void runWorkflowAction(row, action)}>{action.label}</button>)}{getSpecializedWorkflowNextStep(selected.key, activeModuleDef.key, row) && <button type="button" className="erp-action primary" disabled={busy} onClick={() => openNextWorkflowStep(row)}>{getSpecializedWorkflowNextStep(selected.key, activeModuleDef.key, row)?.label}</button>}{selected.key === "clothing-commerce" && activeModuleDef.key === "module-02" && <button type="button" className="erp-action primary" disabled={busy || snapshot.items.some((item) => String(item.code || "").trim() === String(row.code || "").trim())} onClick={() => void syncClothingProductToCatalog(row)}>{snapshot.items.some((item) => String(item.code || "").trim() === String(row.code || "").trim()) ? "موجود في المخزون الرئيسي" : "ربط الصنف بالمخزون والفواتير"}</button>}{selected.key === "driving-school" && activeModuleDef.key === "module-10" && <button type="button" className="erp-action primary" disabled={busy} onClick={() => setCertificateToPrint(row)}>عرض الشهادة</button>}{selected.key === "restaurant" && ["module-04","module-05"].includes(activeModuleDef.key) && <button type="button" className="erp-action primary" disabled={busy} onClick={() => setOrderToPrint(row)}>طباعة الإيصال</button>}{selected.key === "restaurant" && activeModuleDef.key === "module-06" && <button type="button" className="erp-action primary" disabled={busy} onClick={() => setKitchenToPrint(row)}>طباعة تذكرة</button>}{!bookingReadOnlyModule && <><button type="button" className="erp-action secondary" disabled={busy} onClick={() => openEdit(row)}>تعديل</button> <button type="button" className="erp-action danger" disabled={busy} onClick={() => void remove(row)}>حذف</button></>}</td></tr>) : <tr><td colSpan={7} className="erp-empty">لا توجد سجلات في هذا القسم حتى الآن.</td></tr>}</tbody></table></div>
+      {selected.key === "shipping" && activeModuleDef.key === "module-02" && <button type="button" className="erp-action secondary" disabled={busy} onClick={() => openEdit(row)}>تفاصيل وسجل الحركة</button>}{getSpecializedWorkflowActions(selected.key, activeModuleDef.key, row).map((action) => <button key={action.label} type="button" className="erp-action primary" disabled={busy} onClick={() => void runWorkflowAction(row, action)}>{action.label}</button>)}{getSpecializedWorkflowNextStep(selected.key, activeModuleDef.key, row) && <button type="button" className="erp-action primary" disabled={busy} onClick={() => openNextWorkflowStep(row)}>{getSpecializedWorkflowNextStep(selected.key, activeModuleDef.key, row)?.label}</button>}{selected.key === "clothing-commerce" && activeModuleDef.key === "module-02" && <button type="button" className="erp-action primary" disabled={busy || snapshot.items.some((item) => String(item.code || "").trim() === String(row.code || "").trim())} onClick={() => void syncClothingProductToCatalog(row)}>{snapshot.items.some((item) => String(item.code || "").trim() === String(row.code || "").trim()) ? "موجود في المخزون الرئيسي" : "ربط الصنف بالمخزون والفواتير"}</button>}{selected.key === "driving-school" && activeModuleDef.key === "module-10" && <button type="button" className="erp-action primary" disabled={busy} onClick={() => setCertificateToPrint(row)}>عرض الشهادة</button>}{selected.key === "restaurant" && ["module-04","module-05"].includes(activeModuleDef.key) && <button type="button" className="erp-action primary" disabled={busy} onClick={() => setOrderToPrint(row)}>طباعة الإيصال</button>}{selected.key === "restaurant" && activeModuleDef.key === "module-06" && <button type="button" className="erp-action primary" disabled={busy} onClick={() => setKitchenToPrint(row)}>طباعة تذكرة</button>}{!bookingReadOnlyModule && <><button type="button" className="erp-action secondary" disabled={busy} onClick={() => openEdit(row)}>تعديل</button> <button type="button" className="erp-action danger" disabled={busy} onClick={() => void remove(row)}>حذف</button></>}</td></tr>) : <tr><td colSpan={7} className="erp-empty">لا توجد سجلات في هذا القسم حتى الآن.</td></tr>}</tbody></table></div>
       {selected.key === "restaurant" && kitchenToPrint && <section className="biz-kitchen-print-panel">
         <style>{`@media print{@page{size:80mm auto;margin:4mm}body *{visibility:hidden!important}.biz-kitchen-ticket,.biz-kitchen-ticket *{visibility:visible!important}.biz-kitchen-ticket{position:absolute!important;inset:0 auto auto 0!important;width:72mm!important;padding:4mm!important;background:#fff!important;color:#111!important;box-shadow:none!important}}`}</style>
         <div className="erp-form-actions no-print"><button type="button" className="erp-action primary" onClick={() => void printDocument()}>طباعة تذكرة المطبخ 80 مم</button><button type="button" className="erp-action secondary" onClick={() => setKitchenToPrint(null)}>إغلاق</button></div>
