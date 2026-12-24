@@ -23,10 +23,10 @@ export async function POST(request: Request) {
     const phone = String(body.phone || "").trim();
     const password = String(body.password || "");
 
-    if (username.length < 3 || username.length > 80 || /\\s/.test(username)) {
+    if (username.length < 3 || username.length > 80 || /\s/.test(username)) {
       return NextResponse.json({ error: "اسم المستخدم يجب أن يكون 3 أحرف على الأقل وبدون مسافات." }, { status: 400 });
     }
-    if (email && (email.length > 254 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))) {
+    if (email && (email.length > 254 || !/^[^\s@]+@[^\s@]+\\.[^\s@]+$/.test(email))) {
       return NextResponse.json({ error: "البريد الإلكتروني غير صحيح." }, { status: 400 });
     }
     if (fullName.length > 120 || phone.length > 40) {
