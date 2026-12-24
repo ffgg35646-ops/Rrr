@@ -20,6 +20,8 @@ const moduleNames = (labels: string[]): Module[] => labels.map((label, index) =>
   label
 }));
 
+const f = (key: string, label: string, type?: string, options?: string[]): Field => ({ key, label, type, options });
+
 const systems: System[] = [
   { key: "clinic", name: "نظام إدارة العيادات", english: "Clinic Management", description: "إدارة المرضى والزيارات والخدمات الطبية ومواعيد الأطباء.", modules: moduleNames(["لوحة تحكم العيادة","المرضى والملفات الطبية","الأطباء والتخصصات","حجز المواعيد والاستقبال","الكشف والتشخيص","الروشتات الطبية","التحاليل والأشعة","الفواتير والتحصيل","التأمين الطبي","التقارير الطبية والمالية"]), fields: [{key:"code",label:"كود الملف"},{key:"name",label:"اسم المريض"},{key:"phone",label:"الهاتف",type:"tel"},{key:"date",label:"التاريخ",type:"date"},{key:"doctor",label:"الطبيب"},{key:"specialty",label:"التخصص"},{key:"service",label:"الخدمة"},{key:"amount",label:"القيمة",type:"number"},{key:"status",label:"الحالة",options:["جديد","مؤكد","تم","ملغي","مدفوع","غير مدفوع"]},{key:"notes",label:"ملاحظات"}] },
   { key: "pharmacy", name: "نظام إدارة الصيدليات", english: "Pharmacy Management", description: "إدارة الأدوية والمخزون والمبيعات والمشتريات والصلاحية.", modules: moduleNames(["لوحة تحكم الصيدلية","الأدوية والتصنيفات","الباركود والبيع السريع","المخزون والتشغيلات","تواريخ الصلاحية والتنبيهات","المشتريات والموردون","المرتجعات","الوصفات الطبية","الخزينة والحسابات","تقارير المبيعات والأرباح"]), fields: [{key:"code",label:"كود الصنف"},{key:"name",label:"اسم الدواء/الصنف"},{key:"barcode",label:"الباركود"},{key:"category",label:"التصنيف"},{key:"quantity",label:"الكمية",type:"number"},{key:"expiry",label:"تاريخ الصلاحية",type:"date"},{key:"cost",label:"سعر التكلفة",type:"number"},{key:"price",label:"سعر البيع",type:"number"},{key:"supplier",label:"المورد"},{key:"status",label:"الحالة",options:["متاح","قارب على الانتهاء","منتهي","موقوف"]}] },
@@ -42,7 +44,6 @@ const systems: System[] = [
 
 ];
 
-const f = (key: string, label: string, type?: string, options?: string[]): Field => ({ key, label, type, options });
 const moduleFields: Record<string, Field[][]> = {
   clinic: [
     [], 
@@ -775,7 +776,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   return <div className="erp-workspace">
     <section className="erp-panel"><div className="erp-page-title"><div><span>{selected.english}</span><h1>{selected.name}</h1></div></div><p className="erp-muted">{selected.description}</p>{selected.note && <p className="erp-message">{selected.note}</p>}</section>
     <section className="erp-panel"><h2>أقسام النظام</h2><div className="erp-tabs">{selected.modules.map((item) => <button type="button" key={item.key} className={"erp-tab " + (activeModule === item.key ? "active" : "")} onClick={() => { setActiveModule(item.key); setEditing(null); setForm({}); setOrderLines([]); setDraftItemCode(""); setCertificateToPrint(null); setOrderToPrint(null); setKitchenToPrint(null); setQuery(""); setMessage(""); }}>{item.label} <small>({(allData[selected.key]?.[item.key] || []).length})</small></button>)}</div></section>
-    {activeModuleDef?.key === "module-01" && selected?.key !== "custom-bookings" && <section className="erp-panel">
+    {activeModuleDef?.key === "module-01" && <section className="erp-panel">
       <h2>ملخص النشاط</h2>
       <div className="erp-summary-grid">
         <article className="erp-summary"><small>فواتير المبيعات</small><strong>{domainSales.length.toLocaleString("ar-EG")}</strong><span className="erp-muted">صافي المبيعات · {salesRevenue.toLocaleString("en-US",{maximumFractionDigits:2})} {currencyLabel}</span></article>
@@ -884,7 +885,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       {liveReport.entries.length > 500 && <p className="erp-muted">يعرض التقرير أول 500 سجل. إجماليات التقرير محسوبة على جميع السجلات المطابقة.</p>}
       <p className="erp-muted">يُحسب المبلغ من أول حقل مالي متاح في كل سجل، حسب بنية القسم؛ والسجلات بلا تاريخ لا تدخل عند تحديد فترة زمنية.</p>
     </section>}
-    {activeModuleDef && (activeModuleDef.key !== "module-01" || selected?.key === "custom-bookings") && !isReportModule && <section className="erp-panel">
+    {activeModuleDef && activeModuleDef.key !== "module-01" && !isReportModule && <section className="erp-panel">
       <div className="erp-page-title"><div><span>{selected.english}</span><h2>{activeModuleDef.label}</h2>{selected.key === "restaurant" && activeModuleDef.key === "module-06" && <small>تذاكر المطبخ تُنشأ تلقائيًا من الطلبات وتُدار من هذه الشاشة.</small>}</div>{!(selected.key === "restaurant" && activeModuleDef.key === "module-06") && <button type="button" className="erp-action primary" onClick={openNew}>إضافة سجل جديد</button>}</div>
       {message && <div className="erp-message" role="status">{message}</div>}
       <label className="erp-field"><span>بحث داخل السجلات</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="ابحث بالاسم أو الرقم أو الحالة..." /></label>
