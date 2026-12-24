@@ -19,7 +19,8 @@ export async function getAccountOwner(request: Request): Promise<AccountOwnerCon
     _id: id,
     accountId: session.accountId,
     storeId: session.storeId,
-    active: { $ne: false }
+    active: { $ne: false },
+    accountBlocked: { $ne: true }
   });
   if (!user) return null;
   const role = String(user.role || "").trim().toLowerCase();
