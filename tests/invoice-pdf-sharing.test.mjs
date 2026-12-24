@@ -47,7 +47,7 @@ test("shared invoice URL serves the stored bytes as a PDF and hides them from th
 
 test("PDF export inlines CORS-readable remote images and excludes blocked remote resources", () => {
   assert.match(pdfBuilder, /inlineOrRemoveExternalImages/);
-  assert.match(pdfBuilder, /fetch\(url\.href, \{ mode: "cors", credentials: "omit" \}\)/);
+  assert.match(pdfBuilder, /fetch\(url\.href, \{ mode: sameOrigin \?/);
   assert.match(pdfBuilder, /image\.removeAttribute\("src"\)/);
   assert.match(pdfBuilder, /await inlineOrRemoveExternalImages\(clone\)/);
   assert.match(pdfBuilder, /node\.style\.backgroundImage = "none"/);
