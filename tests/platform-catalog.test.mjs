@@ -16,6 +16,16 @@ import assert from "node:assert/strict";
 import { DEFAULT_PLATFORM_CATALOG, SHARED_BUSINESS_PAGE_IDS, normalisePlatformCatalog, pageLabelForDomain, pagesForDomain, removeCustomSystem, removePageFromEverywhere, removePageFromSystem } from "../lib/platform-catalog.ts";
 import { HRMS_NAVIGATION_PAGES } from "../lib/access-control.ts";
 
+test("shipping is available as a shared workspace across business domains", () => {
+  const catalog = normalisePlatformCatalog({});
+  const shipping = catalog.systems.find(system => system.key === "shipping");
+  assert.ok(shipping);
+  assert.equal(shipping.targetPage, "نظام إدارة الشحن");
+  assert.equal(shipping.pageIds.includes("page:نظام إدارة الشحن"), true);
+  const clothing = catalog.systems.find(system => system.key === "clothing-commerce");
+  assert.equal(clothing.pageIds.includes("page:نظام إدارة الشحن"), true);
+});
+
 test("playgrounds is a built-in domain with all shared ERP pages and its own booking workspace", () => {
   const catalog = normalisePlatformCatalog({});
   const playgrounds = catalog.systems.find(system => system.key === "playgrounds");
