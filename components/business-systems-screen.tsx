@@ -1482,9 +1482,9 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
         </div>
         <h3>أداء الموارد ومقدمي الخدمة</h3>
         <p className="erp-muted">العمولات محسوبة من قواعد العمولات الحالية في RRR عند ربط المورد ببائع مسجل؛ لا يتم إنشاء قاعدة عمولة جديدة تلقائيًا.</p>
-        <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>المورد / مقدم الخدمة</th><th>عدد الحجوزات</th><th>ساعات محجوزة</th><th>ساعات متاحة</th><th>نسبة الإشغال</th></tr></thead><tbody>
-          {bookingOccupancy.map((resource) => <tr key={resource.resourceName}><td>{resource.resourceName}</td><td>{resource.bookingCount}</td><td>{(resource.bookedMinutes/60).toLocaleString("ar-EG",{maximumFractionDigits:1})}</td><td>{(resource.availableMinutes/60).toLocaleString("ar-EG",{maximumFractionDigits:1})}</td><td>{resource.occupancyPercent.toLocaleString("ar-EG",{maximumFractionDigits:1})}%</td></tr>)}
-          {!bookingOccupancy.length && <tr><td colSpan={5} className="erp-empty">لا توجد موارد أو لا توجد فترة تقرير صحيحة.</td></tr>}
+        <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>المورد / مقدم الخدمة</th><th>عدد الحجوزات</th><th>ساعات محجوزة</th><th>ساعات متاحة</th><th>نسبة الإشغال</th><th>العمولة</th></tr></thead><tbody>
+          {bookingOccupancy.map((resource) => <tr key={resource.resourceName}><td>{resource.resourceName}</td><td>{resource.bookingCount}</td><td>{(resource.bookedMinutes/60).toLocaleString("ar-EG",{maximumFractionDigits:1})}</td><td>{(resource.availableMinutes/60).toLocaleString("ar-EG",{maximumFractionDigits:1})}</td><td>{resource.occupancyPercent.toLocaleString("ar-EG",{maximumFractionDigits:1})}%</td><td>{bookingCommissionEntries.filter((entry) => entry.sellerId === snapshot.sellers.find((seller) => seller.n === String((allData["custom-bookings"]?.["module-04"] || []).find((item) => item.name === resource.resourceName)?.seller || ""))?.id).reduce((sum,entry) => sum + Number(entry.accruedAmount ?? entry.amount ?? 0),0).toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</td></tr>)}
+          {!bookingOccupancy.length && <tr><td colSpan={6} className="erp-empty">لا توجد موارد أو لا توجد فترة تقرير صحيحة.</td></tr>}
         </tbody></table></div>
         <h3>أداء الخدمات</h3>
         <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>الخدمة</th><th>عدد الحجوزات</th><th>المكتملة</th><th>الملغاة / لم يحضر</th><th>دقائق محجوزة</th></tr></thead><tbody>
