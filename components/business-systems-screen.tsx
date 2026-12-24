@@ -1444,26 +1444,34 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       <p className="erp-muted">تقرير مباشر من سجلات {selected.name} المحفوظة. لا تُنشأ سجلات تقارير وهمية؛ يتم احتساب النتائج من بيانات الأقسام الفعلية.</p>
       {selected.key === "custom-bookings" && <section className="erp-panel">
         <h3>التقرير التشغيلي والمالي للحجوزات</h3>
+        <div className="erp-form-grid no-print"><label className="erp-field"><span>من تاريخ</span><input type="date" value={reportFrom} onChange={(event) => setReportFrom(event.target.value)} /></label><label className="erp-field"><span>إلى تاريخ</span><input type="date" min={reportFrom || undefined} value={reportTo} onChange={(event) => setReportTo(event.target.value)} /></label><div className="erp-form-actions"><button type="button" className="erp-action secondary" onClick={() => { setReportFrom(""); setReportTo(""); }}>كل الفترات</button></div></div>
         <div className="erp-summary-grid">
-          <article className="erp-summary"><small>عدد الحجوزات</small><strong>{bookingRows.length}</strong></article>
+          <article className="erp-summary"><small>عدد الحجوزات خلال الفترة</small><strong>{bookingReportRows.length}</strong></article>
           <article className="erp-summary"><small>عدد العملاء</small><strong>{(allData["custom-bookings"]?.["module-03"] || []).length}</strong></article>
           <article className="erp-summary"><small>عدد الموارد</small><strong>{(allData["custom-bookings"]?.["module-04"] || []).filter((row) => row.status !== "موقوف").length}</strong></article>
           <article className="erp-summary"><small>عدد الخدمات</small><strong>{(allData["custom-bookings"]?.["module-05"] || []).filter((row) => row.status === "متاحة").length}</strong></article>
-          <article className="erp-summary"><small>قيمة الفواتير</small><strong>{bookingRevenue.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
-          <article className="erp-summary"><small>التحصيل</small><strong>{bookingCollected.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
-          <article className="erp-summary"><small>المتبقي</small><strong>{bookingOutstanding.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
+          <article className="erp-summary"><small>صافي قيمة الفواتير</small><strong>{bookingReportRevenue.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
+          <article className="erp-summary"><small>صافي التحصيل</small><strong>{bookingReportCollected.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
+          <article className="erp-summary"><small>المتبقي</small><strong>{bookingReportOutstanding.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
+          <article className="erp-summary"><small>نسبة إشغال الموارد</small><strong>{bookingOccupancyRate.toLocaleString("ar-EG",{maximumFractionDigits:1})}%</strong></article>
+          <article className="erp-summary"><small>عمولات الفترة</small><strong>{bookingReportCommission.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
           <article className="erp-summary"><small>الاشتراكات النشطة</small><strong>{(allData["custom-bookings"]?.["module-11"] || []).filter((row) => row.status === "نشط").length}</strong></article>
           <article className="erp-summary"><small>قيمة الاشتراكات</small><strong>{subscriptionRevenue.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
           <article className="erp-summary"><small>تحصيل الاشتراكات</small><strong>{subscriptionCollected.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
         </div>
         <h3>أداء الموارد ومقدمي الخدمة</h3>
         <p className="erp-muted">العمولات محسوبة من قواعد العمولات الحالية في RRR عند ربط المورد ببائع مسجل؛ لا يتم إنشاء قاعدة عمولة جديدة تلقائيًا.</p>
-        <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>المورد / مقدم الخدمة</th><th>عدد الحجوزات</th><th>المكتملة</th><th>الملغاة</th></tr></thead><tbody>
-          {(allData["custom-bookings"]?.["module-04"] || []).map((resource) => <tr key={resource.id}><td>{String(resource.name || "—")}</td><td>{bookingRows.filter((row) => row.resource === resource.name).length}</td><td>{bookingRows.filter((row) => row.resource === resource.name && row.status === "منتهي").length}</td><td>{bookingRows.filter((row) => row.resource === resource.name && row.status === "ملغي").length}</td></tr>)}
-          {!(allData["custom-bookings"]?.["module-04"] || []).length && <tr><td colSpan={4} className="erp-empty">لم يتم تعريف موارد بعد.</td></tr>}
+        <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>المورد / مقدم الخدمة</th><th>عدد الحجوزات</th><th>ساعات محجوزة</th><th>ساعات متاحة</th><th>نسبة الإشغال</th></tr></thead><tbody>
+          {bookingOccupancy.map((resource) => <tr key={resource.resourceName}><td>{resource.resourceName}</td><td>{resource.bookingCount}</td><td>{(resource.bookedMinutes/60).toLocaleString("ar-EG",{maximumFractionDigits:1})}</td><td>{(resource.availableMinutes/60).toLocaleString("ar-EG",{maximumFractionDigits:1})}</td><td>{resource.occupancyPercent.toLocaleString("ar-EG",{maximumFractionDigits:1})}%</td></tr>)}
+          {!bookingOccupancy.length && <tr><td colSpan={5} className="erp-empty">لا توجد موارد أو لا توجد فترة تقرير صحيحة.</td></tr>}
+        </tbody></table></div>
+        <h3>أداء الخدمات</h3>
+        <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>الخدمة</th><th>عدد الحجوزات</th><th>المكتملة</th><th>الملغاة / لم يحضر</th><th>دقائق محجوزة</th></tr></thead><tbody>
+          {(allData["custom-bookings"]?.["module-05"] || []).map((service) => { const related = bookingReportRows.filter((row) => row.service === service.name); return <tr key={service.id}><td>{String(service.name || "—")}</td><td>{related.length}</td><td>{related.filter((row) => row.status === "منتهي").length}</td><td>{related.filter((row) => ["ملغي","لم يحضر"].includes(String(row.status || ""))).length}</td><td>{related.reduce((sum,row) => sum + Number(row.duration || 0),0)}</td></tr>; })}
+          {!(allData["custom-bookings"]?.["module-05"] || []).length && <tr><td colSpan={5} className="erp-empty">لم يتم تعريف خدمات بعد.</td></tr>}
         </tbody></table></div>
       </section>}
-      <div className="erp-form-grid no-print">
+      <div className={"erp-form-grid no-print" + (selected.key === "custom-bookings" ? " hidden" : "")}>
         <label className="erp-field"><span>من تاريخ</span><input type="date" value={reportFrom} onChange={(event) => setReportFrom(event.target.value)} /></label>
         <label className="erp-field"><span>إلى تاريخ</span><input type="date" min={reportFrom || undefined} value={reportTo} onChange={(event) => setReportTo(event.target.value)} /></label>
         <label className="erp-field"><span>القسم</span><select value={reportSection} onChange={(event) => setReportSection(event.target.value)}>
