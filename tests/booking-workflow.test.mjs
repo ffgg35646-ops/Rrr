@@ -57,3 +57,8 @@ test("weekly and monthly recurrence generate stable calendar dates", () => {
   assert.deepEqual(buildRecurringBookingDates("2027-01-31", "شهري", 3), ["2027-01-31","2027-02-28","2027-03-31"]);
   assert.deepEqual(buildBookingCalendarWeek("2026-12-30"), ["2026-12-27","2026-12-28","2026-12-29","2026-12-30","2026-12-31","2027-01-01","2027-01-02"]);
 });
+
+test("booking slot respects business-wide hours and service resource requirements", () => {
+  assert.match(findBookingSlotIssue({ ...base, time: "08:30", settings: { workStart: "09:00", workEnd: "16:00" } }) || "", /ساعات عمل النشاط/);
+  assert.match(findBookingSlotIssue({ ...base, resource: { ...resource, kind: "طبيب" }, service: { ...service, resourceKind: "قاعة" } }) || "", /نوع المورد/);
+});
