@@ -60,9 +60,10 @@ test("invoice output consumes the selected template paper, color, visibility and
 });
 
 
-test("printed invoices reserve a visible QR placeholder without pretending it is a real tax QR", () => {
+test("printed invoices show the configured company logo instead of a QR or barcode placeholder", () => {
   const source = readFileSync(new URL("../components/invoice-management-screen.tsx", import.meta.url), "utf8");
-  assert.match(source, /rrr-invoice-paper-qr-placeholder/);
-  assert.match(source, /مكان باركود<br\/>QR الفاتورة/);
-  assert.match(source, /مكان مخصص لرمز QR الحقيقي للفاتورة/);
+  assert.match(source, /showCompany && companyLogo && <div className="rrr-invoice-paper-logo-slot"/);
+  assert.match(source, /alt="شعار الشركة أو المؤسسة"/);
+  assert.doesNotMatch(source, /rrr-invoice-paper-qr-placeholder/);
+  assert.doesNotMatch(source, /مكان باركود/);
 });
