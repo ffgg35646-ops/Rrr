@@ -707,11 +707,23 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       reportSection
     );
   }, [selected, allData, isReportModule, activeModuleDef, reportFrom, reportTo, reportSection]);
-  const setValue = (key: string, value: string) => setForm((current) => ({ ...current, [key]: value }));
+  const setValue = (key: string, value: string) => setForm((current) => {
+    const next = { ...current, [key]: value };
+    if (selectedSystemKey === "shipping" && activeModuleDef?.key === "module-02" && ["region","weight"].includes(key)) {
+      const region = (allData.shipping?.["module-07"] || []).find((entry) => String(entry.name || "") === String(next.region || ""));
+      if (region) {
+        next.shippingFee = String(Number(region.shippingFee || 0) + Math.max(0, Number(next.weight || 0) - 1) * Number(region.extraWeightFee || 0));
+        next.returnFee = String(Number(region.returnFee || 0));
+      }
+    }
+    return next;
+  });
   const openNew = () => {
     setEditing(null); setCertificateToPrint(null); setOrderToPrint(null); setKitchenToPrint(null);
     const initial = Object.fromEntries(activeFields.map((field) => [field.key, field.type === "date" ? today() : ""]));
     initial.branchId = snapshot.branches.find((branch) => !branch.off)?.id || "";
+    if (selected?.key === "shipping" && activeModuleDef?.key === "module-02") { initial.trackingNo = "SH-" + String(Date.now()).slice(-10); initial.createdAt = today(); initial.status = "جديدة"; initial.weight = "1"; }
+    if (selected?.key === "shipping" && activeModuleDef?.key === "module-03") initial.assignedAt = today();
     if (selected?.key === "clinic" && activeModuleDef?.key === "module-04") initial.status = "جديد";
     if (selected?.key === "gym" && activeModuleDef?.key === "module-04") initial.status = "نشط";
     if (selected?.key === "salon" && activeModuleDef?.key === "module-03") initial.status = "محجوز";
