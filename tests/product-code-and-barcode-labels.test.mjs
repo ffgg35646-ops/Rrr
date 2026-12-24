@@ -47,12 +47,12 @@ test("product form no longer exposes the sizes, colors and models editor and lea
 test("product categories support unlimited nested levels and reject ancestry cycles", () => {
   const workspaceSource = readFileSync(new URL("../components/erp-workspace.tsx", import.meta.url), "utf8");
   const shopSource = readFileSync(new URL("../lib/shop-data.ts", import.meta.url), "utf8");
-  assert.match(workspaceSource, /function categoryAncestors/);
-  assert.match(workspaceSource, /function categoryDescendants/);
-  assert.match(workspaceSource, /categoryAncestors\\(snapshot, name\\)\\.join\\(" \\/ " \\)/);
-  assert.match(workspaceSource, /category !== editingCategory && !categoryDescendants\\(snapshot, editingCategory\\)\\.includes\\(category\\)/);
-  assert.match(shopSource, /while \\(ancestor && !seen\\.has\\(ancestor\\)\\)/);
-  assert.match(shopSource, /ancestor === previous/);
-  assert.match(shopSource, /const removed = new Set<string>\\(\\[name\\]\\)/);
-  assert.match(shopSource, /queue\\.push\\(entry\\)/);
+  assert.ok(workspaceSource.includes("function categoryAncestors"));
+  assert.ok(workspaceSource.includes("function categoryDescendants"));
+  assert.ok(workspaceSource.includes('return categoryAncestors(snapshot, name).join(" / ");'));
+  assert.ok(workspaceSource.includes("category !== editingCategory && !categoryDescendants(snapshot, editingCategory).includes(category)"));
+  assert.ok(shopSource.includes("while (ancestor && !seen.has(ancestor))"));
+  assert.ok(shopSource.includes("ancestor === previous"));
+  assert.ok(shopSource.includes("const removed = new Set<string>([name])"));
+  assert.ok(shopSource.includes("queue.push(entry)"));
 });
