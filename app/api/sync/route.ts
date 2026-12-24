@@ -113,7 +113,7 @@ async function enforceSyncPurpose(storeId: string, side: SyncSide, clientId: str
   const mode = record?.mode || "manual";
   const ownerSide = record?.ownerSide || (mode === "auto-web" ? "web" : mode === "auto-windows" ? "windows" : null);
   const ownerClientId = String(record?.ownerClientId || "");
-  const isOwner = side === ownerSide && clientId === ownerClientId;
+  const isOwner = side === ownerSide && (clientId === ownerClientId || (side === "web" && ownerSide === "web"));
 
   if (mode === "manual") {
     // In manual mode the source uploads only after an explicit click.
@@ -133,7 +133,9 @@ async function enforceSyncPurpose(storeId: string, side: SyncSide, clientId: str
 
 async function markAutomaticRun(storeId: string, side: SyncSide, clientId: string) {
   await (await getDb()).collection<SyncModeDbRecord>("sync_modes").updateOne(
-    { _id: storeId, ownerSide: side, ownerClientId: clientId, mode: side === "web" ? "auto-web" : "auto-windows" },
+    side === "web"
+      ? { _id: storeId, ownerSide: "web", mode: "auto-web" }
+      : { _id: storeId, ownerSide: "windows", ownerClientId: clientId, mode: "auto-windows" },
     { $set: { lastRunAt: new Date() } }
   );
 }
