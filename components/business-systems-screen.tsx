@@ -304,6 +304,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   const [bookingExtraLines, setBookingExtraLines] = useState<Array<{ itemId: string; quantity: number }>>([]);
   const [bookingPaymentTarget, setBookingPaymentTarget] = useState<{ row: RecordRow; moduleKey: string } | null>(null);
   const [bookingPaymentAmount, setBookingPaymentAmount] = useState("");
+  const [bookingPaymentMethod, setBookingPaymentMethod] = useState("نقدي");
   const [bookingPaymentTreasuryId, setBookingPaymentTreasuryId] = useState("");
   const [bookingCalendarDate, setBookingCalendarDate] = useState(today());
   const [bookingCalendarMode, setBookingCalendarMode] = useState<"day" | "week">("week");
@@ -578,7 +579,8 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     .sort((a,b) => String(a.date || "").localeCompare(String(b.date || "")) || String(a.time || "").localeCompare(String(b.time || "")));
   const bookingReadOnlyModule = selected?.key === "custom-bookings" && ["module-08","module-09","module-11"].includes(activeModuleDef?.key || "");
   const bookingPaymentBranch = bookingPaymentTarget ? bookingBranchId(bookingPaymentTarget.row) : "";
-  const bookingPaymentTreasuries = snapshot.treasuries.filter((entry) => entry.active && entry.receive && (!bookingPaymentBranch || entry.branchId === bookingPaymentBranch));
+  const bookingPaymentExpectedType = bookingPaymentMethod === "نقدي" ? "cash" : bookingPaymentMethod === "محفظة" ? "wallet" : "bank";
+  const bookingPaymentTreasuries = snapshot.treasuries.filter((entry) => entry.active && entry.receive && entry.type === bookingPaymentExpectedType && (!bookingPaymentBranch || entry.branchId === bookingPaymentBranch));
 
   const isReportModule = Boolean(activeModuleDef && /تقارير|التقارير/.test(activeModuleDef.label));
   const liveReport = useMemo(() => {
@@ -857,6 +859,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     setBookingPaymentTarget({ row, moduleKey });
     setBookingPaymentAmount(due.toFixed(2));
     setBookingPaymentTreasuryId(treasury?.id || "");
+    setBookingPaymentMethod(treasury?.type === "bank" ? "تحويل" : treasury?.type === "wallet" ? "محفظة" : "نقدي");
   };
   const submitBookingPayment = async () => {
     if (!bookingPaymentTarget || busy) return;
@@ -866,6 +869,8 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     const treasury = snapshot.treasuries.find((entry) => entry.id === bookingPaymentTreasuryId && entry.active && entry.receive && entry.branchId === String(invoice?.branchId || bookingBranchId(row)));
     if (!invoice || invoice.pay !== -1 || !Number.isFinite(amount) || amount <= 0 || amount > Number(invoice.total || 0) - bookingPaidAmount(invoice) + 0.009) { setMessage("راجع الفاتورة والمبلغ؛ يجب ألا يتجاوز التحصيل المتبقي."); return; }
     if (!treasury) { setMessage("اختر خزينة أو حسابًا نشطًا يسمح بالاستلام في فرع الحجز."); return; }
+    const expectedType = bookingPaymentMethod === "نقدي" ? "cash" : bookingPaymentMethod === "محفظة" ? "wallet" : "bank";
+    if (treasury.type !== expectedType) { setMessage("طريقة الدفع لا تتوافق مع نوع الخزينة أو الحساب المختار."); return; }
     const account = treasury.type === "bank" ? 1 : treasury.type === "wallet" ? 2 : 0;
     const voucherId = makeId();
     setBusy(true);
@@ -880,7 +885,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       await onCommit("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-08", record: {
         id: makeId(), branchId: String(invoice.branchId || bookingBranchId(row)), bookingNo: String(row.bookingNo || row.subscriptionNo || ""), customer: String(row.customer || ""),
         date: today(), amount, kind: moduleKey === "module-11" ? "اشتراك" : bookingPaidAmount(invoice) === 0 ? "عربون" : "دفعة",
-        method: treasury.type === "bank" ? "تحويل" : treasury.type === "wallet" ? "محفظة" : "نقدي",
+        method: bookingPaymentMethod,
         account: treasury.name, reference: voucherId, invoiceId: invoice.id, partyId: invoice.partyId,
         createdAt: new Date().toISOString()
       } });
@@ -1459,6 +1464,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       {bookingPaymentTarget && <ErpModal title="تسجيل عربون / دفعة حجز" description="سيتم إنشاء سند قبض فعلي وتوزيعه على فاتورة الحجز وتحديث حساب العميل والخزينة." onClose={() => { if (!busy) setBookingPaymentTarget(null); }} wide>
         <div className="erp-form-grid">
           <label className="erp-field"><span>المبلغ</span><input type="number" min="0.01" step="0.01" value={bookingPaymentAmount} onChange={(event) => setBookingPaymentAmount(event.target.value)} /></label>
+          <label className="erp-field"><span>طريقة الدفع</span><select value={bookingPaymentMethod} onChange={(event) => { setBookingPaymentMethod(event.target.value); setBookingPaymentTreasuryId(""); }}><option value="نقدي">نقدي</option><option value="بطاقة">بطاقة</option><option value="تحويل">تحويل</option><option value="محفظة">محفظة</option></select></label>
           <label className="erp-field"><span>الخزينة / الحساب المستلم</span><select value={bookingPaymentTreasuryId} onChange={(event) => setBookingPaymentTreasuryId(event.target.value)}><option value="">اختر الحساب</option>{bookingPaymentTreasuries.map((treasury) => <option key={treasury.id} value={treasury.id}>{treasury.name} · {treasury.type === "bank" ? "بنك" : treasury.type === "wallet" ? "محفظة" : "خزينة"}</option>)}</select></label>
         </div>
         {!bookingPaymentTreasuries.length && <p className="erp-message">لا توجد خزينة أو حساب نشط يسمح بالاستلام في فرع هذا الحجز. أضف الحساب من إعدادات الخزينة أولًا.</p>}
