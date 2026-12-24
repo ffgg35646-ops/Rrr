@@ -900,6 +900,30 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       }
       const baseRecord: Record<string, unknown> = { ...(editing || {}), ...values, id: editing?.id || makeId(), createdAt: editing?.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() };
       baseRecord.branchId = branchId;
+      if (selected.key === "shipping" && activeModuleDef.key === "module-05") {
+        const shipmentRows = allData.shipping?.["module-02"] || [];
+        const kind = String(values.kind || "");
+        const unsettled = shipmentRows.filter((row) => !row.settlementId &&
+          (kind === "تقفيل مندوب"
+            ? String(row.courier || "") === String(values.courier || "") && ["تم التسليم","تسليم جزئي"].includes(String(row.status || ""))
+            : String(row.merchant || "") === String(values.merchant || "") && ["تم التسليم","تسليم جزئي","مرتجع"].includes(String(row.status || ""))));
+        const collectionTotal = unsettled.reduce((sum,row) => sum + Number(row.collectionAmount || 0),0);
+        const shippingTotal = unsettled.reduce((sum,row) => sum + Number(row.shippingFee || 0),0);
+        const returnFees = unsettled.reduce((sum,row) => sum + (row.status === "مرتجع" ? Number(row.returnFee || 0) : 0),0);
+        baseRecord.settlementShipmentIds = unsettled.map(row => row.id);
+        baseRecord.deliveredCount = unsettled.filter(row => ["تم التسليم","تسليم جزئي"].includes(String(row.status || ""))).length;
+        baseRecord.collectionTotal = collectionTotal;
+        baseRecord.shippingTotal = shippingTotal;
+        baseRecord.returnFees = returnFees;
+        if (kind === "تقفيل مندوب") {
+          const commission = Number(values.commission || 0);
+          const requiredDeposit = Math.max(0, collectionTotal - commission);
+          baseRecord.requiredDeposit = requiredDeposit;
+          baseRecord.shortage = Math.max(0, requiredDeposit - Number(values.deposited || 0));
+        } else {
+          baseRecord.netPayable = Math.max(0, collectionTotal - shippingTotal - returnFees);
+        }
+      }
       if (selected.key === "shipping" && activeModuleDef.key === "module-02") {
         const zone = (allData.shipping?.["module-07"] || []).find((entry) => String(entry.name || "") === String(values.region || ""));
         if (zone) {
@@ -992,6 +1016,13 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
         for (const record of records) await onCommit("business.record.save", { systemKey: dataSystemKey, moduleKey: activeModuleDef.key, record });
       } else {
         await onCommit("business.record.save", { systemKey: dataSystemKey, moduleKey: activeModuleDef.key, record: baseRecord });
+        if (selected.key === "shipping" && activeModuleDef.key === "module-05") {
+          const ids = new Set(Array.isArray(baseRecord.settlementShipmentIds) ? baseRecord.settlementShipmentIds.map(String) : []);
+          for (const shipment of allData.shipping?.["module-02"] || []) {
+            if (!ids.has(shipment.id)) continue;
+            await onCommit("business.record.save", { systemKey: "shipping", moduleKey: "module-02", record: { ...shipment, settlementId: baseRecord.id, settledAt: new Date().toISOString() } });
+          }
+        }
       }
       setForm({}); setEditing(null); setOrderLines([]); setDraftItemCode(""); setCertificateToPrint(null); setOrderToPrint(null); setRecordFormOpen(false); setMessage(isBookingSystem && activeModuleDef.key === "module-06" ? "تم حفظ الحجز ومواعيده المتكررة. أصدر الفاتورة وسجّل العربون من الإجراءات لربطهما بالخزينة." : "تم حفظ السجل محليًا، وسيتم إدراجه في المزامنة تلقائيًا.");
     } catch (error) { setMessage(getUserFacingError(error, "تعذر حفظ السجل.")); }
