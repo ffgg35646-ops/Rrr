@@ -40,7 +40,7 @@ const systems: System[] = [
   { key: "farms", name: "نظام إدارة المزارع", english: "Farm Management", description: "إدارة الأراضي والمحاصيل ودورات الزراعة والري والمستلزمات والحصاد والعمالة.", modules: moduleNames(["لوحة المزرعة","الأراضي والحقول","المحاصيل","دورات الزراعة والعمليات","الري والتسميد","المستلزمات الزراعية","الحصاد والإنتاج","المبيعات والمشتريات","العمالة والمصروفات","التقارير"]), fields: [{key:"code",label:"الكود"},{key:"name",label:"الاسم"},{key:"field",label:"الحقل/الأرض"},{key:"crop",label:"المحصول"},{key:"area",label:"المساحة"},{key:"date",label:"التاريخ",type:"date"},{key:"quantity",label:"الكمية",type:"number"},{key:"cost",label:"التكلفة",type:"number"},{key:"status",label:"الحالة",options:["مخطط","قيد التنفيذ","مكتمل","مؤجل"]}] },
   { key: "factories", name: "نظام إدارة المصانع", english: "Factory Management", description: "إدارة المنتجات والخامات وأوامر التصنيع ومراحل الإنتاج والجودة والصيانة والتكاليف.", modules: moduleNames(["لوحة المصنع","المنتجات وخطوط الإنتاج","الخامات والمواد الخام","أوامر التصنيع","مراحل الإنتاج والتشغيل","الجودة والفحص","الصيانة والأعطال","المخازن","الورديات والعمالة","التكاليف والتقارير"]), fields: [{key:"code",label:"الكود"},{key:"name",label:"المنتج/الخامة"},{key:"quantity",label:"الكمية",type:"number"},{key:"unit",label:"الوحدة"},{key:"productionOrder",label:"أمر التصنيع"},{key:"line",label:"خط الإنتاج"},{key:"date",label:"التاريخ",type:"date"},{key:"cost",label:"التكلفة",type:"number"},{key:"status",label:"الحالة",options:["جديد","قيد التشغيل","مكتمل","موقوف","مرفوض"]}] },
   { key: "commerce-operations", name: "إدارة التجارة والتشغيل", english: "Commerce Operations", description: "إدارة التوصيل والشحن والمسوقين والولاء والعروض وخدمة العملاء وتسويات التشغيل.", modules: moduleNames(["لوحة متابعة التجارة والتشغيل","مناديب التوصيل","شركات الشحن","المحافظات والمدن والمناطق","طلبات التوصيل والشحن","تسويات مناديب التوصيل","تسويات شركات الشحن","المسوقون بالعمولة","أهداف المسوقين على الأصناف","تسوية عمولات المسوقين","حركات نقاط الولاء","العروض والخصومات والبونص","كوبونات الخصم","شرائح الأسعار حسب الكمية","الشركات المنتجة","شكاوى وخدمة العملاء","متابعة العميل بعد الطلب","الأصناف الراكدة والنافدة","الجرد الجزئي والكلي","توزيع تكاليف المشتريات","مشتريات الموظفين وخصوماتهم","المنتجات المفضلة للموردين","طلبات استبدال الأصناف","تجميعات المنتجات"]), fields: [{key:"name",label:"الاسم"},{key:"code",label:"الكود"},{key:"date",label:"التاريخ",type:"date"},{key:"status",label:"الحالة"}] },
-  { key: "custom-bookings", name: "الحجوزات", english: "Bookings", description: "إدارة إعدادات الحجز والعملاء والموارد والخدمات والمواعيد والاشتراكات والتحصيل.", modules: moduleNames(["ملخص الحجوزات","إعدادات الحجز","العملاء","الموارد ومقدمو الخدمة","الخدمات والأسعار","جدول الحجوزات","الباقات والاشتراكات","المدفوعات والعربون","الإلغاء والاسترداد","تقارير الحجوزات"]), fields: [f("customer","اسم العميل"),f("phone","الهاتف","tel"),f("service","الخدمة"),f("description","وصف الحجز","textarea"),f("date","تاريخ الحجز","date"),f("time","وقت الحجز","time"),f("duration","المدة بالدقائق","number"),f("price","السعر","number"),f("discount","الخصم","number"),f("paid","المدفوع","number"),f("total","الإجمالي","number"),f("remaining","المتبقي","number"),f("paymentMethod","طريقة الدفع","select",["نقدي","بطاقة","تحويل","محفظة"]),f("status","الحالة","select",["مبدئي","مؤكد","حضر","منتهي","مؤجل","ملغي","لم يحضر"])] },
+  { key: "custom-bookings", name: "الحجوزات", english: "Bookings", description: "إدارة إعدادات الحجز والعملاء والموارد والخدمات والمواعيد والاشتراكات والتحصيل.", modules: moduleNames(["ملخص الحجوزات","إعدادات الحجز","العملاء","الموارد ومقدمو الخدمة","الخدمات والأسعار","جدول الحجوزات","الباقات","المدفوعات والعربون","الإلغاء والاسترداد","تقارير الحجوزات","اشتراكات العملاء"]), fields: [f("customer","اسم العميل"),f("phone","الهاتف","tel"),f("service","الخدمة"),f("description","وصف الحجز","textarea"),f("date","تاريخ الحجز","date"),f("time","وقت الحجز","time"),f("duration","المدة بالدقائق","number"),f("price","السعر","number"),f("discount","الخصم","number"),f("paid","المدفوع","number"),f("total","الإجمالي","number"),f("remaining","المتبقي","number"),f("paymentMethod","طريقة الدفع","select",["نقدي","بطاقة","تحويل","محفظة"]),f("status","الحالة","select",["مبدئي","مؤكد","حضر","منتهي","مؤجل","ملغي","لم يحضر"])] },
 
 ];
 
@@ -254,13 +254,14 @@ const moduleFields: Record<string, Field[][]> = {
     [],
     [f("businessType","نوع النشاط"),f("customerLabel","مسمى العميل"),f("resourceLabel","مسمى مقدم الخدمة/المورد"),f("serviceLabel","مسمى الخدمة"),f("workStart","بداية العمل","time"),f("workEnd","نهاية العمل","time"),f("workingDays","أيام العمل"),f("holidays","الإجازات والتواريخ المغلقة","textarea"),f("depositPercent","نسبة العربون الافتراضية","number"),f("cancellationPolicy","سياسة الإلغاء والاسترداد","textarea"),f("slotBuffer","فاصل بين المواعيد بالدقائق","number")],
     [f("customerNo","كود العميل"),f("name","اسم العميل"),f("phone","الهاتف","tel"),f("email","البريد الإلكتروني","email"),f("address","العنوان"),f("notes","ملاحظات","textarea"),f("status","الحالة","select",["نشط","موقوف"])],
-    [f("resourceNo","كود المورد/المقدم"),f("name","اسم المورد/مقدم الخدمة"),f("kind","نوع المورد"),f("phone","الهاتف","tel"),f("capacity","السعة المتاحة","number"),f("workingDays","أيام العمل"),f("workStart","بداية الدوام","time"),f("workEnd","نهاية الدوام","time"),f("breaks","فترات الراحة","textarea"),f("status","الحالة","select",["نشط","موقوف"])],
+    [f("resourceNo","كود المورد/المقدم"),f("name","اسم المورد/مقدم الخدمة"),f("kind","نوع المورد"),f("phone","الهاتف","tel"),f("seller","البائع المسؤول عن العمولة"),f("capacity","السعة المتاحة","number"),f("workingDays","أيام العمل"),f("workStart","بداية الدوام","time"),f("workEnd","نهاية الدوام","time"),f("breaks","فترات الراحة (كل فترة HH:MM-HH:MM)","textarea"),f("status","الحالة","select",["نشط","موقوف"])],
     [f("serviceCode","كود الخدمة"),f("name","اسم الخدمة"),f("category","التصنيف"),f("duration","المدة بالدقائق","number"),f("price","السعر","number"),f("capacity","السعة لكل موعد","number"),f("depositRequired","يتطلب عربون","select",["نعم","لا"]),f("depositPercent","نسبة العربون","number"),f("resourceKind","نوع المورد المطلوب"),f("status","الحالة","select",["متاحة","موقوفة"])],
-    [f("bookingNo","رقم الحجز"),f("customer","العميل"),f("phone","الهاتف","tel"),f("service","الخدمة"),f("resource","المورد/مقدم الخدمة"),f("date","تاريخ الحجز","date"),f("time","وقت الحجز","time"),f("duration","المدة بالدقائق","number"),f("price","السعر","number"),f("discount","الخصم","number"),f("depositRequired","العربون المطلوب","number"),f("paid","المدفوع","number"),f("total","الإجمالي","number"),f("remaining","المتبقي","number"),f("status","الحالة","select",["مبدئي","مؤكد","حضر","منتهي","مؤجل","ملغي","لم يحضر"]),f("notes","ملاحظات","textarea")],
+    [f("bookingNo","رقم الحجز"),f("customer","العميل"),f("phone","الهاتف","tel"),f("service","الخدمة"),f("resource","المورد/مقدم الخدمة"),f("subscription","اشتراك العميل"),f("date","تاريخ الحجز","date"),f("time","وقت الحجز","time"),f("duration","المدة بالدقائق","number"),f("price","السعر","number"),f("discount","الخصم","number"),f("depositRequired","العربون المطلوب","number"),f("paid","المدفوع","number"),f("total","الإجمالي","number"),f("remaining","المتبقي","number"),f("repeatPattern","تكرار الحجز","select",["مرة واحدة","أسبوعي","شهري"]),f("repeatCount","عدد المواعيد المتكررة","number"),f("status","الحالة","select",["مبدئي","مؤكد","حضر","منتهي","مؤجل","ملغي","لم يحضر"]),f("notes","ملاحظات","textarea")],
     [f("packageCode","كود الباقة"),f("name","اسم الباقة"),f("service","الخدمة"),f("sessions","عدد الجلسات","number"),f("price","سعر الباقة","number"),f("validityDays","مدة الصلاحية بالأيام","number"),f("status","الحالة","select",["متاحة","موقوفة"])],
     [f("bookingNo","رقم الحجز"),f("customer","العميل"),f("date","تاريخ التحصيل","date"),f("amount","المبلغ","number"),f("kind","نوع الدفعة","select",["عربون","دفعة","استكمال","اشتراك"]),f("method","طريقة الدفع","select",["نقدي","بطاقة","تحويل","محفظة"]),f("account","الحساب/الخزينة"),f("reference","مرجع سند القبض"),f("notes","ملاحظات")],
     [f("bookingNo","رقم الحجز"),f("customer","العميل"),f("date","تاريخ الطلب","date"),f("reason","سبب الإلغاء/الاسترداد","textarea"),f("refundAmount","مبلغ الاسترداد","number"),f("refundMethod","طريقة الاسترداد","select",["نقدي","بطاقة","تحويل","محفظة"]),f("voucherNo","رقم سند الصرف"),f("status","الحالة","select",["طلب","معتمد","مسترد","مرفوض"])],
-    [f("from","من تاريخ","date"),f("to","إلى تاريخ","date"),f("resource","المورد"),f("service","الخدمة"),f("status","الحالة")]
+    [f("from","من تاريخ","date"),f("to","إلى تاريخ","date"),f("resource","المورد"),f("service","الخدمة"),f("status","الحالة")],
+    [f("subscriptionNo","رقم الاشتراك"),f("customer","العميل"),f("phone","الهاتف","tel"),f("package","الباقة"),f("service","الخدمة"),f("partyId","رقم حساب العميل"),f("invoiceId","الفاتورة المرتبطة"),f("price","قيمة الاشتراك","number"),f("totalSessions","إجمالي الجلسات","number"),f("remainingSessions","الجلسات المتبقية","number"),f("startDate","بداية الاشتراك","date"),f("endDate","نهاية الاشتراك","date"),f("status","الحالة","select",["غير مسدد","نشط","منتهي","مستهلك","ملغي"])]
   ],
 };
 const EMPTY_ROWS: RecordRow[] = [];
@@ -333,8 +334,9 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       "module-08": { memberNo:["module-02","memberNo"] }
     },
     "custom-bookings": {
-      "module-06": { customer:["module-03","name"], service:["module-05","name"], resource:["module-04","name"] },
+      "module-06": { customer:["module-03","name"], service:["module-05","name"], resource:["module-04","name"], subscription:["module-11","subscriptionNo"] },
       "module-07": { service:["module-05","name"] },
+      "module-11": { customer:["module-03","name"], package:["module-07","name"], service:["module-05","name"] },
       "module-08": { customer:["module-03","name"], bookingNo:["module-06","bookingNo"] },
       "module-09": { customer:["module-03","name"], bookingNo:["module-06","bookingNo"] }
     },
@@ -394,7 +396,10 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   const baseActiveFields = selected && moduleIndex >= 0 ? (moduleFields[selected.key]?.[moduleIndex] || selected.fields) : [];
   const activeFields = selected && activeModuleDef ? baseActiveFields.map((field) => {
     const reference = dynamicFieldRefs[selected.key]?.[activeModuleDef.key]?.[field.key];
-    if (!reference) return field;
+    if (!reference) {
+      if (selected.key === "custom-bookings" && activeModuleDef.key === "module-04" && field.key === "seller") return { ...field, options: snapshot.sellers.filter((seller) => !seller.off).map((seller) => seller.n) };
+      return field;
+    }
     const options = (allData[selected.key]?.[reference[0]] || [])
       .map((row) => String(row[reference[1]] || "").trim()).filter(Boolean);
     return options.length ? { ...field, options: [...new Set(options)] } : field;
@@ -549,6 +554,8 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     if (selected?.key === "custom-bookings" && activeModuleDef?.key === "module-03") initial.status = "نشط";
     if (selected?.key === "custom-bookings" && activeModuleDef?.key === "module-04") { initial.capacity = "1"; initial.status = "نشط"; }
     if (selected?.key === "custom-bookings" && activeModuleDef?.key === "module-05") { initial.duration = "30"; initial.capacity = "1"; initial.status = "متاحة"; }
+    if (selected?.key === "custom-bookings" && activeModuleDef?.key === "module-06") { initial.repeatPattern = "مرة واحدة"; initial.repeatCount = "1"; }
+    if (selected?.key === "custom-bookings" && activeModuleDef?.key === "module-11") { initial.subscriptionNo = "SUB-" + String(Date.now()).slice(-8); initial.remainingSessions = "0"; initial.totalSessions = "0"; initial.status = "غير مسدد"; }
     if (selected?.key === "clinic" && activeModuleDef?.key === "module-07") initial.status = "مطلوب";
     if (selected?.key === "flight-booking" && activeModuleDef?.key === "module-03") initial.status = "طلب جديد";
     if (selected?.key === "flight-booking" && activeModuleDef?.key === "module-04") initial.status = "طلب";
@@ -604,15 +611,27 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       if (!service || !resource) { setMessage("اختر خدمة وموردًا/مقدم خدمة معرفين مسبقًا."); return; }
       if (startMinutes < 0 || !Number.isFinite(duration) || duration <= 0) { setMessage("أدخل وقتًا ومدة صحيحة للحجز."); return; }
       const resourceStart = String(resource.workStart || "00:00"), resourceEnd = String(resource.workEnd || "23:59");
-      if (start < resourceStart || endMinutes > Number(resourceEnd.slice(0,2))*60 + Number(resourceEnd.slice(3,5))) { setMessage("الموعد خارج ساعات عمل المورد/مقدم الخدمة."); return; }
-      const overlaps = [...(allData["custom-bookings"]?.["module-06"] || []), ...(allData["custom-bookings"]?.["module-01"] || [])].some((item) => {
-        if (item.id === editing?.id || String(item.date || "") !== String(form.date || "") || String(item.resource || "") !== String(form.resource || "") || ["ملغي","مرفوض"].includes(String(item.status || ""))) return false;
+      const endOfDay = (value: string) => Number(value.slice(0,2))*60 + Number(value.slice(3,5));
+      if (start < resourceStart || endMinutes > endOfDay(resourceEnd)) { setMessage("الموعد خارج ساعات عمل المورد/مقدم الخدمة."); return; }
+      const settings = (allData["custom-bookings"]?.["module-02"] || [])[0] || {};
+      const dateValue = new Date(String(form.date || "") + "T12:00:00");
+      const dayNames = ["الأحد","الإثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
+      const configuredDays = String(resource.workingDays || settings.workingDays || "").split(/[،,\n]/).map((value) => value.trim()).filter(Boolean);
+      const holidays = String(settings.holidays || "").split(/[،,\s\n]+/).map((value) => value.trim()).filter(Boolean);
+      if (holidays.includes(String(form.date || ""))) { setMessage("هذا التاريخ محدد كإجازة أو يوم مغلق في إعدادات الحجز."); return; }
+      if (configuredDays.length && !configuredDays.includes(dayNames[dateValue.getDay()]) && !configuredDays.includes(String(dateValue.getDay()))) { setMessage("المورد/مقدم الخدمة لا يعمل في هذا اليوم."); return; }
+      const breaks = String(resource.breaks || "").split(/[،,\n]+/).map((value) => value.trim()).filter(Boolean);
+      if (breaks.some((period) => { const match = period.match(/^(\d{2}:\d{2})\s*-\s*(\d{2}:\d{2})$/); return Boolean(match && startMinutes < endOfDay(match[2]) && endMinutes > endOfDay(match[1])); })) { setMessage("الموعد يتعارض مع فترة راحة المورد/مقدم الخدمة."); return; }
+      const buffer = Math.max(0, Number(settings.slotBuffer || 0));
+      const concurrent = [...(allData["custom-bookings"]?.["module-06"] || []), ...(allData["custom-bookings"]?.["module-01"] || [])].filter((item) => {
+        if (item.id === editing?.id || String(item.date || "") !== String(form.date || "") || String(item.resource || "") !== String(form.resource || "") || ["ملغي","لم يحضر","مرفوض"].includes(String(item.status || ""))) return false;
         const otherStart = String(item.time || "");
         const otherMinutes = Number(otherStart.slice(0,2))*60 + Number(otherStart.slice(3,5));
-        const otherEnd = otherMinutes + Math.max(1, Number(item.duration || 30));
-        return startMinutes < otherEnd && otherMinutes < endMinutes;
+        const otherEnd = otherMinutes + Math.max(1, Number(item.duration || 30)) + buffer;
+        return startMinutes < otherEnd && otherMinutes < endMinutes + buffer;
       });
-      if (overlaps) { setMessage("هذا المورد لديه حجز متداخل في نفس الفترة. اختر وقتًا آخر."); return; }
+      const capacity = Math.max(1, Math.min(Number(resource.capacity || 1), Number(service.capacity || resource.capacity || 1)));
+      if (concurrent.length >= capacity) { setMessage("السعة المتاحة لهذا المورد ممتلئة في الفترة المحددة."); return; }
       const requestedDeposit = Number(form.depositRequired || 0);
       if (requestedDeposit < 0 || requestedDeposit > Number(form.price || service.price || 0)) { setMessage("قيمة العربون يجب ألا تتجاوز سعر الخدمة."); return; }
     }
