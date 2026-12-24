@@ -23,7 +23,7 @@ const uid = () => "menu-" + Math.random().toString(36).slice(2,10);
 
 export default function DigitalCommerceScreen({ snapshot, authSession }: { snapshot: ShopSnapshot; authSession?: AuthSession }) {
  const currencyCode=String(snapshot.systemSettings.preferences?.baseCurrency||"EGP");
- const money=(value:number)=>formatMoney(value,currencyCode);
+ const money=(value:number)=>formatMoney(value, currencyCode);
  const defaultBranchId=snapshot.branches.find(b=>b.primary&&!b.off)?.id||snapshot.branches.find(b=>!b.off)?.id||"";
  const [config,setConfig]=useState<MenuConfig>({...empty,title:snapshot.name||"المنيو",branchId:defaultBranchId});
  const [orders,setOrders]=useState<Order[]>([]);const [analytics,setAnalytics]=useState<Analytics|null>(null);const [driverDrafts,setDriverDrafts]=useState<Record<string,string>>({});const [view,setView]=useState("all");const [knownOrderIds,setKnownOrderIds]=useState<string[]>([]);const [knownStatuses,setKnownStatuses]=useState<Record<string,string>>({});
