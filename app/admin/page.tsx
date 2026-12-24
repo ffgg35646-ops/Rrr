@@ -22,7 +22,7 @@ type Device = {
   blockedReason: string;
   userAgent: string;
 };
-type ManagedAccount = { accountId: string; storeId: string; blocked: boolean; ownerName: string; admins: Array<{id:string;username:string;fullName:string;email:string;role:string;active:boolean}>; createdAt: string | null };
+type ManagedAccount = { accountId: string; storeId: string; blocked: boolean; ownerName: string; admins: Array<{id:string;username:string;fullName:string;email:string;phone:string;role:string;active:boolean;createdAt:string|null}>; createdAt: string | null };
 type CodeRecord = {
   id: string;
   lastFour: string;
@@ -872,7 +872,7 @@ export default function OwnerAdminPage() {
                 </div>
                 <div style={{display:"grid",gap:8}}>
                   {account.admins.map(admin => <div key={admin.id} style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8,flexWrap:"wrap",padding:10,background:"#faf8fd",borderRadius:9}}>
-                    <span><b>{admin.fullName || admin.username}</b><small style={{display:"block",color:"#718096"}}>@{admin.username} {admin.email ? "· "+admin.email : ""}</small></span>
+                    <span style={{display:"grid",gap:4,minWidth:240,flex:"1 1 300px"}}><b>{admin.fullName || admin.username}</b><small style={{color:"#718096",direction:"ltr",textAlign:"right"}}>@{admin.username}</small><small style={{color:"#718096"}}>البريد الإلكتروني: {admin.email || "غير مسجل"}</small><small style={{color:"#718096"}}>رقم الهاتف: {admin.phone || "غير مسجل"}</small><small style={{color:"#718096"}}>الصلاحية: {admin.role}</small><small style={{color:"#718096"}}>تاريخ التسجيل: {admin.createdAt ? dateText(admin.createdAt) : "غير متاح للحسابات القديمة"}</small><small style={{color:admin.active?"#087f5b":"#b42318"}}>{admin.active?"الحساب نشط":"الحساب موقوف"}</small></span>
                     <button type="button" style={{...secondary,color:admin.active?"#b42318":"#087f5b",borderColor:admin.active?"#efc0c0":"#9bd5bd"}} disabled={busy} onClick={()=>void toggleManagedAdmin(admin)}>{admin.active?"إيقاف المدير":"إعادة تفعيل المدير"}</button>
                     <button type="button" style={{...secondary,color:"#b42318",borderColor:"#efc0c0"}} disabled={busy} onClick={()=>void deleteManagedAdmin(admin)}>حذف المدير</button>
                   </div>)}
