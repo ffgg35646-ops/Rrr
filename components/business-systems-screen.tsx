@@ -693,7 +693,10 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       for (const key of ["depositPercent","refundPercent","noShowRefundPercent"]) if (String(form[key] || "") !== "" && (!Number.isFinite(Number(form[key])) || Number(form[key]) < 0 || Number(form[key]) > 100)) { setMessage("نسب العربون والاسترداد يجب أن تكون بين صفر و100%."); return; }
       if (Number(form.cancellationHours || 0) < 0 || Number(form.slotBuffer || 0) < 0) { setMessage("مهلة الإلغاء والفاصل بين المواعيد لا يمكن أن يكونا بالسالب."); return; }
       const holidays = String(form.holidays || "").split(/[،,\s\n]+/).map((value) => value.trim()).filter(Boolean);
-      if (holidays.some((date) => !/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(new Date(date + "T12:00:00").getTime()))) { setMessage("اكتب الإجازات بتنسيق تاريخ صحيح YYYY-MM-DD."); return; }
+      if (holidays.some((date) => !/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(new Date(date + "T12:00:00").getTime()) || new Date(date + "T12:00:00").toLocaleDateString("en-CA") !== date)) { setMessage("اكتب الإجازات بتنسيق تاريخ صحيح YYYY-MM-DD."); return; }
+      const allowedDays = ["الأحد","الإثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت","0","1","2","3","4","5","6"];
+      const configuredDays = String(form.workingDays || "").split(/[،,\s\n]+/).map((value) => value.trim()).filter(Boolean);
+      if (configuredDays.some((day) => !allowedDays.includes(day))) { setMessage("أيام العمل يجب أن تكون أسماء أيام الأسبوع أو أرقامًا من صفر إلى ستة."); return; }
     }
     if (selected.key === "custom-bookings" && activeModuleDef.key === "module-04") {
       if (Number(form.capacity || 0) < 1) { setMessage("سعة المورد يجب أن تكون واحدًا على الأقل."); return; }
@@ -701,7 +704,11 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       const toMinutes = (value: string) => { const match = value.match(/^(\d{2}):(\d{2})$/); return match && Number(match[1]) <= 23 && Number(match[2]) <= 59 ? Number(match[1]) * 60 + Number(match[2]) : -1; };
       if (toMinutes(start) < 0 || toMinutes(end) < 0 || toMinutes(start) >= toMinutes(end)) { setMessage("حدد ساعات عمل صحيحة للمورد أو مقدم الخدمة."); return; }
       const breaks = String(form.breaks || "").split(/[،,\n]+/).map((value) => value.trim()).filter(Boolean);
-      if (breaks.some((period) => !/^(\d{2}:\d{2})\s*-\s*(\d{2}:\d{2})$/.test(period))) { setMessage("اكتب فترات الراحة بصيغة HH:MM-HH:MM."); return; }
+      const parseTime = (value: string) => { const match = value.match(/^(\d{2}):(\d{2})$/); return match && Number(match[1]) <= 23 && Number(match[2]) <= 59 ? Number(match[1]) * 60 + Number(match[2]) : -1; };
+      if (breaks.some((period) => { const match = period.match(/^(\d{2}:\d{2})\s*-\s*(\d{2}:\d{2})$/); return !match || parseTime(match[1]) < 0 || parseTime(match[2]) <= parseTime(match[1]) || parseTime(match[1]) < toMinutes(start) || parseTime(match[2]) > toMinutes(end); })) { setMessage("اكتب فترات الراحة بصيغة HH:MM-HH:MM داخل ساعات عمل المورد."); return; }
+      const allowedDays = ["الأحد","الإثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت","0","1","2","3","4","5","6"];
+      const configuredDays = String(form.workingDays || "").split(/[،,\s\n]+/).map((value) => value.trim()).filter(Boolean);
+      if (configuredDays.some((day) => !allowedDays.includes(day))) { setMessage("أيام عمل المورد يجب أن تكون أسماء أيام الأسبوع أو أرقامًا من صفر إلى ستة."); return; }
     }
     if (selected.key === "custom-bookings" && activeModuleDef.key === "module-05") {
       if (Number(form.duration || 0) <= 0 || Number(form.price || 0) <= 0 || Number(form.capacity || 0) < 1) { setMessage("مدة الخدمة وسعرها يجب أن يكونا أكبر من صفر، والسعة واحدًا على الأقل."); return; }
