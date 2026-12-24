@@ -1434,7 +1434,7 @@ export default function HomePage() {
     try {
       if (isDesktopApp && loginMode === "local") {
         const localRows = await db.localUsers.toArray();
-        const selected = localRows.find(user => String(user.username || "").trim().toLowerCase() === username.toLowerCase());
+        const selected = localRows.find(user => String(user.username || "").trim().toLowerCase() === username.toLowerCase() || String(user.email || "").trim().toLowerCase() === username.toLowerCase());
         if (!selected || !selected.active) throw new Error("اسم المستخدم المحلي غير موجود أو موقوف.");
         const isAdminAccount = ["admin", "owner", "مالك", "المالك", "مدير النظام"].includes(String(selected.role || "").trim().toLowerCase());
         if (loginSection === "admin" && !isAdminAccount) throw new Error("قسم الأدمن مخصص لحسابات الإدارة فقط.");
@@ -1525,8 +1525,9 @@ export default function HomePage() {
       } else if (navigator.onLine) {
         const cached = (await db.kv.get("auth"))?.value as AuthSession | undefined;
         const endpoint = "/api/auth/login";
-        if (loginSection === "user" && !loginEmail.trim()) throw new Error("اكتب البريد الإلكتروني واسم المستخدم لحساب المستخدم.");
-        const payload = { username, email: loginEmail.trim().toLowerCase(), password: loginPassword, loginType: loginSection, deviceId: installationId };
+        if (loginSection === "user" && !username && !loginEmail.trim()) throw new Error("اكتب اسم المستخدم أو البريد الإلكتروني.");
+        const loginIdentifier = username || loginEmail.trim();
+        const payload = { username: loginIdentifier, email: loginEmail.trim().toLowerCase() || (loginIdentifier.includes("@") ? loginIdentifier.toLowerCase() : ""), password: loginPassword, loginType: loginSection, deviceId: installationId };
         let response: Response;
         try {
           response = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
@@ -1564,7 +1565,7 @@ export default function HomePage() {
         await refreshSyncMode(session);
       } else {
         const cached = (await db.kv.get("auth"))?.value as AuthSession | undefined;
-        if (!cached || cached.user.username !== username || !cached.offlineCredential) throw new Error("لا يوجد حساب محفوظ على هذا الجهاز. أنشئ الحساب أو سجل الدخول أولًا.");
+        if (!cached || (cached.user.username !== username && String(cached.user.email || "").trim().toLowerCase() !== username.toLowerCase()) || !cached.offlineCredential) throw new Error("لا يوجد حساب محفوظ على هذا الجهاز. أنشئ الحساب أو سجل الدخول أولًا.");
         const cachedIsAdmin = ["owner", "admin", "مالك", "المالك", "مدير النظام"].includes(String(cached.user.role || "").trim().toLowerCase());
         if (loginSection === "admin" && !cachedIsAdmin) throw new Error("قسم الأدمن مخصص لحسابات الإدارة فقط.");
         if (loginSection === "user" && cachedIsAdmin) throw new Error("حساب الإدارة يجب أن يدخل من قسم الأدمن.");
