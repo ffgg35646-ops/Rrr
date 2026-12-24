@@ -7684,7 +7684,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       return [...transactionRows, ...journalRows].sort((left, right) => String(right.createdAt || "").localeCompare(String(left.createdAt || "")));
     })() : [];
     const transactionDestination = (type: string) => {
-      if (/صرف لمورد|قبض من مورد/.test(type)) return "السداد";
+      if (/صرف لمورد|قبض من مورد/.test(type)) return "مدفوعات الموردين";
       if (/قبض من عميل|رد لعميل|إلغاء سند/.test(type)) return "إضافة عملية دفع عميل";
       if (["المبيعات", "مرتجع مبيعات"].includes(type)) return "المبيعات";
       if (["المشتريات", "مرتجع مشتريات"].includes(type)) return "المشتريات";
