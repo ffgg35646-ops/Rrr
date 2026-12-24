@@ -1067,21 +1067,14 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     const voucherNote = "رد حجز/اشتراك · " + reason + " · " + source.id;
     const existingReturn = snapshot.docs.find((doc) => doc.name === "مرتجع مبيعات" && doc.refId === source.id && doc.status !== "cancelled" && String(doc.notes || "").startsWith(reason.replace(" · إلغاء متأخر", "")));
     const existingVoucher = snapshot.vouchers.find((voucher) => voucher.type === "رد لعميل" && !voucher.off && !voucher.cancelledAt && String(voucher.note || "").startsWith("رد حجز/اشتراك · ") && String(voucher.note || "").includes(source.id));
-    let treasury: (typeof snapshot.treasuries)[number] | undefined;
-    let account: 0 | 1 | 2 = 0;
-    if (refundAmount > 0.009 && !existingVoucher) {
-      const choices = [
-        { type: "cash", account: 0 as const },
-        { type: "bank", account: 1 as const },
-        { type: "wallet", account: 2 as const }
-      ];
-      const selected = choices.map((choice) => ({ ...choice, treasury: snapshot.treasuries.find((entry) =>
-        entry.active && entry.issue && entry.branchId === String(source.branchId || "") && entry.type === choice.type
-      ) })).find((choice) => choice.treasury);
-      if (!selected?.treasury) throw new Error("لا توجد خزينة أو حساب نشط يسمح بالصرف في فرع الحجز؛ راجع صلاحيات الخزينة وإعداداتها.");
-      treasury = selected.treasury;
-      account = selected.account;
-    }
+    const treasuryCandidates = refundAmount > 0.009 && !existingVoucher ? [
+      { type: "cash", account: 0 as const },
+      { type: "bank", account: 1 as const },
+      { type: "wallet", account: 2 as const }
+    ].map((choice) => ({ ...choice, treasury: snapshot.treasuries.find((entry) =>
+      entry.active && entry.issue && entry.branchId === String(source.branchId || "") && entry.type === choice.type
+    ) })).filter((choice) => choice.treasury) : [];
+    if (refundAmount > 0.009 && !existingVoucher && !treasuryCandidates.length) throw new Error("لا توجد خزينة أو حساب نشط يسمح بالصرف في فرع الحجز؛ راجع صلاحيات الخزينة وإعداداتها.");
     const ratio = returnAmount / Math.max(0.01, Number(source.total || 0));
     const refundInvoiceId = existingReturn?.id || makeId();
     if (!existingReturn) {
@@ -1101,14 +1094,22 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       await onCommit("invoice.create", { invoice: returnInvoice, autoCode: true });
     }
     let refundVoucherId = existingVoucher?.id || "";
-    if (refundAmount > 0.009 && !existingVoucher && treasury) {
-      refundVoucherId = makeId();
-      const parts = [0,0,0].map((value,index) => index === account ? refundAmount : value);
-      await onCommit("voucher.create", { voucher: {
-        id: refundVoucherId, type: "رد لعميل", partyId: source.partyId, branchId: source.branchId,
-        parts, paymentLines: [{ account, amount: refundAmount, treasuryId: treasury.id, treasuryName: treasury.name }],
-        note: voucherNote, date: today()
-      } });
+    if (refundAmount > 0.009 && !existingVoucher) {
+      let lastError: unknown = null;
+      for (const candidate of treasuryCandidates) {
+        try {
+          refundVoucherId = makeId();
+          const parts = [0,0,0].map((value,index) => index === candidate.account ? refundAmount : value);
+          await onCommit("voucher.create", { voucher: {
+            id: refundVoucherId, type: "رد لعميل", partyId: source.partyId, branchId: source.branchId,
+            parts, paymentLines: [{ account: candidate.account, amount: refundAmount, treasuryId: candidate.treasury!.id, treasuryName: candidate.treasury!.name }],
+            note: voucherNote, date: today()
+          } });
+          lastError = null;
+          break;
+        } catch (error) { lastError = error; refundVoucherId = ""; }
+      }
+      if (!refundVoucherId) throw lastError || new Error("تعذر إنشاء سند الصرف من أي خزينة متاحة.");
     }
     return { refundInvoiceId, refundVoucherId, refundAmount };
   };
