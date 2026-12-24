@@ -267,7 +267,22 @@ const moduleFields: Record<string, Field[][]> = {
     [f("subscriptionNo","رقم الاشتراك"),f("customer","العميل"),f("phone","الهاتف","tel"),f("package","الباقة"),f("service","الخدمة"),f("partyId","رقم حساب العميل"),f("invoiceId","الفاتورة المرتبطة"),f("price","قيمة الاشتراك","number"),f("totalSessions","إجمالي الجلسات","number"),f("remainingSessions","الجلسات المتبقية","number"),f("startDate","بداية الاشتراك","date"),f("endDate","نهاية الاشتراك","date"),f("status","الحالة","select",["غير مسدد","نشط","منتهي","مستهلك","ملغي"])]
   ],
 };
-moduleFields.playgrounds = moduleFields["custom-bookings"];
+moduleFields.playgrounds = moduleFields["custom-bookings"].map((fields, index) => fields.map((field) => {
+  if (index === 1 && field.key === "businessType") return { ...field, label: "نوع المنشأة الرياضية" };
+  if (index === 2 && field.key === "name") return { ...field, label: "اسم العميل/الفريق" };
+  if (index === 3 && field.key === "resourceNo") return { ...field, label: "كود الملعب" };
+  if (index === 3 && field.key === "name") return { ...field, label: "اسم الملعب" };
+  if (index === 3 && field.key === "kind") return { ...field, label: "نوع الملعب" };
+  if (index === 4 && field.key === "serviceCode") return { ...field, label: "كود نوع الحجز" };
+  if (index === 4 && field.key === "name") return { ...field, label: "نوع الحجز" };
+  if (index === 4 && field.key === "duration") return { ...field, label: "مدة اللعب بالدقائق" };
+  if (index === 4 && field.key === "resourceKind") return { ...field, label: "نوع الملعب المطلوب" };
+  if (index === 5 && field.key === "customer") return { ...field, label: "العميل/الفريق" };
+  if (index === 5 && field.key === "service") return { ...field, label: "نوع الحجز" };
+  if (index === 5 && field.key === "resource") return { ...field, label: "الملعب" };
+  if (index === 5 && field.key === "duration") return { ...field, label: "مدة اللعب بالدقائق" };
+  return field;
+}));
 const EMPTY_ROWS: RecordRow[] = [];
 const makeId = () => typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : "biz-" + Date.now() + "-" + Math.random().toString(16).slice(2);
 const today = () => new Date().toLocaleDateString("en-CA");
@@ -415,7 +430,13 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     }
   };
   dynamicFieldRefs.playgrounds = dynamicFieldRefs["custom-bookings"];
-  const bookingSettings = (allData[dataSystemKey]?.["module-02"] || [])[0] || {};
+  const storedBookingSettings = (allData[dataSystemKey]?.["module-02"] || [])[0] || {};
+  const bookingSettings = selectedSystemKey === "playgrounds" ? {
+    ...storedBookingSettings,
+    customerLabel: storedBookingSettings.customerLabel || "العميل/الفريق",
+    resourceLabel: storedBookingSettings.resourceLabel || "الملعب",
+    serviceLabel: storedBookingSettings.serviceLabel || "نوع الحجز"
+  } : storedBookingSettings;
   const baseActiveFields = selected && moduleIndex >= 0 ? (moduleFields[dataSystemKey]?.[moduleIndex] || selected.fields) : [];
   const activeFields = selected && activeModuleDef ? baseActiveFields.map((field) => {
     const reference = dynamicFieldRefs[selected.key]?.[activeModuleDef.key]?.[field.key];
@@ -903,7 +924,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
         }
         for (const record of records) await onCommit("business.record.save", { systemKey: dataSystemKey, moduleKey: activeModuleDef.key, record });
       } else {
-        await onCommit("business.record.save", { systemKey: selected.key, moduleKey: activeModuleDef.key, record: baseRecord });
+        await onCommit("business.record.save", { systemKey: dataSystemKey, moduleKey: activeModuleDef.key, record: baseRecord });
       }
       setForm({}); setEditing(null); setOrderLines([]); setDraftItemCode(""); setCertificateToPrint(null); setOrderToPrint(null); setRecordFormOpen(false); setMessage(isBookingSystem && activeModuleDef.key === "module-06" ? "تم حفظ الحجز ومواعيده المتكررة. أصدر الفاتورة وسجّل العربون من الإجراءات لربطهما بالخزينة." : "تم حفظ السجل محليًا، وسيتم إدراجه في المزامنة تلقائيًا.");
     } catch (error) { setMessage(getUserFacingError(error, "تعذر حفظ السجل.")); }
@@ -1294,7 +1315,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     setBusy(true); setMessage("");
     try {
       await onCommit("business.record.save", {
-        systemKey: selected.key,
+        systemKey: dataSystemKey,
         moduleKey: activeModuleDef.key,
         record: { ...row, ...action.patch, updatedAt: new Date().toISOString() }
       });
@@ -1387,7 +1408,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   const remove = async (row: RecordRow) => {
     if (!selected || !activeModuleDef || !window.confirm("هل تريد حذف هذا السجل؟")) return;
     setBusy(true); setMessage("");
-    try { await onCommit("business.record.delete", { systemKey: selected.key, moduleKey: activeModuleDef.key, recordId: row.id }); setMessage("تم حذف السجل."); if (editing?.id === row.id) { setEditing(null); setForm({}); } }
+    try { await onCommit("business.record.delete", { systemKey: dataSystemKey, moduleKey: activeModuleDef.key, recordId: row.id }); setMessage("تم حذف السجل."); if (editing?.id === row.id) { setEditing(null); setForm({}); } }
     catch (error) { setMessage(getUserFacingError(error, "تعذر حذف السجل.")); }
     finally { setBusy(false); }
   };
