@@ -5,6 +5,7 @@ import { getUserFacingError } from "@/lib/user-facing-error";
 import { printDocument, saveDocumentPdf } from "@/lib/desktop-print";
 import { formatMoney, type ShopSnapshot } from "@/lib/shop-data";
 import { buildBusinessSystemReport } from "@/lib/business-system-reports";
+import { buildBookingCalendarWeek, buildRecurringBookingDates, findBookingSlotIssue, type BookingScheduleDefinition, type BookingScheduleRecord, type BookingScheduleSettings } from "@/lib/booking-workflow";
 import { getSpecializedWorkflowActions, getSpecializedWorkflowNextStep, type WorkflowAction } from "@/lib/business-workflow-actions";
 import { getBusinessDomainSourceKey } from "@/lib/business-domain";
 import CommerceOperationsScreen from "@/components/clothing-commerce-screen";
@@ -548,13 +549,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   const bookingRevenue = bookingInvoices.reduce((sum, doc) => sum + Number(doc.total || 0), 0);
   const bookingCollected = bookingInvoices.reduce((sum, doc) => sum + bookingPaidAmount(doc), 0);
   const bookingOutstanding = bookingInvoices.reduce((sum, doc) => sum + Math.max(0, Number(doc.total || 0) - bookingPaidAmount(doc)), 0);
-  const calendarAnchor = new Date(String(bookingCalendarDate || today()) + "T12:00:00");
-  calendarAnchor.setDate(calendarAnchor.getDate() - calendarAnchor.getDay());
-  const bookingWeekDates = Array.from({ length: 7 }, (_, index) => {
-    const date = new Date(calendarAnchor);
-    date.setDate(calendarAnchor.getDate() + index);
-    return date.toLocaleDateString("en-CA");
-  });
+  const bookingWeekDates = buildBookingCalendarWeek(String(bookingCalendarDate || today()));
   const bookingWeekRows = bookingRows.filter((row) => bookingWeekDates.includes(String(row.date || "")))
     .sort((a,b) => String(a.date || "").localeCompare(String(b.date || "")) || String(a.time || "").localeCompare(String(b.time || "")));
   const bookingReadOnlyModule = selected?.key === "custom-bookings" && ["module-08","module-09","module-11"].includes(activeModuleDef?.key || "");
@@ -634,34 +629,18 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     if (selected.key === "custom-bookings" && activeModuleDef.key === "module-06") {
       const service = (allData["custom-bookings"]?.["module-05"] || []).find((item) => String(item.name || "") === String(form.service || ""));
       const resource = (allData["custom-bookings"]?.["module-04"] || []).find((item) => String(item.name || "") === String(form.resource || ""));
-      const duration = Math.max(1, Number(form.duration || service?.duration || 30));
-      const start = String(form.time || "");
-      const startMinutes = start ? Number(start.slice(0,2))*60 + Number(start.slice(3,5)) : -1;
-      const endMinutes = startMinutes + duration;
       if (!service || !resource) { setMessage("اختر خدمة وموردًا/مقدم خدمة معرفين مسبقًا."); return; }
-      if (startMinutes < 0 || !Number.isFinite(duration) || duration <= 0) { setMessage("أدخل وقتًا ومدة صحيحة للحجز."); return; }
-      const resourceStart = String(resource.workStart || "00:00"), resourceEnd = String(resource.workEnd || "23:59");
-      const endOfDay = (value: string) => Number(value.slice(0,2))*60 + Number(value.slice(3,5));
-      if (start < resourceStart || endMinutes > endOfDay(resourceEnd)) { setMessage("الموعد خارج ساعات عمل المورد/مقدم الخدمة."); return; }
       const settings = (allData["custom-bookings"]?.["module-02"] || [])[0] || {};
-      const dateValue = new Date(String(form.date || "") + "T12:00:00");
-      const dayNames = ["الأحد","الإثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
-      const configuredDays = String(resource.workingDays || settings.workingDays || "").split(/[،,\n]/).map((value) => value.trim()).filter(Boolean);
-      const holidays = String(settings.holidays || "").split(/[،,\s\n]+/).map((value) => value.trim()).filter(Boolean);
-      if (holidays.includes(String(form.date || ""))) { setMessage("هذا التاريخ محدد كإجازة أو يوم مغلق في إعدادات الحجز."); return; }
-      if (configuredDays.length && !configuredDays.includes(dayNames[dateValue.getDay()]) && !configuredDays.includes(String(dateValue.getDay()))) { setMessage("المورد/مقدم الخدمة لا يعمل في هذا اليوم."); return; }
-      const breaks = String(resource.breaks || "").split(/[،,\n]+/).map((value) => value.trim()).filter(Boolean);
-      if (breaks.some((period) => { const match = period.match(/^(\d{2}:\d{2})\s*-\s*(\d{2}:\d{2})$/); return Boolean(match && startMinutes < endOfDay(match[2]) && endMinutes > endOfDay(match[1])); })) { setMessage("الموعد يتعارض مع فترة راحة المورد/مقدم الخدمة."); return; }
-      const buffer = Math.max(0, Number(settings.slotBuffer || 0));
-      const concurrent = [...(allData["custom-bookings"]?.["module-06"] || []), ...(allData["custom-bookings"]?.["module-01"] || [])].filter((item) => {
-        if (item.id === editing?.id || String(item.date || "") !== String(form.date || "") || String(item.resource || "") !== String(form.resource || "") || ["ملغي","لم يحضر","مرفوض"].includes(String(item.status || ""))) return false;
-        const otherStart = String(item.time || "");
-        const otherMinutes = Number(otherStart.slice(0,2))*60 + Number(otherStart.slice(3,5));
-        const otherEnd = otherMinutes + Math.max(1, Number(item.duration || 30)) + buffer;
-        return startMinutes < otherEnd && otherMinutes < endMinutes + buffer;
+      const duration = Number(form.duration || service.duration || 30);
+      const slotIssue = findBookingSlotIssue({
+        date: String(form.date || ""), time: String(form.time || ""), duration,
+        resource: resource as unknown as BookingScheduleDefinition,
+        service: service as unknown as BookingScheduleDefinition,
+        settings: settings as unknown as BookingScheduleSettings,
+        bookings: bookingRows as unknown as BookingScheduleRecord[],
+        ignoreBookingId: editing?.id
       });
-      const capacity = Math.max(1, Math.min(Number(resource.capacity || 1), Number(service.capacity || resource.capacity || 1)));
-      if (concurrent.length >= capacity) { setMessage("السعة المتاحة لهذا المورد ممتلئة في الفترة المحددة."); return; }
+      if (slotIssue) { setMessage(slotIssue); return; }
       const requestedDeposit = Number(form.depositRequired || 0);
       if (requestedDeposit < 0 || requestedDeposit > Number(form.price || service.price || 0)) { setMessage("قيمة العربون يجب ألا تتجاوز سعر الخدمة."); return; }
       if (String(service.status || "متاحة") !== "متاحة" || String(resource.status || "نشط") !== "نشط") { setMessage("الخدمة أو المورد/مقدم الخدمة موقوف."); return; }
@@ -728,13 +707,9 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
         const pattern = String(values.repeatPattern || "مرة واحدة");
         const count = Math.max(1, Math.min(52, Math.trunc(Number(values.repeatCount || 1))));
         const records: Record<string, unknown>[] = [];
-        for (let index = 0; index < (pattern === "مرة واحدة" ? 1 : count); index++) {
-          const date = new Date(String(values.date) + "T12:00:00");
-          if (index > 0) {
-            if (pattern === "أسبوعي") date.setDate(date.getDate() + index * 7);
-            else if (pattern === "شهري") date.setMonth(date.getMonth() + index);
-          }
-          const dateKey = date.toLocaleDateString("en-CA");
+        const occurrenceDates = buildRecurringBookingDates(String(values.date || ""), pattern, count);
+        for (let index = 0; index < occurrenceDates.length; index++) {
+          const dateKey = occurrenceDates[index];
           const bookingDate = { ...baseRecord, id: index === 0 ? String(baseRecord.id) : makeId(), date: dateKey,
             bookingNo: index === 0 ? String(values.bookingNo || "") : String(values.bookingNo || "") + "-" + String(index + 1),
             repeatGroupId: String(baseRecord.id), repeatIndex: index + 1 };
@@ -850,7 +825,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       await onCommit("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-08", record: {
         id: makeId(), bookingNo: String(row.bookingNo || row.subscriptionNo || ""), customer: String(row.customer || ""),
         date: today(), amount, kind: moduleKey === "module-11" ? "اشتراك" : bookingPaidAmount(invoice) === 0 ? "عربون" : "دفعة",
-        method: treasury.type === "bank" ? "بنك" : treasury.type === "wallet" ? "محفظة" : "نقدي",
+        method: treasury.type === "bank" ? "تحويل" : treasury.type === "wallet" ? "محفظة" : "نقدي",
         account: treasury.name, reference: voucherId, invoiceId: invoice.id, partyId: invoice.partyId,
         createdAt: new Date().toISOString()
       } });
