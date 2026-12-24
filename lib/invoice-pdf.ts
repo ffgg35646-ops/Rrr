@@ -52,6 +52,7 @@ async function blobToDataUrl(blob: Blob): Promise<string> {
     reader.onload = () => typeof reader.result === "string" ? resolve(reader.result) : reject(new Error("تعذر تجهيز الصورة."));
     reader.onerror = () => reject(reader.error || new Error("تعذر تجهيز الصورة."));
     reader.readAsDataURL(blob);
+  });
 }
 
 async function fetchImageDataUrl(source: string): Promise<string> {
