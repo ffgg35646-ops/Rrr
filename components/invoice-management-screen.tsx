@@ -1302,7 +1302,7 @@ export default function InvoiceManagementScreen(props: Props) {
     return <article className={"rrr-invoice-print-document" + (isThermal ? " thermal" : paperSizeClass) + orientationClass} key={doc.id} style={{borderTop:"4px solid "+accentColor, ...(forceVisible ? {display:"block"} : {})}}>
       <header className="rrr-invoice-paper-head">
         {showCompany && companyLogo && <div className="rrr-invoice-paper-logo-slot" aria-label="شعار الشركة" style={{width:isThermal?72:88,height:isThermal?72:88,minWidth:isThermal?72:88,display:"grid",placeItems:"center",boxSizing:"border-box"}}>
-          <img src={companyLogo} alt="شعار الشركة أو المؤسسة" />
+          <img src={companyLogo} alt="شعار الشركة أو المؤسسة" style={{display:"block",width:"auto",maxWidth:isThermal?68:84,height:"auto",maxHeight:isThermal?68:84,objectFit:"contain"}} />
         </div>}
         {showCompany && (companyLogo || companyName || commercialRegistration || (showTaxNumbers && companyTaxNumber)) && <div className="rrr-invoice-paper-company">
           {companyName && <h1>{companyName}</h1>}
