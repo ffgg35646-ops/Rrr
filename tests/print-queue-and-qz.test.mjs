@@ -41,6 +41,15 @@ test("printing profile drives each printer type and subsequent invoice prints ar
   assert.match(printSettings, /a4Printer/);
   assert.match(printSettings, /labelPrinter/);
   assert.match(printSettings, /kitchenPrinter/);
+  assert.match(printClient, /if \(!options\.purpose && !options\.fileName\)/);
+  assert.match(printClient, /saveCurrentPagePdf\(\{ purpose, settings, fileName: options\.fileName \}\)/);
+  assert.match(preload, /saveCurrentPagePdf: \(options\) => ipcRenderer\.invoke\("rrr:print:pdf", options \|\| \{\}\)/);
+  assert.match(printer, /purpose: options\.purpose \|\| options\.settings\?\.purpose \|\| "a4"/);
+  assert.match(printer, /if \(hasPrintPurpose\) await preparePageForPrinting\(event\.sender, settings\)/);
+  assert.match(printer, /if \(hasPrintPurpose\) await removePrintProfile\(event\.sender\)/);
+  assert.match(printer, /safeFileName \+ "\\.pdf"/);
+  assert.match(qzClient, /content\.classList\.remove\("barcode-print-output"\)/);
+  assert.match(qzClient, /min-height:" \+ labelHeight \+ "mm/);
 });
 
 test("QZ web queue is persistent, does not switch printers, and protects signing", () => {
