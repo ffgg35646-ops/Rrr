@@ -253,14 +253,14 @@ const moduleFields: Record<string, Field[][]> = {
   ],
   "custom-bookings": [
     [],
-    [f("businessType","نوع النشاط"),f("customerLabel","مسمى العميل"),f("resourceLabel","مسمى مقدم الخدمة/المورد"),f("serviceLabel","مسمى الخدمة"),f("workStart","بداية العمل","time"),f("workEnd","نهاية العمل","time"),f("workingDays","أيام العمل"),f("holidays","الإجازات والتواريخ المغلقة","textarea"),f("depositPercent","نسبة العربون الافتراضية","number"),f("cancellationPolicy","سياسة الإلغاء والاسترداد","textarea"),f("slotBuffer","فاصل بين المواعيد بالدقائق","number")],
+    [f("businessType","نوع النشاط"),f("customerLabel","مسمى العميل"),f("resourceLabel","مسمى مقدم الخدمة/المورد"),f("serviceLabel","مسمى الخدمة"),f("workStart","بداية العمل","time"),f("workEnd","نهاية العمل","time"),f("workingDays","أيام العمل"),f("holidays","الإجازات والتواريخ المغلقة","textarea"),f("depositPercent","نسبة العربون الافتراضية","number"),f("cancellationPolicy","سياسة الإلغاء والاسترداد","textarea"),f("cancellationHours","أقل مهلة للإلغاء بالساعات","number"),f("refundPercent","نسبة استرداد الإلغاء (%)","number"),f("noShowRefundPercent","نسبة استرداد عدم الحضور (%)","number"),f("slotBuffer","فاصل بين المواعيد بالدقائق","number")],
     [f("customerNo","كود العميل"),f("name","اسم العميل"),f("phone","الهاتف","tel"),f("email","البريد الإلكتروني","email"),f("address","العنوان"),f("notes","ملاحظات","textarea"),f("customFields","حقول إضافية حسب النشاط","textarea"),f("status","الحالة","select",["نشط","موقوف"])],
     [f("resourceNo","كود المورد/المقدم"),f("name","اسم المورد/مقدم الخدمة"),f("kind","نوع المورد"),f("phone","الهاتف","tel"),f("seller","البائع المسؤول عن العمولة"),f("capacity","السعة المتاحة","number"),f("workingDays","أيام العمل"),f("workStart","بداية الدوام","time"),f("workEnd","نهاية الدوام","time"),f("breaks","فترات الراحة (كل فترة HH:MM-HH:MM)","textarea"),f("status","الحالة","select",["نشط","موقوف"])],
     [f("serviceCode","كود الخدمة"),f("name","اسم الخدمة"),f("category","التصنيف"),f("duration","المدة بالدقائق","number"),f("price","السعر","number"),f("capacity","السعة لكل موعد","number"),f("depositRequired","يتطلب عربون","select",["نعم","لا"]),f("depositPercent","نسبة العربون","number"),f("resourceKind","نوع المورد المطلوب"),f("status","الحالة","select",["متاحة","موقوفة"])],
     [f("bookingNo","رقم الحجز"),f("customer","العميل"),f("phone","الهاتف","tel"),f("service","الخدمة"),f("resource","المورد/مقدم الخدمة"),f("subscriptionId","اشتراك العميل"),f("date","تاريخ الحجز","date"),f("time","وقت الحجز","time"),f("duration","المدة بالدقائق","number"),f("price","السعر","number"),f("discount","الخصم","number"),f("depositRequired","العربون المطلوب","number"),f("paid","المدفوع","number"),f("total","الإجمالي","number"),f("remaining","المتبقي","number"),f("repeatPattern","تكرار الحجز","select",["مرة واحدة","أسبوعي","شهري"]),f("repeatCount","عدد المواعيد المتكررة","number"),f("status","الحالة","select",["مبدئي","مؤكد","حضر","منتهي","مؤجل","ملغي","لم يحضر"]),f("notes","ملاحظات","textarea"),f("customFields","بيانات إضافية","textarea")],
     [f("packageCode","كود الباقة"),f("name","اسم الباقة"),f("service","الخدمة"),f("sessions","عدد الجلسات","number"),f("price","سعر الباقة","number"),f("validityDays","مدة الصلاحية بالأيام","number"),f("status","الحالة","select",["متاحة","موقوفة"])],
     [f("bookingNo","رقم الحجز"),f("customer","العميل"),f("date","تاريخ التحصيل","date"),f("amount","المبلغ","number"),f("kind","نوع الدفعة","select",["عربون","دفعة","استكمال","اشتراك"]),f("method","طريقة الدفع","select",["نقدي","بطاقة","تحويل","محفظة"]),f("account","الحساب/الخزينة"),f("reference","مرجع سند القبض"),f("notes","ملاحظات")],
-    [f("bookingNo","رقم الحجز"),f("customer","العميل"),f("date","تاريخ الطلب","date"),f("reason","سبب الإلغاء/الاسترداد","textarea"),f("refundAmount","مبلغ الاسترداد","number"),f("refundMethod","طريقة الاسترداد","select",["نقدي","بطاقة","تحويل","محفظة"]),f("voucherNo","رقم سند الصرف"),f("status","الحالة","select",["طلب","معتمد","مسترد","مرفوض"])],
+    [f("bookingNo","رقم الحجز"),f("customer","العميل"),f("date","تاريخ الطلب","date"),f("reason","سبب الإلغاء/الاسترداد","textarea"),f("refundAmount","مبلغ الاسترداد","number"),f("refundMethod","طريقة الاسترداد","select",["نقدي","بطاقة","تحويل","محفظة"]),f("voucherNo","مرجع مستند الاسترداد"),f("status","الحالة","select",["طلب","معتمد","مسترد","مرفوض"])],
     [f("from","من تاريخ","date"),f("to","إلى تاريخ","date"),f("resource","المورد"),f("service","الخدمة"),f("status","الحالة")],
     [f("subscriptionNo","رقم الاشتراك"),f("customer","العميل"),f("phone","الهاتف","tel"),f("package","الباقة"),f("service","الخدمة"),f("partyId","رقم حساب العميل"),f("invoiceId","الفاتورة المرتبطة"),f("price","قيمة الاشتراك","number"),f("totalSessions","إجمالي الجلسات","number"),f("remainingSessions","الجلسات المتبقية","number"),f("startDate","بداية الاشتراك","date"),f("endDate","نهاية الاشتراك","date"),f("status","الحالة","select",["غير مسدد","نشط","منتهي","مستهلك","ملغي"])]
   ],
@@ -883,6 +883,43 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       setMessage("تم إصدار فاتورة بيع فعلية للخدمة وربطها بالحجز وحساب العميل.");
     } catch (error) { setMessage(getUserFacingError(error, "تعذر إصدار فاتورة الحجز.")); }
     finally { setBusy(false); }
+  };
+  const createBookingReturnInvoice = async (source: ShopSnapshot["docs"][number], row: RecordRow, reason: string, refundPercent: number) => {
+    const paid = Math.max(0, bookingPaidAmount(source));
+    const due = Math.max(0, Number(source.total || 0) - paid);
+    const refundAmount = Math.round(paid * Math.max(0, Math.min(100, refundPercent)) / 100 * 100) / 100;
+    const returnAmount = Math.round((due + refundAmount) * 100) / 100;
+    if (returnAmount <= 0.009) return { refundInvoiceId: "", refundAmount: 0 };
+    let paymentParts: Array<{ account: 0 | 1 | 2; amount: number; treasuryId: string; treasuryName: string }> = [];
+    if (refundAmount > 0.009) {
+      const choices = [
+        { type: "cash", account: 0 as const, balance: Number(snapshot.balances[0] || 0) },
+        { type: "bank", account: 1 as const, balance: Number(snapshot.balances[1] || 0) },
+        { type: "wallet", account: 2 as const, balance: Number(snapshot.balances[2] || 0) }
+      ];
+      const treasury = choices.map((choice) => ({ ...choice, treasury: snapshot.treasuries.find((entry) =>
+        entry.active && entry.issue && entry.branchId === String(source.branchId || "") && entry.type === choice.type && choice.balance >= refundAmount
+      ) })).find((choice) => choice.treasury);
+      if (!treasury?.treasury) throw new Error("لا توجد خزينة أو حساب نشط يسمح بالصرف ورصيده يكفي لرد المبلغ حسب سياسة الإلغاء.");
+      paymentParts = [{ account: treasury.account, amount: refundAmount, treasuryId: treasury.treasury.id, treasuryName: treasury.treasury.name }];
+    }
+    const ratio = returnAmount / Math.max(0.01, Number(source.total || 0));
+    const refundInvoiceId = makeId();
+    const returnInvoice = {
+      id: refundInvoiceId, code: "RET-" + String(source.code || row.bookingNo || row.subscriptionNo || row.id),
+      name: "مرتجع مبيعات", partyId: source.partyId, branchId: source.branchId,
+      cart: source.cart.map((line) => ({ ...line, q: Number(line.q || 0) * ratio })),
+      disc: Number(source.disc || 0) * ratio, refId: source.id, sellerId: source.sellerId,
+      pay: -1, paymentParts, date: today(), hour: new Date().getHours(), createdAt: new Date().toISOString(),
+      sourceSystem: source.sourceSystem, taxAmount: Number(source.taxAmount || 0) * ratio,
+      taxIncludedAmount: Number(source.taxIncludedAmount || 0) * ratio,
+      invoiceDiscountAmount: Number(source.invoiceDiscountAmount || 0) * ratio,
+      settlementAmount: Number(source.settlementAmount || 0) * ratio,
+      shippingFee: Number(source.shippingFee || 0) * ratio,
+      notes: reason
+    };
+    await onCommit("invoice.create", { invoice: returnInvoice, autoCode: true });
+    return { refundInvoiceId, refundAmount };
   };
   const cancelBooking = async (row: RecordRow) => {
     if (busy || String(row.status || "") === "ملغي") return;
