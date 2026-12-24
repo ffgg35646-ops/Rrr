@@ -39,9 +39,10 @@ export async function GET(request: Request, context: { params: Promise<{ slug: s
   try {
   const { slug } = await context.params;
   const db = await getDb();
-  const menu = await db.collection("public_menus").findOne({ slug, enabled: true });
+  const menu = await db.collection("public_menus").findOne({ slug });
   if (!menu) return NextResponse.json({ error: "المنيو غير متاح." }, { status: 404 });
   const orderId = new URL(request.url).searchParams.get("orderId");
+  if (menu.enabled === false && !orderId) return NextResponse.json({ error: "المنيو غير متاح." }, { status: 404 });
   if (orderId) {
     const order = await db.collection("menu_orders").findOne({ _id: orderId, storeId: String(menu.storeId) }, { projection: { status: 1, updatedAt: 1, rejectionReason: 1, driver: 1 } });
     if (!order) return NextResponse.json({ error: "الطلب غير موجود." }, { status: 404 });
