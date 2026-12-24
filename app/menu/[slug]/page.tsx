@@ -4,7 +4,7 @@ import { formatMoney } from "@/lib/shop-data";
 type Variant={id:string;name:string;price:number;stock:number};
 type Addon={id:string;name:string;price:number};
 type Item={id:string;name:string;description:string;imageUrl:string;category:string;price:number;unit:string;stock:number;available:boolean;addons:Addon[];variants:Variant[]};
-type Menu={title:string;phone:string;address:string;branchName?:string;currencyCode?:string;logoUrl?:string;coverUrl?:string;primaryColor?:string;acceptingOrders?:boolean;serviceModes?:{dineIn:boolean;pickup:boolean;delivery:boolean};tables:Array<{id:string;name:string}>;deliveryZones:Array<{id:string;name:string;fee:number;minimum:number}>;promotions:Array<{id:string;title:string;code:string;kind:string;value:number}>};
+type Menu={title:string;phone:string;address:string;branchName?:string;currencyCode?:string;logoUrl?:string;coverUrl?:string;primaryColor?:string;acceptingOrders?:boolean;openingHours?:string;openingTime?:string;closingTime?:string;scheduleEnabled?:boolean;serviceModes?:{dineIn:boolean;pickup:boolean;delivery:boolean};tables:Array<{id:string;name:string}>;deliveryZones:Array<{id:string;name:string;fee:number;minimum:number}>;promotions:Array<{id:string;title:string;code:string;kind:string;value:number}>};
 type Line={itemId:string;variantId?:string;quantity:number;addons:Addon[];note:string};
 export default function PublicMenu({params}:{params:Promise<{slug:string}>}) {
  const [slug,setSlug]=useState("");const [menu,setMenu]=useState<Menu|null>(null);const [items,setItems]=useState<Item[]>([]);
@@ -30,10 +30,10 @@ export default function PublicMenu({params}:{params:Promise<{slug:string}>}) {
  const statusIndex=({ "جديد":0,"مقبول":1,"قيد التجهيز":2,"جاهز":3,"تم التسليم":4 } as Record<string,number>)[orderStatus]??(orderStatus==="اتبعث"?0:-1);
  async function orderAction(action:string,extra:Record<string,unknown>={}){if(!orderId)return;try{const r=await fetch("/api/menu/"+encodeURIComponent(slug),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,orderId,...extra})});const d=await r.json();if(!r.ok)throw new Error(d.error);setMessage(d.message||"تم إرسال الطلب.");}catch(e){setMessage(e instanceof Error?e.message:"تعذر تنفيذ الطلب.");}}
  async function sendRating(){if(!rating)return;await orderAction("rate-order",{rating,review});}
- return <main dir="rtl" style={{maxWidth:1100,margin:"auto",padding:16,fontFamily:"Arial",color:"#202333"}}>
+ return <main lang={menu.language||"ar"} dir={menu.language==="en"?"ltr":"rtl"} style={{maxWidth:1100,margin:"auto",padding:16,fontFamily:"Arial",color:"#202333"}}>
  <header style={{borderRadius:22,overflow:"hidden",background:"#f4f1fa",marginBottom:18}}>
  {menu.coverUrl&&<img src={menu.coverUrl} alt="" style={{width:"100%",height:190,objectFit:"cover"}}/>}
- <div style={{padding:22,display:"flex",alignItems:"center",gap:14}}>{menu.logoUrl&&<img src={menu.logoUrl} alt="" style={{width:76,height:76,borderRadius:18,objectFit:"cover"}}/>}<div><h1 style={{margin:"0 0 8px"}}>{menu.title}</h1><p style={{margin:0,color:"#667085"}}>{menu.address} {menu.phone}</p></div></div>
+ <div style={{padding:22,display:"flex",alignItems:"center",gap:14}}>{menu.logoUrl&&<img src={menu.logoUrl} alt="" style={{width:76,height:76,borderRadius:18,objectFit:"cover"}}/>}<div><h1 style={{margin:"0 0 8px"}}>{menu.title}</h1><p style={{margin:0,color:"#667085"}}>{menu.address} {menu.phone}</p>{(menu.openingHours||menu.scheduleEnabled)&&<p style={{margin:"6px 0 0",color:"#667085"}}>{menu.openingHours||("مواعيد استقبال الطلبات: "+menu.openingTime+" - "+menu.closingTime)}</p>}</div></div>
  {menu.promotions.length>0&&<div style={{padding:"0 22px 18px",display:"flex",gap:8,flexWrap:"wrap"}}>{menu.promotions.map(p=><span key={p.id} style={{background:"#fff",borderRadius:20,padding:"8px 13px",color:primary}}>{p.title}{p.code?" · "+p.code:""}</span>)}</div>}
  </header>
  {!menu.acceptingOrders&&<p style={{padding:12,background:"#fff1f0",borderRadius:10}}>استقبال الطلبات متوقف حاليًا.</p>}
