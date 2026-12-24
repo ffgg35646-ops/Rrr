@@ -45,6 +45,53 @@ async function waitForImages(element: Element) {
   }));
 }
 
+
+async function inlineOrRemoveExternalImages(element: HTMLElement) {
+  const images = Array.from(element.querySelectorAll("img"));
+  await Promise.all(images.map(async (image) => {
+    const source = image.getAttribute("src") || "";
+    if (!source || source.startsWith("data:") || source.startsWith("blob:")) return;
+    let url: URL;
+    try {
+      url = new URL(source, window.location.href);
+    } catch {
+      image.removeAttribute("src");
+      return;
+    }
+    if (url.origin === window.location.origin) return;
+    try {
+      const response = await fetch(url.href, { mode: "cors", credentials: "omit" });
+      if (!response.ok) throw new Error("تعذر تحميل صورة خارجية.");
+      const blob = await response.blob();
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => typeof reader.result === "string" ? resolve(reader.result) : reject(new Error("تعذر تجهيز الصورة."));
+        reader.onerror = () => reject(reader.error || new Error("تعذر تجهيز الصورة."));
+        reader.readAsDataURL(blob);
+      });
+      image.setAttribute("src", dataUrl);
+    } catch {
+      // A remote image without CORS permission must not taint the PDF canvas.
+      image.removeAttribute("src");
+      image.style.visibility = "hidden";
+    }
+  }));
+
+  for (const node of [element, ...Array.from(element.querySelectorAll<HTMLElement>("*"))]) {
+    const background = node.style.backgroundImage;
+    if (!background || !background.includes("url(")) continue;
+    const externalUrl = Array.from(background.matchAll(/url\\(["']?(.*?)["']?\\)/g))
+      .some((match) => {
+        try {
+          return new URL(match[1], window.location.href).origin !== window.location.origin;
+        } catch {
+          return true;
+        }
+      });
+    if (externalUrl) node.style.backgroundImage = "none";
+  }
+}
+
 async function renderElementToCanvas(element: HTMLElement): Promise<HTMLCanvasElement> {
   if (typeof window === "undefined" || typeof document === "undefined") {
     throw new Error("إنشاء ملف PDF متاح من المتصفح فقط.");
@@ -69,6 +116,7 @@ async function renderElementToCanvas(element: HTMLElement): Promise<HTMLCanvasEl
   clone.style.setProperty("max-width", "none", "important");
   clone.style.setProperty("margin", "0", "important");
   clone.style.setProperty("box-sizing", "border-box", "important");
+  await inlineOrRemoveExternalImages(clone);
 
   const wrapper = document.createElementNS(XHTML_NS, "div");
   wrapper.setAttribute("xmlns", XHTML_NS);
