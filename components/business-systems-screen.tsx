@@ -1026,11 +1026,12 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       const subscriptionId = String(row.subscriptionId || "");
       if (subscriptionId) {
         const subscription = (allData["custom-bookings"]?.["module-11"] || []).find((entry) => entry.id === subscriptionId || entry.subscriptionNo === subscriptionId);
-        if (!subscription || Number(subscription.remainingSessions || 0) <= 0 || !["نشط","مدفوع جزئيًا"].includes(String(subscription.status || ""))) throw new Error("الاشتراك غير نشط أو لا توجد جلسات متبقية.");
-        if (subscription.endDate && String(subscription.endDate) < today()) throw new Error("انتهت صلاحية الاشتراك ولا يمكن خصم جلسة منه.");
+        if (!subscription) throw new Error("الاشتراك المرتبط بالحجز غير موجود.");
         if (bookingBranchId(subscription) !== bookingBranchId(row) || String(subscription.customer || "") !== String(row.customer || "")) throw new Error("الاشتراك لا يخص نفس العميل أو الفرع المحدد للحجز.");
         const consumed = Array.isArray(subscription.consumedBookingIds) ? subscription.consumedBookingIds.map(String) : [];
         if (!consumed.includes(row.id)) {
+          if (Number(subscription.remainingSessions || 0) <= 0 || !["نشط","مدفوع جزئيًا"].includes(String(subscription.status || ""))) throw new Error("الاشتراك غير نشط أو لا توجد جلسات متبقية.");
+          if (subscription.endDate && String(subscription.endDate) < today()) throw new Error("انتهت صلاحية الاشتراك ولا يمكن خصم جلسة منه.");
           const remaining = Number(subscription.remainingSessions || 0) - 1;
           await onCommit("business.record.save", { systemKey: "custom-bookings", moduleKey: "module-11", record: {
             ...subscription, branchId: bookingBranchId(row), remainingSessions: remaining,
