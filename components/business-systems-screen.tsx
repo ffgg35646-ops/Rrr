@@ -907,20 +907,21 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   const bookingServiceItem = async (row: RecordRow, amount: number, branchId: string, packageMode = false) => {
     const serviceName = packageMode ? "باقة: " + String(row.name || row.packageCode || "باقة") : String(row.service || "خدمة حجز");
     const codePart = String(packageMode ? row.packageCode || row.id : row.bookingNo || row.id).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32);
-    const code = "BKG-" + codePart;
+    const branchSuffix = String(branchId || "").replace(/[^A-Za-z0-9]/g, "").slice(-8);
+    const code = "BKG-" + codePart + (branchSuffix ? "-" + branchSuffix : "");
     const existing = snapshot.items.find((item) => item.code === code);
     if (existing) {
       if (existing.kind !== "service") throw new Error("كود خدمة الحجز مستخدم لصنف مخزني؛ راجع كتالوج الأصناف قبل إصدار الفاتورة.");
       if (Math.abs(Number(existing.price || 0) - amount) > 0.001) {
-        await onCommit("item.save", { item: { ...existing, price: amount, cost: 0, kind: "service" } });
+        await onCommit("item.save", { item: { ...existing, branchId, price: amount, cost: 0, kind: "service" } });
       }
       return existing.id;
     }
     const itemId = makeId();
     await onCommit("item.save", { item: {
-      id: itemId, code, n: serviceName + (packageMode ? "" : " · " + String(row.bookingNo || "")),
+      id: itemId, code, branchId, n: serviceName + (packageMode ? "" : " · " + String(row.bookingNo || "")),
       bar: "", cat: "خدمات الحجوزات", unit: "خدمة", cost: 0, price: amount, min: 0,
-      stock: Object.fromEntries(snapshot.branches.filter((branch) => !branch.off).map((branch) => [branch.id, 0])),
+      stock: { [branchId]: 0 },
       kind: "service", description: "خدمة غير مخزنية مرتبطة بالحجوزات"
     } });
     return itemId;
@@ -932,7 +933,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     const partyId = String(row.partyId || await bookingParty(String(row.customer || ""), String(row.phone || ""), branchId));
     const itemId = await bookingServiceItem(row, amount, branchId, packageMode);
     const resource = packageMode ? undefined : (allData["custom-bookings"]?.["module-04"] || []).find((item) => String(item.name || "") === String(row.resource || ""));
-    const seller = resource?.seller ? snapshot.sellers.find((entry) => !entry.off && entry.n === String(resource.seller)) : undefined;
+    const seller = resource?.seller ? snapshot.sellers.find((entry) => !entry.off && entry.n === String(resource.seller) && (!entry.branchId || String(entry.branchId) === branchId)) : undefined;
     const invoiceId = makeId();
     const invoiceCode = (packageMode ? "SUB-" : "BK-") + String(packageMode ? row.subscriptionNo || row.id : row.bookingNo || row.id).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32);
     const extraCart = extraLines.map((line) => {
