@@ -1407,6 +1407,27 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
         {selected.key === "cashier" && <p className="erp-muted">شاشات الكاشير والفواتير الرئيسية تستخدم سلة بيع ومخزونًا وحسابات مشتركة؛ افتح الشاشة الفعلية لإكمال العملية وحفظ أثرها.</p>}
         <div className="erp-form-actions">{coreWorkflowLinks[activeModuleDef.key].map((link) => <button key={link.page} type="button" className="erp-action primary" onClick={() => onNavigate(link.page)}>{link.label}</button>)}</div>
       </section>}
+      {bookingInvoiceTarget && <ErpModal title="إصدار فاتورة الحجز" description="فاتورة بيع فعلية للخدمة، ويمكن إضافة أصناف أو خدمات أخرى من كتالوج RRR قبل الإصدار." onClose={() => { if (!busy) setBookingInvoiceTarget(null); }} wide>
+        <div className="erp-summary-grid">
+          <article className="erp-summary"><small>رقم الحجز</small><strong>{String(bookingInvoiceTarget.bookingNo || "—")}</strong></article>
+          <article className="erp-summary"><small>العميل</small><strong>{String(bookingInvoiceTarget.customer || "—")}</strong></article>
+          <article className="erp-summary"><small>الخدمة الأساسية</small><strong>{String(bookingInvoiceTarget.service || "—")}</strong></article>
+          <article className="erp-summary"><small>قيمة الخدمة بعد الخصم</small><strong>{Math.max(0,Number(bookingInvoiceTarget.price || 0)-Number(bookingInvoiceTarget.discount || 0)).toLocaleString("ar-EG")} {currencyLabel}</strong></article>
+        </div>
+        <h3>إضافة أصناف أو خدمات من الكتالوج</h3>
+        <div className="erp-form-grid">
+          <label className="erp-field"><span>الصنف / الخدمة</span><select value={bookingExtraItemId} onChange={(event) => setBookingExtraItemId(event.target.value)}><option value="">اختر من الكتالوج</option>{snapshot.items.filter((item) => !item.off && !item.variants?.length).map((item) => <option key={item.id} value={item.id}>{item.n} · {Number(item.price || 0).toLocaleString("ar-EG")} {currencyLabel} · {item.kind === "service" ? "خدمة" : "صنف مخزني"}</option>)}</select></label>
+          <label className="erp-field"><span>الكمية</span><input type="number" min="0.01" step="0.01" value={bookingExtraQuantity} onChange={(event) => setBookingExtraQuantity(event.target.value)} /></label>
+          <div className="erp-form-actions"><button type="button" className="erp-action secondary" onClick={addBookingInvoiceExtra}>إضافة للفاتورة</button></div>
+        </div>
+        <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>الصنف الإضافي</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th><th>إجراء</th></tr></thead><tbody>
+          {bookingExtraLines.map((line) => { const item = snapshot.items.find((entry) => entry.id === line.itemId); return <tr key={line.itemId}><td>{item?.n || "صنف غير متاح"}</td><td>{line.quantity}</td><td>{Number(item?.price || 0).toLocaleString("ar-EG")}</td><td>{(line.quantity * Number(item?.price || 0)).toLocaleString("ar-EG")}</td><td><button type="button" className="erp-action danger" onClick={() => setBookingExtraLines((current) => current.filter((entry) => entry.itemId !== line.itemId))}>إزالة</button></td></tr>; })}
+          {!bookingExtraLines.length && <tr><td colSpan={5} className="erp-empty">لا توجد إضافات؛ سيتم إصدار فاتورة الخدمة فقط.</td></tr>}
+        </tbody></table></div>
+        <div className="erp-total-line"><span>إجمالي الفاتورة المتوقع</span><b>{(Math.max(0,Number(bookingInvoiceTarget.price || 0)-Number(bookingInvoiceTarget.discount || 0)) + bookingExtraLines.reduce((sum,line) => sum + line.quantity * Number(snapshot.items.find((item) => item.id === line.itemId)?.price || 0),0)).toLocaleString("ar-EG")} {currencyLabel}</b></div>
+        <p className="erp-muted">الأصناف المخزنية تخضع لفحص الرصيد المتاح عند إصدار الفاتورة، وتُسجل على فرع الحجز. الأصناف ذات المقاسات أو المتغيرات تُضاف من شاشة الفاتورة الرئيسية.</p>
+        <div className="erp-form-actions"><button type="button" className="erp-action secondary" disabled={busy} onClick={() => setBookingInvoiceTarget(null)}>إلغاء</button><button type="button" className="erp-action primary" disabled={busy} onClick={() => void submitBookingInvoice()}>إصدار الفاتورة</button></div>
+      </ErpModal>}
       {bookingPaymentTarget && <ErpModal title="تسجيل عربون / دفعة حجز" description="سيتم إنشاء سند قبض فعلي وتوزيعه على فاتورة الحجز وتحديث حساب العميل والخزينة." onClose={() => { if (!busy) setBookingPaymentTarget(null); }} wide>
         <div className="erp-form-grid">
           <label className="erp-field"><span>المبلغ</span><input type="number" min="0.01" step="0.01" value={bookingPaymentAmount} onChange={(event) => setBookingPaymentAmount(event.target.value)} /></label>
