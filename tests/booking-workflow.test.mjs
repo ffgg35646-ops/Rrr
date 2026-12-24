@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   buildBookingCalendarWeek,
   buildRecurringBookingDates,
+  calculateBookingOccupancy,
   findBookingSlotIssue
 } from "../lib/booking-workflow.ts";
 
@@ -61,4 +62,20 @@ test("weekly and monthly recurrence generate stable calendar dates", () => {
 test("booking slot respects business-wide hours and service resource requirements", () => {
   assert.match(findBookingSlotIssue({ ...base, time: "08:30", settings: { workStart: "09:00", workEnd: "16:00" } }) || "", /ساعات عمل النشاط/);
   assert.match(findBookingSlotIssue({ ...base, resource: { ...resource, kind: "طبيب" }, service: { ...service, resourceKind: "قاعة" } }) || "", /نوع المورد/);
+});
+
+test("resource occupancy excludes holidays, non-working days and cancelled bookings", () => {
+  const result = calculateBookingOccupancy({
+    resources: [{ name: "قاعة 1", capacity: 2, workStart: "09:00", workEnd: "17:00", workingDays: "الإثنين", breaks: "12:00-13:00" }],
+    bookings: [
+      { id: "one", date: "2026-12-28", time: "10:00", duration: 60, resource: "قاعة 1", status: "مؤكد" },
+      { id: "cancelled", date: "2026-12-28", time: "11:00", duration: 60, resource: "قاعة 1", status: "ملغي" },
+      { id: "holiday", date: "2026-12-29", time: "10:00", duration: 60, resource: "قاعة 1", status: "مؤكد" }
+    ],
+    settings: { holidays: "2026-12-29" }, fromDate: "2026-12-28", toDate: "2026-12-29"
+  });
+  assert.equal(result[0].bookingCount, 1);
+  assert.equal(result[0].bookedMinutes, 60);
+  assert.equal(result[0].availableMinutes, 840);
+  assert.equal(result[0].occupancyPercent, 7.1);
 });
