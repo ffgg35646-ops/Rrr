@@ -148,6 +148,7 @@ export function transitionPublicMenuOrder(
         branchId,
         cart,
         disc: Math.max(0, Number(order.discount || 0)),
+        shippingFee: Math.max(0, Number(order.deliveryFee || 0)),
         total: Math.max(0, gross - Number(order.discount || 0) + Number(order.deliveryFee || 0)),
         refId: null,
         sellerId: null,
