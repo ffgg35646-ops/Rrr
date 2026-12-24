@@ -2438,7 +2438,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 }
 
 
-/* Soft violet replacements for the former turquoise and sky-blue accents. */
+/* Unified sky-blue accents across the interface. */
 .nav-group:first-of-type .group-icon { color: #b8dded !important; }
 .metric-card.emerald::before { background: #e0f1f8 !important; opacity: .32 !important; }
 .emerald .metric-icon {
