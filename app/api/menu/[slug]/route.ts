@@ -14,6 +14,20 @@ type PublicItem = Record<string, unknown> & {
   stock?: Record<string, number>; variants?: PublicVariant[]; description?: string; imageDataUrl?: string;
 };
 
+function isWithinMenuHours(menu: Record<string, unknown>, now = new Date()) {
+  if (menu.scheduleEnabled !== true) return true;
+  const parse = (value: unknown) => { const match = /^(\\d{2}):(\\d{2})$/.exec(String(value || "")); return match ? Number(match[1]) * 60 + Number(match[2]) : null; };
+  const open = parse(menu.openingTime), close = parse(menu.closingTime);
+  if (open === null || close === null) return false;
+  try {
+    const parts = new Intl.DateTimeFormat("en-GB", { timeZone: String(menu.timeZone || "Africa/Cairo"), hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(now);
+    const hour = Number(parts.find((part) => part.type === "hour")?.value || 0);
+    const minute = Number(parts.find((part) => part.type === "minute")?.value || 0);
+    const current = hour * 60 + minute;
+    return open <= close ? current >= open && current <= close : current >= open || current <= close;
+  } catch { return false; }
+}
+
 function selectedBranch(snapshot: { branches?: Array<Record<string, unknown>> }, menu: Record<string, unknown>) {
   const branches = (snapshot.branches || []).filter((branch) => !branch.off);
   const configuredId = String(menu.branchId || "");
@@ -77,6 +91,7 @@ export async function GET(request: Request, context: { params: Promise<{ slug: s
       branchName: String(branch.n || ""), currencyCode: String(snapshot.systemSettings?.preferences?.baseCurrency || "EGP"),
       logoUrl: menu.logoUrl || "", coverUrl: menu.coverUrl || "", primaryColor: menu.primaryColor || "#6d28d9",
       language: menu.language || "ar", acceptingOrders: menu.acceptingOrders !== false,
+      openingHours: menu.openingHours || "", openingTime: menu.openingTime || "", closingTime: menu.closingTime || "", scheduleEnabled: menu.scheduleEnabled === true,
       serviceModes: menu.serviceModes || { dineIn: true, pickup: true, delivery: true },
       tables: (menu.tables || []).filter((table: Record<string, unknown>) => table.active !== false),
       deliveryZones: (menu.deliveryZones || []).filter((zone: Record<string, unknown>) => zone.active !== false),
@@ -135,6 +150,7 @@ export async function POST(request: Request, context: { params: Promise<{ slug: 
   if (menu.acceptingOrders === false || serviceModes[serviceType] === false) {
     return NextResponse.json({ error: "استقبال هذا النوع من الطلبات متوقف حاليًا." }, { status: 409 });
   }
+  if (!isWithinMenuHours(menu)) return NextResponse.json({ error: "استقبال الطلبات مغلق حاليًا حسب مواعيد العمل المحددة." }, { status: 409 });
   const tableId = String(body.tableId || "").slice(0, 80);
   const table = serviceType === "dineIn" ? (menu.tables || []).find((entry: Record<string, unknown>) => entry.id === tableId && entry.active !== false) : null;
   if (serviceType === "dineIn" && !table) return NextResponse.json({ error: "اختر رقم الطاولة من القائمة." }, { status: 400 });
