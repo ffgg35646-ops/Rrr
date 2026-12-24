@@ -31,7 +31,7 @@ export async function GET(request: Request, context: { params: Promise<{ slug: s
   if (orderId) {
     const order = await db.collection("menu_orders").findOne({ _id: orderId, storeId: String(menu.storeId) }, { projection: { status: 1, updatedAt: 1 } });
     if (!order) return NextResponse.json({ error: "الطلب غير موجود." }, { status: 404 });
-    const labels: Record<string, string> = { "جديد": "اتبعث", "قيد التجهيز": "بيتحضر", "جاهز": "جاهز", "تم التسليم": "اتسلم", "ملغي": "ملغي" };
+    const labels: Record<string, string> = { "جديد": "اتبعث", "مقبول": "اتقبل", "قيد التجهيز": "بيتحضر", "جاهز": "جاهز", "تم التسليم": "اتسلم", "ملغي": "ملغي" };
     return NextResponse.json({ status: labels[String(order.status)] || String(order.status), updatedAt: order.updatedAt || null }, { headers: { "Cache-Control": "no-store" } });
   }
   const action = String(body.action || "");
