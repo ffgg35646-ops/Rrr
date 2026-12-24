@@ -1106,6 +1106,23 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     <section className="erp-panel"><h2>أقسام النظام</h2><div className="erp-tabs">{selected.modules.map((item) => <button type="button" key={item.key} className={"erp-tab " + (activeModule === item.key ? "active" : "")} onClick={() => { setActiveModule(item.key); setEditing(null); setForm({}); setOrderLines([]); setDraftItemCode(""); setCertificateToPrint(null); setOrderToPrint(null); setKitchenToPrint(null); setQuery(""); setMessage(""); }}>{item.label} <small>({(allData[selected.key]?.[item.key] || []).length})</small></button>)}</div></section>
     {activeModuleDef?.key === "module-01" && <section className="erp-panel">
       <h2>ملخص النشاط</h2>
+      {selected.key === "custom-bookings" && <section className="erp-panel">
+        <h3>مؤشرات الحجوزات والتحصيل</h3>
+        <div className="erp-summary-grid">
+          <article className="erp-summary"><small>إجمالي الحجوزات</small><strong>{bookingRows.length.toLocaleString("ar-EG")}</strong></article>
+          <article className="erp-summary"><small>حجوزات مؤكدة / مبدئية</small><strong>{bookingRows.filter((row) => ["مبدئي","مؤكد"].includes(String(row.status || ""))).length.toLocaleString("ar-EG")}</strong></article>
+          <article className="erp-summary"><small>حجوزات مكتملة</small><strong>{bookingRows.filter((row) => row.status === "منتهي").length.toLocaleString("ar-EG")}</strong></article>
+          <article className="erp-summary"><small>ملغاة / لم يحضر</small><strong>{bookingRows.filter((row) => ["ملغي","لم يحضر"].includes(String(row.status || ""))).length.toLocaleString("ar-EG")}</strong></article>
+          <article className="erp-summary"><small>قيمة فواتير الحجوزات</small><strong>{bookingRevenue.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
+          <article className="erp-summary"><small>المحصل فعليًا</small><strong>{bookingCollected.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
+          <article className="erp-summary"><small>المتبقي على العملاء</small><strong>{bookingOutstanding.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
+        </div>
+        <h3>أقرب الحجوزات القادمة</h3>
+        <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>رقم الحجز</th><th>التاريخ</th><th>الوقت</th><th>العميل</th><th>الخدمة</th><th>مقدم الخدمة</th><th>الحالة</th></tr></thead><tbody>
+          {bookingRows.filter((row) => String(row.date || "") >= today() && !["ملغي","لم يحضر","منتهي"].includes(String(row.status || ""))).sort((a,b) => String(a.date || "").localeCompare(String(b.date || "")) || String(a.time || "").localeCompare(String(b.time || ""))).slice(0,8).map((row) => <tr key={row.id}><td>{String(row.bookingNo || "—")}</td><td>{String(row.date || "—")}</td><td>{String(row.time || "—")}</td><td>{String(row.customer || "—")}</td><td>{String(row.service || "—")}</td><td>{String(row.resource || "—")}</td><td>{String(row.status || "—")}</td></tr>)}
+          {!bookingRows.some((row) => String(row.date || "") >= today() && !["ملغي","لم يحضر","منتهي"].includes(String(row.status || ""))) && <tr><td colSpan={7} className="erp-empty">لا توجد حجوزات قادمة.</td></tr>}
+        </tbody></table></div>
+      </section>}
       <div className="erp-summary-grid">
         <article className="erp-summary"><small>فواتير المبيعات</small><strong>{domainSales.length.toLocaleString("ar-EG")}</strong><span className="erp-muted">صافي المبيعات · {salesRevenue.toLocaleString("en-US",{maximumFractionDigits:2})} {currencyLabel}</span></article>
         <article className="erp-summary"><small>مبيعات الشهر الحالي</small><strong>{domainMonthRevenue.toLocaleString("en-US",{maximumFractionDigits:2})} {currencyLabel}</strong><span className="erp-muted">بعد خصم مرتجعات الشهر</span></article>
@@ -1179,6 +1196,24 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
         <button type="button" className="erp-action secondary no-print" onClick={() => void printDocument()}>طباعة التقرير</button>
       </div>
       <p className="erp-muted">تقرير مباشر من سجلات {selected.name} المحفوظة. لا تُنشأ سجلات تقارير وهمية؛ يتم احتساب النتائج من بيانات الأقسام الفعلية.</p>
+      {selected.key === "custom-bookings" && <section className="erp-panel">
+        <h3>التقرير التشغيلي والمالي للحجوزات</h3>
+        <div className="erp-summary-grid">
+          <article className="erp-summary"><small>عدد الحجوزات</small><strong>{bookingRows.length}</strong></article>
+          <article className="erp-summary"><small>عدد العملاء</small><strong>{(allData["custom-bookings"]?.["module-03"] || []).length}</strong></article>
+          <article className="erp-summary"><small>عدد الموارد</small><strong>{(allData["custom-bookings"]?.["module-04"] || []).filter((row) => row.status !== "موقوف").length}</strong></article>
+          <article className="erp-summary"><small>عدد الخدمات</small><strong>{(allData["custom-bookings"]?.["module-05"] || []).filter((row) => row.status === "متاحة").length}</strong></article>
+          <article className="erp-summary"><small>قيمة الفواتير</small><strong>{bookingRevenue.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
+          <article className="erp-summary"><small>التحصيل</small><strong>{bookingCollected.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
+          <article className="erp-summary"><small>المتبقي</small><strong>{bookingOutstanding.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
+          <article className="erp-summary"><small>الاشتراكات النشطة</small><strong>{(allData["custom-bookings"]?.["module-11"] || []).filter((row) => row.status === "نشط").length}</strong></article>
+        </div>
+        <h3>أداء الموارد ومقدمي الخدمة</h3>
+        <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>المورد / مقدم الخدمة</th><th>عدد الحجوزات</th><th>المكتملة</th><th>الملغاة</th></tr></thead><tbody>
+          {(allData["custom-bookings"]?.["module-04"] || []).map((resource) => <tr key={resource.id}><td>{String(resource.name || "—")}</td><td>{bookingRows.filter((row) => row.resource === resource.name).length}</td><td>{bookingRows.filter((row) => row.resource === resource.name && row.status === "منتهي").length}</td><td>{bookingRows.filter((row) => row.resource === resource.name && row.status === "ملغي").length}</td></tr>)}
+          {!(allData["custom-bookings"]?.["module-04"] || []).length && <tr><td colSpan={4} className="erp-empty">لم يتم تعريف موارد بعد.</td></tr>}
+        </tbody></table></div>
+      </section>}
       <div className="erp-form-grid no-print">
         <label className="erp-field"><span>من تاريخ</span><input type="date" value={reportFrom} onChange={(event) => setReportFrom(event.target.value)} /></label>
         <label className="erp-field"><span>إلى تاريخ</span><input type="date" min={reportFrom || undefined} value={reportTo} onChange={(event) => setReportTo(event.target.value)} /></label>
