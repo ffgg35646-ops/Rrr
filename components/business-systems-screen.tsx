@@ -600,6 +600,19 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   }, 0);
   const bookingReportInvoiceIds = new Set([...bookingReportInvoices, ...bookingReportReturns].map((invoice) => invoice.id));
   const bookingReportCommission = commissionEntries.filter((entry) => bookingReportInvoiceIds.has(String(entry.invoiceId || ""))).reduce((sum, entry) => sum + Number(entry.accruedAmount ?? entry.amount ?? 0), 0);
+  const subscriptionReportRows = (allData["custom-bookings"]?.["module-11"] || []).filter((row) => String(row.startDate || "") >= bookingReportFrom && String(row.startDate || "") <= bookingReportTo);
+  const subscriptionReportInvoices = subscriptionInvoices.filter((invoice) => subscriptionReportRows.some((row) => row.invoiceId === invoice.id));
+  const subscriptionReportReturns = subscriptionReturns.filter((entry) => subscriptionReportInvoices.some((invoice) => invoice.id === entry.refId));
+  const subscriptionReportRefundRecords = subscriptionRefundRecords.filter((entry) => subscriptionReportInvoices.some((invoice) => invoice.id === entry.invoiceId));
+  const subscriptionReportRefundVouchers = subscriptionRefundVouchers.filter((entry) => subscriptionReportInvoices.some((invoice) => String(entry.note || "").includes(invoice.id)));
+  const subscriptionReportRevenue = subscriptionReportInvoices.reduce((sum, invoice) => sum + Number(invoice.total || 0), 0) - subscriptionReportReturns.reduce((sum, entry) => sum + Number(entry.total || 0), 0);
+  const subscriptionReportRefunded = Math.max(subscriptionReportRefundRecords.reduce((sum, entry) => sum + Number(entry.refundAmount || 0), 0), subscriptionReportRefundVouchers.reduce((sum, voucher) => sum + (Array.isArray(voucher.parts) ? voucher.parts.reduce((partSum, part) => partSum + Number(part || 0), 0) : 0), 0));
+  const subscriptionReportCollected = subscriptionReportInvoices.reduce((sum, invoice) => sum + bookingPaidAmount(invoice), 0) - subscriptionReportRefunded;
+  const subscriptionReportOutstanding = subscriptionReportInvoices.reduce((sum, invoice) => {
+    const offsets = subscriptionReportReturns.filter((entry) => entry.refId === invoice.id).reduce((value, entry) => value + Number(entry.returnDueOffset || 0), 0);
+    return sum + Math.max(0, Number(invoice.total || 0) - bookingPaidAmount(invoice) - offsets);
+  }, 0);
+
   const bookingOccupancy = calculateBookingOccupancy({
     resources: (allData["custom-bookings"]?.["module-04"] || []) as unknown as BookingOccupancyResource[],
     bookings: bookingReportRows as unknown as BookingScheduleRecord[],
@@ -1366,7 +1379,8 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
           <article className="erp-summary"><small>المتبقي على العملاء</small><strong>{bookingOutstanding.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
           <article className="erp-summary"><small>العمولات المستحقة لمقدمي الخدمة</small><strong>{bookingCommissionTotal.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
           <article className="erp-summary"><small>إيراد الاشتراكات</small><strong>{subscriptionRevenue.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
-          <article className="erp-summary"><small>تحصيل الاشتراكات</small><strong>{subscriptionCollected.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
+          <article className="erp-summary"><small>تحصيل الاشتراكات</small><strong>{subscriptionReportCollected.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
+          <article className="erp-summary"><small>المتبقي من الاشتراكات</small><strong>{subscriptionReportOutstanding.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
           <article className="erp-summary"><small>عمولات الحجوزات</small><strong>{bookingCommissionTotal.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
           <article className="erp-summary"><small>المتبقي من الاشتراكات</small><strong>{subscriptionOutstanding.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
         </div>
@@ -1462,8 +1476,8 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
           <article className="erp-summary"><small>المتبقي</small><strong>{bookingReportOutstanding.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
           <article className="erp-summary"><small>نسبة إشغال الموارد</small><strong>{bookingOccupancyRate.toLocaleString("ar-EG",{maximumFractionDigits:1})}%</strong></article>
           <article className="erp-summary"><small>عمولات الفترة</small><strong>{bookingReportCommission.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
-          <article className="erp-summary"><small>الاشتراكات النشطة</small><strong>{(allData["custom-bookings"]?.["module-11"] || []).filter((row) => row.status === "نشط").length}</strong></article>
-          <article className="erp-summary"><small>قيمة الاشتراكات</small><strong>{subscriptionRevenue.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
+          <article className="erp-summary"><small>الاشتراكات النشطة في الفترة</small><strong>{subscriptionReportRows.filter((row) => row.status === "نشط").length}</strong></article>
+          <article className="erp-summary"><small>قيمة الاشتراكات</small><strong>{subscriptionReportRevenue.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
           <article className="erp-summary"><small>تحصيل الاشتراكات</small><strong>{subscriptionCollected.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
         </div>
         <h3>أداء الموارد ومقدمي الخدمة</h3>
