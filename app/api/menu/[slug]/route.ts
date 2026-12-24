@@ -16,7 +16,7 @@ type PublicItem = Record<string, unknown> & {
 
 function isWithinMenuHours(menu: Record<string, unknown>, now = new Date()) {
   if (menu.scheduleEnabled !== true) return true;
-  const parse = (value: unknown) => { const match = /^(\\d{2}):(\\d{2})$/.exec(String(value || "")); return match ? Number(match[1]) * 60 + Number(match[2]) : null; };
+  const parse = (value: unknown) => { const match = /^(\d{2}):(\d{2})$/.exec(String(value || "")); return match ? Number(match[1]) * 60 + Number(match[2]) : null; };
   const open = parse(menu.openingTime), close = parse(menu.closingTime);
   if (open === null || close === null) return false;
   try {
