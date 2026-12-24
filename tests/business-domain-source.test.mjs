@@ -5,6 +5,7 @@ import { getBusinessDomainSourceKey } from "../lib/business-domain.ts";
 test("built-in business domains keep their stable keys", () => {
   assert.equal(getBusinessDomainSourceKey("clothing-commerce", "نظام إدارة الملابس"), "clothing-commerce");
   assert.equal(getBusinessDomainSourceKey("supermarket", "السوبر ماركت"), "supermarket");
+  assert.equal(getBusinessDomainSourceKey("playgrounds", "نظام إدارة الملاعب"), "playgrounds");
 });
 
 test("custom business domains receive stable and distinct storage-safe keys", () => {

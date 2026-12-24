@@ -30,7 +30,7 @@ const PAGE_ICONS: Record<string, string> = {
   "مركز الاستعلامات": "🔎", "تقارير المبيعات": "📈", "تقارير المخزون": "📦",
   "المستخدمين": "👥", "المزامنة": "🔄", "استيراد وتصدير البيانات": "⇅", "الفروع": "🏢", "الإعدادات": "⚙️", "النسخ الاحتياطي": "💾",
   "الورديات": "🕒", "الموافقات": "✅", "المشاريع والمهام": "🗂️", "ملاحظاتي": "📝", "المنيو الإلكتروني": "📱",
-  "نظام إدارة المطاعم": "🍽️", "نظام إدارة الملابس": "👕", "نظام إدارة العيادات": "🩺",
+  "نظام إدارة المطاعم": "🍽️", "نظام إدارة الملابس": "👕", "نظام إدارة العيادات": "🩺", "نظام إدارة الملاعب": "⚽",
   "نظام إدارة المدرسين": "👨‍🏫", "نظام إدارة السوبر ماركت": "🛒", "نظام إدارة المزارع": "🌾", "نظام إدارة المصانع": "🏭",
   "نظام إدارة الصيدليات": "💊", "نظام إدارة الجيمات": "🏋️", "نظام إدارة العقارات": "🏠", "الحجوزات": "📅"
 };
@@ -50,6 +50,7 @@ const DOMAIN_ICON_PATHS: Record<string, string> = {
   "digital-menu": "M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm3 4h4m-4 4h4m-4 4h4",
   "clothing-commerce": "M8 4 4 7l2 5 3-1v9h6v-9l3 1 2-5-4-3-2 2h-4L8 4Z",
   clinic: "M12 3v5m-2.5-2.5h5M7 8v5a5 5 0 0 0 10 0V8M12 18v3",
+  playgrounds: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm-3 1.5 3 4.5-3 4.5-5.5 1.5M15 4.5 12 9l3 4.5 5.5 1.5M12 9v12",
   teachers: "M3 5h18v13H3zM8 21h8M8 9h8M8 13h5",
   supermarket: "M3 4h2l2.2 11.2a2 2 0 0 0 2 1.6h8.6a2 2 0 0 0 1.9-1.4L22 8H6M10 21h.01M18 21h.01",
   farms: "M12 21V11m0 4C5 15 4 9 4 7c5 0 8 2 8 8Zm0-3c0-6 4-9 8-9 0 5-2 9-8 9Z",
@@ -90,6 +91,7 @@ function businessDomainIconKey(key: string, name = ""): string {
   const value = name.toLocaleLowerCase();
   if (/مطعم|مقهى|كافيه|مخبز|طعام|restaurant|cafe/.test(value)) return "restaurant";
   if (/ملابس|أزياء|أقمشة|clothing|fashion/.test(value)) return "clothing-commerce";
+  if (/ملاعب|ملعب|كرة|رياضي|sports|playground|football/.test(value)) return "playgrounds";
   if (/عياد|طبي|مستشفى|clinic|medical/.test(value)) return "clinic";
   if (/صيدل|دواء|pharmacy/.test(value)) return "pharmacy";
   if (/مدرس|تعليم|تدريب|teacher|school/.test(value)) return "teachers";
