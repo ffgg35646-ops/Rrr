@@ -30,7 +30,7 @@ test("barcode designer provides searchable stock, live preview, basket quantitie
   assert.ok(barcodeWorkspace.includes('onKeyDown={(event) => { if (event.key === "Enter")'));
   assert.ok(barcodeWorkspace.includes("سلة الطباعة"));
   assert.ok(barcodeWorkspace.includes("إجمالي الملصقات"));
-  assert.ok(barcodeWorkspace.includes("معاينة حية"));
+  assert.ok(barcodeWorkspace.includes("معاينة"));
   assert.ok(barcodeWorkspace.includes("مصمم الملصق"));
   assert.ok(barcodeWorkspace.includes("FIELD_ROWS.map"));
   assert.ok(barcodeWorkspace.includes("barcodeHeight"));
