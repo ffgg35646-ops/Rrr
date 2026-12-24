@@ -588,7 +588,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         return;
       }
       if (!(await run("item.save", { item }))) return;
-      if (stockLines.length && !(await run("stock.adjust", { mode: "set", branchId, note: stockAdjustmentNote.trim() || "لم يحدد السبب", lines: stockLines.map(({ itemId, variantId, quantity }) => ({ itemId, ...(variantId ? { variantId } : {}), quantity })) }))) return;
+      if (stockLines.length && !(await run("stock.adjust", { mode: "set", branchId, note: stockAdjustmentNote.trim() || "لم يحدد السبب", lines: stockLines.map((line) => ({ itemId: line.itemId, ...("variantId" in line && line.variantId ? { variantId: line.variantId } : {}), quantity: line.quantity })) }))) return;
       setStockBeforeEdit(null);
       setStockAdjustment({});
       setStockAdjustmentNote("");
