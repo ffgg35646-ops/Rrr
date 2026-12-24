@@ -47,6 +47,7 @@ function pageIcon(label: string, group = ""): string {
 const DOMAIN_ICON_PATHS: Record<string, string> = {
   cashier: "M6 3h12v18l-3-2-3 2-3-2-3 2V3ZM9 8h6M9 12h6M9 16h3",
   restaurant: "M7 3v7a3 3 0 0 0 6 0V3M10 3v18M18 3v18M18 3c-2 3-2 6 0 8",
+  cafe: "M4 8h13v8a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V8Zm13 2h2a2 2 0 1 1 0 4h-2M7 4c-1 1 1 2 0 3m5-3c-1 1 1 2 0 3",
   "digital-menu": "M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm3 4h4m-4 4h4m-4 4h4",
   "clothing-commerce": "M8 4 4 7l2 5 3-1v9h6v-9l3 1 2-5-4-3-2 2h-4L8 4Z",
   clinic: "M12 3v5m-2.5-2.5h5M7 8v5a5 5 0 0 0 10 0V8M12 18v3",
