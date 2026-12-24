@@ -920,6 +920,21 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
           baseRecord.netPayable = Math.max(0, collection - Number(values.shippingTotal || 0) - Number(values.returnFees || 0));
         }
       }
+      if (selected.key === "shipping" && activeModuleDef.key === "module-03") {
+        const trackingNo = String(values.trackingNo || "").trim();
+        const shipment = (allData.shipping?.["module-02"] || []).find((entry) => String(entry.trackingNo || "").trim() === trackingNo);
+        if (!shipment) { setMessage("امسح باركود شحنة مسجلة أو أدخل رقم تتبع صحيح."); return; }
+        if (!["جديدة","في المخزن","جاهزة للتوزيع","مؤجلة"].includes(String(shipment.status || ""))) {
+          setMessage("الشحنة غير متاحة للتوزيع بحالتها الحالية."); return;
+        }
+        if (!String(values.courier || "").trim() || !String(values.region || "").trim()) { setMessage("حدد المنطقة والمندوب قبل التوزيع."); return; }
+        await onCommit("business.record.save", { systemKey: "shipping", moduleKey: "module-02", record: {
+          ...shipment, region: String(values.region), courier: String(values.courier), status: "مع المندوب",
+          assignedAt: new Date().toISOString(), distributionId: baseRecord.id
+        } });
+        baseRecord.status = "تم التوزيع";
+        baseRecord.shipmentCount = 1;
+      }
       if (selected.key === "shipping" && activeModuleDef.key === "module-06") {
         const merchantName = String(values.name || "").trim();
         const merchantPhone = String(values.phone || "").trim();
