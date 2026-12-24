@@ -59,11 +59,7 @@ async function fetchImageDataUrl(source: string): Promise<string> {
   const url = new URL(source, window.location.href);
   if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error("مصدر صورة غير مدعوم.");
   const sameOrigin = url.origin === window.location.origin;
-  const response = await fetch(url.href, {
-    mode: sameOrigin ? "same-origin" : "cors",
-    credentials: sameOrigin ? "same-origin" : "omit",
-    redirect: "follow"
-  });
+  const response = await fetch(url.href, { mode: sameOrigin ? "same-origin" : "cors", credentials: sameOrigin ? "same-origin" : "omit", redirect: "follow" });
   if (!response.ok) throw new Error("تعذر تحميل الصورة.");
   const blob = await response.blob();
   if (!blob.type.startsWith("image/")) throw new Error("المصدر ليس صورة.");
