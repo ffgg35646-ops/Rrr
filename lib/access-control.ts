@@ -345,6 +345,8 @@ export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessC
       ? snapshot.businessSystems as Record<string, Record<string, Array<Record<string, unknown>>>>
       : {};
     const existing = (systems[systemKey]?.[moduleKey] || []).find((record) => String(record.id || "") === recordId);
+    const financeId = "business-finance:" + systemKey + ":" + recordId;
+    if (recordId && snapshot.expenses.some((entry) => entry.id === financeId)) return false;
     const fallbackBranchId = snapshot.branches.find((branch) => branch.primary && !branch.off)?.id || snapshot.branches.find((branch) => !branch.off)?.id;
     if (operation.type === "business.record.delete" && !existing) return false;
     if (existing?.branchId && !branchMatches(existing.branchId)) return false;
