@@ -46,52 +46,79 @@ async function waitForImages(element: Element) {
 }
 
 
+async function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => typeof reader.result === "string" ? resolve(reader.result) : reject(new Error("تعذر تجهيز الصورة."));
+    reader.onerror = () => reject(reader.error || new Error("تعذر تجهيز الصورة."));
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function fetchImageDataUrl(source: string): Promise<string> {
+  const url = new URL(source, window.location.href);
+  if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error("مصدر صورة غير مدعوم.");
+  const sameOrigin = url.origin === window.location.origin;
+  const response = await fetch(url.href, { mode: sameOrigin ? "same-origin" : "cors", credentials: sameOrigin ? "same-origin" : "omit", redirect: "follow" });
+  if (!response.ok) throw new Error("تعذر تحميل الصورة.");
+  const blob = await response.blob();
+  if (!blob.type.startsWith("image/")) throw new Error("المصدر ليس صورة.");
+  return blobToDataUrl(blob);
+}
+
 async function inlineOrRemoveExternalImages(element: HTMLElement) {
   const images = Array.from(element.querySelectorAll("img"));
   await Promise.all(images.map(async (image) => {
     const source = image.getAttribute("src") || "";
+    image.removeAttribute("srcset");
+    image.removeAttribute("sizes");
     if (!source || source.startsWith("data:") || source.startsWith("blob:")) return;
-    let url: URL;
     try {
-      url = new URL(source, window.location.href);
+      image.setAttribute("src", await fetchImageDataUrl(source));
     } catch {
-      image.removeAttribute("src");
-      return;
-    }
-    try {
-      const sameOrigin = url.origin === window.location.origin;
-      const response = await fetch(url.href, { mode: sameOrigin ? "same-origin" : "cors", credentials: sameOrigin ? "same-origin" : "omit" });
-      if (!response.ok) throw new Error("تعذر تحميل صورة خارجية.");
-      const blob = await response.blob();
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => typeof reader.result === "string" ? resolve(reader.result) : reject(new Error("تعذر تجهيز الصورة."));
-        reader.onerror = () => reject(reader.error || new Error("تعذر تجهيز الصورة."));
-        reader.readAsDataURL(blob);
-      });
-      image.setAttribute("src", dataUrl);
-    } catch {
-      // A remote image without CORS permission must not taint the PDF canvas.
       image.removeAttribute("src");
       image.style.visibility = "hidden";
     }
   }));
 
-  for (const node of [element, ...Array.from(element.querySelectorAll<HTMLElement>("*"))]) {
-    const background = node.style.backgroundImage;
-    if (!background || !background.includes("url(")) continue;
-    const externalUrl = Array.from(background.matchAll(/url\(["']?(.*?)["']?\)/g))
-      .some((match) => {
-        try {
-          return new URL(match[1], window.location.href).origin !== window.location.origin;
-        } catch {
-          return true;
-        }
-      });
-    if (externalUrl) node.style.backgroundImage = "none";
-  }
-}
+  // SVG image references can taint the canvas even when ordinary <img> tags are safe.
+  const svgReferences = Array.from(element.querySelectorAll("svg image, svg use, image, feImage"));
+  await Promise.all(svgReferences.map(async (node) => {
+    for (const attribute of ["href", "xlink:href"]) {
+      const source = node.getAttribute(attribute) || "";
+      if (!source || source.startsWith("#") || source.startsWith("data:") || source.startsWith("blob:")) continue;
+      try {
+        node.setAttribute(attribute, await fetchImageDataUrl(source));
+      } catch {
+        node.removeAttribute(attribute);
+      }
+    }
+  }));
 
+  // Remove embedded browsing/plugin surfaces from the export clone.
+  element.querySelectorAll("iframe, object, embed, video, audio").forEach((node) => node.remove());
+  element.querySelectorAll("source, track").forEach((node) => node.remove());
+
+  // Inline external CSS resources (including masks and border images), not just backgrounds.
+  const styledNodes = [element, ...Array.from(element.querySelectorAll<HTMLElement>("[style]"))];
+  await Promise.all(styledNodes.map(async (node) => {
+    const styleText = node.getAttribute("style") || "";
+    const matches = Array.from(styleText.matchAll(/url\((['"]?)(.*?)\1\)/g));
+    if (!matches.length) return;
+    let safeStyle = styleText;
+    for (const match of matches) {
+      const source = String(match[2] || "").trim();
+      if (!source || source.startsWith("data:") || source.startsWith("blob:") || source.startsWith("#")) continue;
+      try {
+        const dataUrl = await fetchImageDataUrl(source);
+        safeStyle = safeStyle.replace(match[0], 'url("' + dataUrl + '")');
+      } catch {
+        safeStyle = safeStyle.replace(match[0], "none");
+      }
+    }
+    node.setAttribute("style", safeStyle);
+  }));
+}
 async function renderElementToCanvas(element: HTMLElement): Promise<HTMLCanvasElement> {
   if (typeof window === "undefined" || typeof document === "undefined") {
     throw new Error("إنشاء ملف PDF متاح من المتصفح فقط.");

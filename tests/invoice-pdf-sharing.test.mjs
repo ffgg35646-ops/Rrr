@@ -50,5 +50,6 @@ test("PDF export inlines CORS-readable remote images and excludes blocked remote
   assert.match(pdfBuilder, /fetch\(url\.href, \{ mode: sameOrigin \?/);
   assert.match(pdfBuilder, /image\.removeAttribute\("src"\)/);
   assert.match(pdfBuilder, /await inlineOrRemoveExternalImages\(clone\)/);
-  assert.match(pdfBuilder, /node\.style\.backgroundImage = "none"/);
+  assert.match(pdfBuilder, /safeStyle = safeStyle\.replace\(match\[0\], "none"\)/);
+  assert.match(pdfBuilder, /element\.querySelectorAll\("iframe, object, embed, video, audio"\)/);
 });

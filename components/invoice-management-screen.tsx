@@ -1584,7 +1584,7 @@ export default function InvoiceManagementScreen(props: Props) {
         <div className="rrr-invoice-stat-grid">
           <article><small>{counterpartyLabel}</small><b>{partyOf(viewingDoc)?.n || "—"}</b></article>
           <article><small>حالة الفاتورة</small><b>{invoiceStatusLabel(viewingDoc)}</b></article>
-          <article><small>المستند</small><div className="rrr-invoice-doc-actions"><button type="button" onClick={() => printCurrent(viewingDoc)}>طباعة</button><button type="button" onClick={() => savePdf(viewingDoc)}>PDF</button><button type="button" onClick={() => shareInvoice(viewingDoc)} disabled={sharePdfDocId === viewingDoc.id}>{sharePdfDocId === viewingDoc.id ? "تجهيز PDF..." : "مشاركة PDF"}</button></div></article>
+          <article><small>المستند</small><div className="rrr-invoice-doc-actions no-print"><button type="button" onClick={() => printCurrent(viewingDoc)}>طباعة</button><button type="button" onClick={() => savePdf(viewingDoc)}>PDF</button><button type="button" onClick={() => shareInvoice(viewingDoc)} disabled={sharePdfDocId === viewingDoc.id}>{sharePdfDocId === viewingDoc.id ? "تجهيز PDF..." : "مشاركة PDF"}</button></div></article>
           <article><small>حالة المخزون</small><b>{stockStatusFor(viewingDoc)}</b></article>
           <article><small>حالة الدفع</small><b>{getPaymentStatus(viewingDoc, snapshot)}</b></article>
           <article><small>قيد اليومية</small><b>{journalFor(viewingDoc)?.no || "غير مرتبط"}</b></article>
