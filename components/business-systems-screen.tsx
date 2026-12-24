@@ -647,6 +647,30 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     const firstField = activeFields[0];
     if (firstField && !String(form[firstField.key] || "").trim()) { setMessage("أدخل " + firstField.label + " أولًا."); return; }
     if (selected.key === "custom-bookings") { const price = Number(form.price || 0); const discount = Number(form.discount || 0); const paid = Number(form.paid || 0); if (![price, discount, paid].every(Number.isFinite) || price < 0 || discount < 0 || discount > price || paid < 0 || paid > price - discount) { setMessage("راجع السعر والخصم والمبلغ المدفوع."); return; } }
+    if (selected.key === "custom-bookings" && activeModuleDef.key === "module-02") {
+      const start = String(form.workStart || "00:00"), end = String(form.workEnd || "23:59");
+      const toMinutes = (value: string) => { const match = value.match(/^(\d{2}):(\d{2})$/); return match && Number(match[1]) <= 23 && Number(match[2]) <= 59 ? Number(match[1]) * 60 + Number(match[2]) : -1; };
+      if (toMinutes(start) < 0 || toMinutes(end) < 0 || toMinutes(start) >= toMinutes(end)) { setMessage("حدد ساعات عمل صحيحة للنشاط."); return; }
+      for (const key of ["depositPercent","refundPercent","noShowRefundPercent"]) if (String(form[key] || "") !== "" && (!Number.isFinite(Number(form[key])) || Number(form[key]) < 0 || Number(form[key]) > 100)) { setMessage("نسب العربون والاسترداد يجب أن تكون بين صفر و100%."); return; }
+      if (Number(form.cancellationHours || 0) < 0 || Number(form.slotBuffer || 0) < 0) { setMessage("مهلة الإلغاء والفاصل بين المواعيد لا يمكن أن يكونا بالسالب."); return; }
+      const holidays = String(form.holidays || "").split(/[،,\s\n]+/).map((value) => value.trim()).filter(Boolean);
+      if (holidays.some((date) => !/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(new Date(date + "T12:00:00").getTime()))) { setMessage("اكتب الإجازات بتنسيق تاريخ صحيح YYYY-MM-DD."); return; }
+    }
+    if (selected.key === "custom-bookings" && activeModuleDef.key === "module-04") {
+      if (Number(form.capacity || 0) < 1) { setMessage("سعة المورد يجب أن تكون واحدًا على الأقل."); return; }
+      const start = String(form.workStart || "00:00"), end = String(form.workEnd || "23:59");
+      const toMinutes = (value: string) => { const match = value.match(/^(\d{2}):(\d{2})$/); return match && Number(match[1]) <= 23 && Number(match[2]) <= 59 ? Number(match[1]) * 60 + Number(match[2]) : -1; };
+      if (toMinutes(start) < 0 || toMinutes(end) < 0 || toMinutes(start) >= toMinutes(end)) { setMessage("حدد ساعات عمل صحيحة للمورد أو مقدم الخدمة."); return; }
+      const breaks = String(form.breaks || "").split(/[،,\n]+/).map((value) => value.trim()).filter(Boolean);
+      if (breaks.some((period) => !/^(\d{2}:\d{2})\s*-\s*(\d{2}:\d{2})$/.test(period))) { setMessage("اكتب فترات الراحة بصيغة HH:MM-HH:MM."); return; }
+    }
+    if (selected.key === "custom-bookings" && activeModuleDef.key === "module-05") {
+      if (Number(form.duration || 0) <= 0 || Number(form.price || 0) <= 0 || Number(form.capacity || 0) < 1) { setMessage("مدة الخدمة وسعرها يجب أن يكونا أكبر من صفر، والسعة واحدًا على الأقل."); return; }
+      if (Number(form.depositPercent || 0) < 0 || Number(form.depositPercent || 0) > 100) { setMessage("نسبة عربون الخدمة يجب أن تكون بين صفر و100%."); return; }
+    }
+    if (selected.key === "custom-bookings" && activeModuleDef.key === "module-07") {
+      if (Number(form.sessions || 0) < 1 || Number(form.price || 0) <= 0 || Number(form.validityDays || 0) < 0) { setMessage("أدخل سعرًا صحيحًا للباقة وعدد جلسات أكبر من صفر ومدة صلاحية غير سالبة."); return; }
+    }
     if (selected.key === "driving-school" && activeModuleDef.key === "module-10") {
       const requiredFields = ["certificateNo", "trainee", "program", "completionDate", "issuedAt", "issuedBy"];
       if (requiredFields.some((key) => !String(form[key] || "").trim())) { setMessage("أكمل جميع بيانات الشهادة المطلوبة."); return; }
