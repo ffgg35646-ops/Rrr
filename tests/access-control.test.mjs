@@ -888,6 +888,11 @@ test("booking page access does not bypass separate sales, customer, product or t
     systemKey: "custom-bookings", moduleKey: "module-06", record: { id: "booking-other-branch", status: "مؤكد" }
   });
   assert.equal(canAccessBranchOperation(snapshot, access, updateOtherBranchBooking), false);
+  const moveOtherBranchBooking = operation("business.record.save", {
+    systemKey: "custom-bookings", moduleKey: "module-06",
+    record: { id: "booking-other-branch", branchId: "branch-main", status: "مؤكد" }
+  });
+  assert.equal(canAccessBranchOperation(snapshot, access, moveOtherBranchBooking), false);
   const deleteOtherBranchBooking = operation("business.record.delete", {
     systemKey: "custom-bookings", moduleKey: "module-06", recordId: "booking-other-branch"
   });
