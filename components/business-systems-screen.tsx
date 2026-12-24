@@ -20,6 +20,8 @@ const moduleNames = (labels: string[]): Module[] => labels.map((label, index) =>
   label
 }));
 
+const f = (key: string, label: string, type?: string, options?: string[]): Field => ({ key, label, type, options });
+
 const systems: System[] = [
   { key: "clinic", name: "نظام إدارة العيادات", english: "Clinic Management", description: "إدارة المرضى والزيارات والخدمات الطبية ومواعيد الأطباء.", modules: moduleNames(["لوحة تحكم العيادة","المرضى والملفات الطبية","الأطباء والتخصصات","حجز المواعيد والاستقبال","الكشف والتشخيص","الروشتات الطبية","التحاليل والأشعة","الفواتير والتحصيل","التأمين الطبي","التقارير الطبية والمالية"]), fields: [{key:"code",label:"كود الملف"},{key:"name",label:"اسم المريض"},{key:"phone",label:"الهاتف",type:"tel"},{key:"date",label:"التاريخ",type:"date"},{key:"doctor",label:"الطبيب"},{key:"specialty",label:"التخصص"},{key:"service",label:"الخدمة"},{key:"amount",label:"القيمة",type:"number"},{key:"status",label:"الحالة",options:["جديد","مؤكد","تم","ملغي","مدفوع","غير مدفوع"]},{key:"notes",label:"ملاحظات"}] },
   { key: "pharmacy", name: "نظام إدارة الصيدليات", english: "Pharmacy Management", description: "إدارة الأدوية والمخزون والمبيعات والمشتريات والصلاحية.", modules: moduleNames(["لوحة تحكم الصيدلية","الأدوية والتصنيفات","الباركود والبيع السريع","المخزون والتشغيلات","تواريخ الصلاحية والتنبيهات","المشتريات والموردون","المرتجعات","الوصفات الطبية","الخزينة والحسابات","تقارير المبيعات والأرباح"]), fields: [{key:"code",label:"كود الصنف"},{key:"name",label:"اسم الدواء/الصنف"},{key:"barcode",label:"الباركود"},{key:"category",label:"التصنيف"},{key:"quantity",label:"الكمية",type:"number"},{key:"expiry",label:"تاريخ الصلاحية",type:"date"},{key:"cost",label:"سعر التكلفة",type:"number"},{key:"price",label:"سعر البيع",type:"number"},{key:"supplier",label:"المورد"},{key:"status",label:"الحالة",options:["متاح","قارب على الانتهاء","منتهي","موقوف"]}] },
@@ -42,7 +44,6 @@ const systems: System[] = [
 
 ];
 
-const f = (key: string, label: string, type?: string, options?: string[]): Field => ({ key, label, type, options });
 const moduleFields: Record<string, Field[][]> = {
   clinic: [
     [], 
