@@ -5,7 +5,7 @@ import { getUserFacingError } from "@/lib/user-facing-error";
 import { printDocument, saveDocumentPdf } from "@/lib/desktop-print";
 import { formatMoney, type ShopSnapshot } from "@/lib/shop-data";
 import { buildBusinessSystemReport } from "@/lib/business-system-reports";
-import { buildBookingCalendarWeek, buildRecurringBookingDates, findBookingSlotIssue, type BookingScheduleDefinition, type BookingScheduleRecord, type BookingScheduleSettings } from "@/lib/booking-workflow";
+import { buildBookingCalendarWeek, buildRecurringBookingDates, calculateBookingOccupancy, findBookingSlotIssue, type BookingOccupancyResource, type BookingScheduleDefinition, type BookingScheduleRecord, type BookingScheduleSettings } from "@/lib/booking-workflow";
 import { getSpecializedWorkflowActions, getSpecializedWorkflowNextStep, type WorkflowAction } from "@/lib/business-workflow-actions";
 import { getBusinessDomainSourceKey } from "@/lib/business-domain";
 import CommerceOperationsScreen from "@/components/clothing-commerce-screen";
@@ -583,6 +583,32 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   const bookingRelatedInvoiceIds = new Set([...bookingInvoices, ...bookingReturns].map((invoice) => invoice.id));
   const bookingCommissionEntries = commissionEntries.filter((entry) => bookingRelatedInvoiceIds.has(String(entry.invoiceId || "")));
   const bookingCommissionTotal = bookingCommissionEntries.reduce((sum, entry) => sum + Number(entry.accruedAmount ?? entry.amount ?? 0), 0);
+  const bookingDates = bookingRows.map((row) => String(row.date || "")).filter((date) => /^\\d{4}-\\d{2}-\\d{2}$/.test(date)).sort();
+  const bookingReportFrom = reportFrom || bookingDates[0] || today();
+  const bookingReportTo = reportTo || bookingDates[bookingDates.length - 1] || today();
+  const bookingReportRows = bookingRows.filter((row) => String(row.date || "") >= bookingReportFrom && String(row.date || "") <= bookingReportTo);
+  const bookingReportInvoices = bookingInvoices.filter((invoice) => bookingReportRows.some((row) => String(invoice.notes || "") === "حجز رقم " + String(row.bookingNo || "")));
+  const bookingReportReturns = bookingReturns.filter((entry) => bookingReportInvoices.some((invoice) => invoice.id === entry.refId));
+  const bookingReportRefundRecords = bookingRefundRecords.filter((entry) => bookingReportInvoices.some((invoice) => invoice.id === entry.invoiceId));
+  const bookingReportRefundVouchers = bookingRefundVouchers.filter((entry) => bookingReportInvoices.some((invoice) => String(entry.note || "").includes(invoice.id)));
+  const bookingReportRevenue = bookingReportInvoices.reduce((sum, invoice) => sum + Number(invoice.total || 0), 0) - bookingReportReturns.reduce((sum, entry) => sum + Number(entry.total || 0), 0);
+  const bookingReportRefunded = Math.max(bookingReportRefundRecords.reduce((sum, entry) => sum + Number(entry.refundAmount || 0), 0), bookingReportRefundVouchers.reduce((sum, voucher) => sum + (Array.isArray(voucher.parts) ? voucher.parts.reduce((partSum, part) => partSum + Number(part || 0), 0) : 0), 0));
+  const bookingReportCollected = bookingReportInvoices.reduce((sum, invoice) => sum + bookingPaidAmount(invoice), 0) - bookingReportRefunded;
+  const bookingReportOutstanding = bookingReportInvoices.reduce((sum, invoice) => {
+    const offsets = bookingReportReturns.filter((entry) => entry.refId === invoice.id).reduce((value, entry) => value + Number(entry.returnDueOffset || 0), 0);
+    return sum + Math.max(0, Number(invoice.total || 0) - bookingPaidAmount(invoice) - offsets);
+  }, 0);
+  const bookingReportInvoiceIds = new Set([...bookingReportInvoices, ...bookingReportReturns].map((invoice) => invoice.id));
+  const bookingReportCommission = commissionEntries.filter((entry) => bookingReportInvoiceIds.has(String(entry.invoiceId || ""))).reduce((sum, entry) => sum + Number(entry.accruedAmount ?? entry.amount ?? 0), 0);
+  const bookingOccupancy = calculateBookingOccupancy({
+    resources: (allData["custom-bookings"]?.["module-04"] || []) as unknown as BookingOccupancyResource[],
+    bookings: bookingReportRows as unknown as BookingScheduleRecord[],
+    settings: bookingSettings as unknown as BookingScheduleSettings,
+    fromDate: bookingReportFrom, toDate: bookingReportTo
+  });
+  const bookingOccupancyTotalMinutes = bookingOccupancy.reduce((sum, entry) => sum + entry.availableMinutes, 0);
+  const bookingOccupancyRate = bookingOccupancyTotalMinutes > 0 ? bookingOccupancy.reduce((sum, entry) => sum + entry.bookedMinutes, 0) / bookingOccupancyTotalMinutes * 100 : 0;
+
   const subscriptionOutstanding = subscriptionInvoices.reduce((sum, doc) => {
     const offsets = subscriptionReturns.filter((entry) => entry.refId === doc.id).reduce((value, entry) => value + Number(entry.returnDueOffset || 0), 0);
     return sum + Math.max(0, Number(doc.total || 0) - bookingPaidAmount(doc) - offsets);
