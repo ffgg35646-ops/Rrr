@@ -583,7 +583,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   const bookingRelatedInvoiceIds = new Set([...bookingInvoices, ...bookingReturns].map((invoice) => invoice.id));
   const bookingCommissionEntries = commissionEntries.filter((entry) => bookingRelatedInvoiceIds.has(String(entry.invoiceId || "")));
   const bookingCommissionTotal = bookingCommissionEntries.reduce((sum, entry) => sum + Number(entry.accruedAmount ?? entry.amount ?? 0), 0);
-  const bookingDates = bookingRows.map((row) => String(row.date || "")).filter((date) => /^\\d{4}-\\d{2}-\\d{2}$/.test(date)).sort();
+  const bookingDates = bookingRows.map((row) => String(row.date || "")).filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date)).sort();
   const bookingReportFrom = reportFrom || bookingDates[0] || today();
   const bookingReportTo = reportTo || bookingDates[bookingDates.length - 1] || today();
   const bookingReportRows = bookingRows.filter((row) => String(row.date || "") >= bookingReportFrom && String(row.date || "") <= bookingReportTo);
