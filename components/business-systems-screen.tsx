@@ -548,9 +548,18 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   const filteredRows = useMemo(() => rows.filter((row) => !query || Object.values(row).some((value) => String(value ?? "").toLowerCase().includes(query.toLowerCase()))), [rows, query]);
   const visibleFields = selected?.key === "custom-bookings" && activeModuleDef?.key === "module-06" ? activeFields.filter((field) => ["bookingNo","customer","service","resource","date","time","status","total","remaining"].includes(field.key)) : activeFields.slice(0, 6);
   const bookingInvoices = snapshot.docs.filter((doc) => doc.name === "المبيعات" && doc.status !== "cancelled" && doc.sourceSystem === activityScopeKey && String(doc.notes || "").includes("حجز رقم"));
-  const bookingRevenue = bookingInvoices.reduce((sum, doc) => sum + Number(doc.total || 0), 0);
-  const bookingCollected = bookingInvoices.reduce((sum, doc) => sum + bookingPaidAmount(doc), 0);
-  const bookingOutstanding = bookingInvoices.reduce((sum, doc) => sum + Math.max(0, Number(doc.total || 0) - bookingPaidAmount(doc)), 0);
+  const bookingReturns = snapshot.docs.filter((doc) => doc.name === "مرتجع مبيعات" && doc.status !== "cancelled" && bookingInvoices.some((invoice) => invoice.id === doc.refId));
+  const subscriptionInvoices = snapshot.docs.filter((doc) => doc.name === "المبيعات" && doc.status !== "cancelled" && doc.sourceSystem === activityScopeKey && String(doc.notes || "").includes("اشتراك باقة حجوزات"));
+  const subscriptionReturns = snapshot.docs.filter((doc) => doc.name === "مرتجع مبيعات" && doc.status !== "cancelled" && subscriptionInvoices.some((invoice) => invoice.id === doc.refId));
+  const bookingRevenue = bookingInvoices.reduce((sum, doc) => sum + Number(doc.total || 0), 0) - bookingReturns.reduce((sum, doc) => sum + Number(doc.total || 0), 0);
+  const bookingCollected = bookingInvoices.reduce((sum, doc) => sum + bookingPaidAmount(doc), 0) - bookingReturns.reduce((sum, doc) => sum + (Array.isArray(doc.paymentParts) ? doc.paymentParts.reduce((partSum, part) => partSum + Number(part.amount || 0), 0) : 0), 0);
+  const bookingOutstanding = bookingInvoices.reduce((sum, doc) => {
+    const offsets = bookingReturns.filter((entry) => entry.refId === doc.id).reduce((value, entry) => value + Number(entry.returnDueOffset || 0), 0);
+    return sum + Math.max(0, Number(doc.total || 0) - bookingPaidAmount(doc) - offsets);
+  }, 0);
+  const subscriptionRevenue = subscriptionInvoices.reduce((sum, doc) => sum + Number(doc.total || 0), 0) - subscriptionReturns.reduce((sum, doc) => sum + Number(doc.total || 0), 0);
+  const subscriptionCollected = subscriptionInvoices.reduce((sum, doc) => sum + bookingPaidAmount(doc), 0) - subscriptionReturns.reduce((sum, doc) => sum + (Array.isArray(doc.paymentParts) ? doc.paymentParts.reduce((partSum, part) => partSum + Number(part.amount || 0), 0) : 0), 0);
+  const subscriptionOutstanding = subscriptionInvoices.reduce((sum, doc) => sum + Math.max(0, Number(doc.total || 0) - bookingPaidAmount(doc)), 0);
   const bookingWeekDates = buildBookingCalendarWeek(String(bookingCalendarDate || today()));
   const bookingWeekRows = bookingRows.filter((row) => bookingWeekDates.includes(String(row.date || "")))
     .sort((a,b) => String(a.date || "").localeCompare(String(b.date || "")) || String(a.time || "").localeCompare(String(b.time || "")));
@@ -1120,6 +1129,9 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
           <article className="erp-summary"><small>قيمة فواتير الحجوزات</small><strong>{bookingRevenue.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
           <article className="erp-summary"><small>المحصل فعليًا</small><strong>{bookingCollected.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
           <article className="erp-summary"><small>المتبقي على العملاء</small><strong>{bookingOutstanding.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
+          <article className="erp-summary"><small>إيراد الاشتراكات</small><strong>{subscriptionRevenue.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
+          <article className="erp-summary"><small>تحصيل الاشتراكات</small><strong>{subscriptionCollected.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
+          <article className="erp-summary"><small>المتبقي من الاشتراكات</small><strong>{subscriptionOutstanding.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
         </div>
         <h3>أقرب الحجوزات القادمة</h3>
         <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>رقم الحجز</th><th>التاريخ</th><th>الوقت</th><th>العميل</th><th>الخدمة</th><th>مقدم الخدمة</th><th>الحالة</th></tr></thead><tbody>
@@ -1211,6 +1223,8 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
           <article className="erp-summary"><small>التحصيل</small><strong>{bookingCollected.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
           <article className="erp-summary"><small>المتبقي</small><strong>{bookingOutstanding.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
           <article className="erp-summary"><small>الاشتراكات النشطة</small><strong>{(allData["custom-bookings"]?.["module-11"] || []).filter((row) => row.status === "نشط").length}</strong></article>
+          <article className="erp-summary"><small>قيمة الاشتراكات</small><strong>{subscriptionRevenue.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
+          <article className="erp-summary"><small>تحصيل الاشتراكات</small><strong>{subscriptionCollected.toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
         </div>
         <h3>أداء الموارد ومقدمي الخدمة</h3>
         <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>المورد / مقدم الخدمة</th><th>عدد الحجوزات</th><th>المكتملة</th><th>الملغاة</th></tr></thead><tbody>
