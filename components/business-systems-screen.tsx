@@ -306,6 +306,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   const [bookingPaymentAmount, setBookingPaymentAmount] = useState("");
   const [bookingPaymentTreasuryId, setBookingPaymentTreasuryId] = useState("");
   const [bookingCalendarDate, setBookingCalendarDate] = useState(today());
+  const [bookingCalendarMode, setBookingCalendarMode] = useState<"day" | "week">("week");
   const [subscriptionPackageTarget, setSubscriptionPackageTarget] = useState<RecordRow | null>(null);
   const [subscriptionCustomer, setSubscriptionCustomer] = useState("");
   const [subscriptionPhone, setSubscriptionPhone] = useState("");
@@ -572,7 +573,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     const offsets = subscriptionReturns.filter((entry) => entry.refId === doc.id).reduce((value, entry) => value + Number(entry.returnDueOffset || 0), 0);
     return sum + Math.max(0, Number(doc.total || 0) - bookingPaidAmount(doc) - offsets);
   }, 0);
-  const bookingWeekDates = buildBookingCalendarWeek(String(bookingCalendarDate || today()));
+  const bookingWeekDates = bookingCalendarMode === "day" ? [String(bookingCalendarDate || today())] : buildBookingCalendarWeek(String(bookingCalendarDate || today()));
   const bookingWeekRows = bookingRows.filter((row) => bookingWeekDates.includes(String(row.date || "")))
     .sort((a,b) => String(a.date || "").localeCompare(String(b.date || "")) || String(a.time || "").localeCompare(String(b.time || "")));
   const bookingReadOnlyModule = selected?.key === "custom-bookings" && ["module-08","module-09","module-11"].includes(activeModuleDef?.key || "");
@@ -1416,8 +1417,8 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       {message && <div className="erp-message" role="status">{message}</div>}
       <label className="erp-field"><span>بحث داخل السجلات</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="ابحث بالاسم أو الرقم أو الحالة..." /></label>
       {selected.key === "custom-bookings" && activeModuleDef.key === "module-06" && <section className="erp-panel">
-        <div className="erp-page-title"><div><h3>جدول المواعيد الأسبوعي</h3><p className="erp-muted">عرض الحجوزات حسب اليوم والوقت ومقدم الخدمة. الأيام والساعات المتاحة تُطبق من الإعدادات.</p></div>
-          <div className="erp-form-actions"><button type="button" className="erp-action secondary" onClick={() => { const date = new Date(bookingCalendarDate + "T12:00:00"); date.setDate(date.getDate()-7); setBookingCalendarDate(date.toLocaleDateString("en-CA")); }}>الأسبوع السابق</button><input aria-label="تاريخ الأسبوع" type="date" value={bookingCalendarDate} onChange={(event) => setBookingCalendarDate(event.target.value)} /><button type="button" className="erp-action secondary" onClick={() => { const date = new Date(bookingCalendarDate + "T12:00:00"); date.setDate(date.getDate()+7); setBookingCalendarDate(date.toLocaleDateString("en-CA")); }}>الأسبوع التالي</button></div>
+        <div className="erp-page-title"><div><h3>{bookingCalendarMode === "day" ? "جدول المواعيد اليومي" : "جدول المواعيد الأسبوعي"}</h3><p className="erp-muted">عرض الحجوزات حسب اليوم والوقت ومقدم الخدمة. الأيام والساعات المتاحة تُطبق من الإعدادات.</p></div>
+          <div className="erp-form-actions"><button type="button" className={"erp-action " + (bookingCalendarMode === "day" ? "primary" : "secondary")} onClick={() => setBookingCalendarMode("day")}>اليوم</button><button type="button" className={"erp-action " + (bookingCalendarMode === "week" ? "primary" : "secondary")} onClick={() => setBookingCalendarMode("week")}>الأسبوع</button><button type="button" className="erp-action secondary" onClick={() => { const date = new Date(bookingCalendarDate + "T12:00:00"); date.setDate(date.getDate()-(bookingCalendarMode === "day" ? 1 : 7)); setBookingCalendarDate(date.toLocaleDateString("en-CA")); }}>{bookingCalendarMode === "day" ? "اليوم السابق" : "الأسبوع السابق"}</button><input aria-label="تاريخ العرض" type="date" value={bookingCalendarDate} onChange={(event) => setBookingCalendarDate(event.target.value)} /><button type="button" className="erp-action secondary" onClick={() => { const date = new Date(bookingCalendarDate + "T12:00:00"); date.setDate(date.getDate()+(bookingCalendarMode === "day" ? 1 : 7)); setBookingCalendarDate(date.toLocaleDateString("en-CA")); }}>{bookingCalendarMode === "day" ? "اليوم التالي" : "الأسبوع التالي"}</button></div>
         </div>
         <div className="erp-summary-grid">{bookingWeekDates.map((date) => <article className="erp-summary" key={date}><small>{new Date(date + "T12:00:00").toLocaleDateString("ar-EG",{weekday:"long",day:"numeric",month:"short"})}</small><strong>{bookingWeekRows.filter((row) => row.date === date && row.status !== "ملغي").length}</strong><span className="erp-muted">حجز</span></article>)}</div>
         <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>التاريخ</th><th>الوقت</th><th>العميل</th><th>الخدمة</th><th>المورد/مقدم الخدمة</th><th>الحالة</th><th>المتبقي</th></tr></thead><tbody>
