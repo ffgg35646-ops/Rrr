@@ -714,15 +714,18 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
             bookingNo: index === 0 ? String(values.bookingNo || "") : String(values.bookingNo || "") + "-" + String(index + 1),
             repeatGroupId: String(baseRecord.id), repeatIndex: index + 1 };
           if (index > 0) {
-            const existingConflict = [...(allData["custom-bookings"]?.["module-06"] || []), ...(allData["custom-bookings"]?.["module-01"] || [])].some((item) => {
-              if (String(item.date || "") !== dateKey || String(item.resource || "") !== String(values.resource || "") || ["ملغي","لم يحضر","مرفوض"].includes(String(item.status || ""))) return false;
-              const otherStart = String(item.time || "");
-              const otherMinutes = Number(otherStart.slice(0,2))*60 + Number(otherStart.slice(3,5));
-              const newTime = String(values.time || "00:00");
-              const newMinutes = Number(newTime.slice(0,2))*60 + Number(newTime.slice(3,5));
-              return newMinutes < otherMinutes + Number(item.duration || 30) && otherMinutes < newMinutes + Number(values.duration || 30);
+            const recurringService = (allData["custom-bookings"]?.["module-05"] || []).find((item) => String(item.name || "") === String(values.service || ""));
+            const recurringResource = (allData["custom-bookings"]?.["module-04"] || []).find((item) => String(item.name || "") === String(values.resource || ""));
+            const recurringSettings = (allData["custom-bookings"]?.["module-02"] || [])[0] || {};
+            if (!recurringService || !recurringResource) throw new Error("تعذر التحقق من موارد وخدمات المواعيد المتكررة.");
+            const recurringIssue = findBookingSlotIssue({
+              date: dateKey, time: String(values.time || ""), duration: Number(values.duration || recurringService.duration || 30),
+              resource: recurringResource as unknown as BookingScheduleDefinition,
+              service: recurringService as unknown as BookingScheduleDefinition,
+              settings: recurringSettings as unknown as BookingScheduleSettings,
+              bookings: [...bookingRows, ...records] as unknown as BookingScheduleRecord[]
             });
-            if (existingConflict) throw new Error("تعذر إنشاء التكرار في " + dateKey + " بسبب تعارض موعد المورد. قلل عدد المواعيد أو عدّل الجدول.");
+            if (recurringIssue) throw new Error("تعذر إنشاء الموعد المتكرر في " + dateKey + ": " + recurringIssue);
           }
           records.push(bookingDate);
         }
