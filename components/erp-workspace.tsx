@@ -568,9 +568,8 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         imageDataUrl: String(form.imageDataUrl || ""),
         taxId: String(form.taxId || "")
       };
-      if (!(await run("item.save", { item }))) return;
-      if (editing && stockBeforeEdit && item.kind !== "service") {
-        const stockLines = (item.variants?.length
+      const stockLines = editing && stockBeforeEdit && item.kind !== "service"
+        ? (item.variants?.length
           ? item.variants.map((variant) => {
               const original = stockBeforeEdit.variants?.find((entry) => entry.id === variant.id);
               const current = Number(original?.stock?.[branchId] || 0);
@@ -582,19 +581,18 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
               const next = stockAdjustment.__item__ === undefined ? current : Number(stockAdjustment.__item__);
               return [{ itemId: item.id, quantity: next, changed: Math.abs(next - current) > 0.0000001 }];
             })()
-        ).filter((line) => line.changed);
-        if (stockLines.length) {
-          if (!stockAdjustmentNote.trim()) {
-            feedback("اكتب سبب تعديل المخزون قبل الحفظ.", "error");
-            return;
-          }
-          if (stockLines.some((line) => !Number.isFinite(line.quantity) || line.quantity < 0)) {
-            feedback("أدخل كميات مخزون صحيحة لا تقل عن صفر.", "error");
-            return;
-          }
-          if (!(await run("stock.adjust", { mode: "set", branchId, note: stockAdjustmentNote.trim(), lines: stockLines.map(({ itemId, variantId, quantity }) => ({ itemId, ...(variantId ? { variantId } : {}), quantity })) }))) return;
-        }
+        ).filter((line) => line.changed)
+        : [];
+      if (stockLines.length && !stockAdjustmentNote.trim()) {
+        feedback("اكتب سبب تعديل المخزون قبل الحفظ.", "error");
+        return;
       }
+      if (stockLines.some((line) => !Number.isFinite(line.quantity) || line.quantity < 0)) {
+        feedback("أدخل كميات مخزون صحيحة لا تقل عن صفر.", "error");
+        return;
+      }
+      if (!(await run("item.save", { item }))) return;
+      if (stockLines.length && !(await run("stock.adjust", { mode: "set", branchId, note: stockAdjustmentNote.trim(), lines: stockLines.map(({ itemId, variantId, quantity }) => ({ itemId, ...(variantId ? { variantId } : {}), quantity })) }))) return;
       setStockBeforeEdit(null);
       setStockAdjustment({});
       setStockAdjustmentNote("");
