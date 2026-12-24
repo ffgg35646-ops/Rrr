@@ -22,6 +22,7 @@ type Device = {
   blockedReason: string;
   userAgent: string;
 };
+type ManagedAccount = { accountId: string; storeId: string; blocked: boolean; ownerName: string; admins: Array<{id:string;username:string;fullName:string;email:string;role:string;active:boolean}>; createdAt: string | null };
 type CodeRecord = {
   id: string;
   lastFour: string;
@@ -73,6 +74,7 @@ export default function OwnerAdminPage() {
   const [confirmOwnerPassword, setConfirmOwnerPassword] = useState("");
   const [devices, setDevices] = useState<Device[]>([]);
   const [codes, setCodes] = useState<CodeRecord[]>([]);
+  const [managedAccounts, setManagedAccounts] = useState<ManagedAccount[]>([]);
   const [whatsapp, setWhatsapp] = useState("");
   const [facebookUrl, setFacebookUrl] = useState("");
   const [trialValue, setTrialValue] = useState(7);
@@ -128,6 +130,7 @@ export default function OwnerAdminPage() {
     setNextOwnerEmail(profileData.email || "");
     setDevices(deviceData.devices || []);
     setCodes(codeData.codes || []);
+    try { const accountData = await api("/api/owner-admin/accounts"); setManagedAccounts(accountData.accounts || []); } catch { setManagedAccounts([]); }
     if (settingsData) {
       setWhatsapp(settingsData.whatsapp || "");
       setFacebookUrl(settingsData.facebookUrl || "");
@@ -234,6 +237,42 @@ export default function OwnerAdminPage() {
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "تعذر تحديث حالة الجهاز.");
     } finally { setBusy(false); }
+  }
+
+  async function toggleAccountBlock(account: ManagedAccount) {
+    const block = !account.blocked;
+    const reason = block ? (window.prompt("سبب إيقاف الحساب (اختياري):", "تم إيقاف الحساب بواسطة مالك النظام.") || "تم إيقاف الحساب بواسطة مالك النظام.") : "";
+    if (!window.confirm(block ? "تأكيد إيقاف حساب المالك بالكامل؟ سيتم منع جميع مستخدميه من تسجيل الدخول." : "تأكيد إعادة فتح حساب المالك؟")) return;
+    setBusy(true); setMessage("");
+    try {
+      await api("/api/owner-admin/accounts", { method: "PATCH", body: JSON.stringify({ accountId: account.accountId, storeId: account.storeId, action: block ? "block" : "unblock", reason }) });
+      await refresh(false);
+      setMessage(block ? "تم إيقاف حساب المالك وجميع المستخدمين التابعين له." : "تمت إعادة فتح حساب المالك.");
+    } catch (error) { setMessage(error instanceof Error ? error.message : "تعذر تحديث الحساب."); }
+    finally { setBusy(false); }
+  }
+
+  async function toggleManagedAdmin(admin: ManagedAccount["admins"][number]) {
+    const unblock = !admin.active;
+    if (!window.confirm(unblock ? "إعادة تفعيل حساب المدير @" + admin.username + "؟" : "إيقاف حساب المدير @" + admin.username + "؟")) return;
+    setBusy(true); setMessage("");
+    try {
+      await api("/api/owner-admin/accounts", { method: "PATCH", body: JSON.stringify({ userId: admin.id, action: unblock ? "unblock-user" : "block-user" }) });
+      await refresh(false);
+      setMessage(unblock ? "تمت إعادة تفعيل حساب المدير." : "تم إيقاف حساب المدير.");
+    } catch (error) { setMessage(error instanceof Error ? error.message : "تعذر تحديث حساب المدير."); }
+    finally { setBusy(false); }
+  }
+
+  async function deleteManagedAdmin(admin: ManagedAccount["admins"][number]) {
+    if (!window.confirm("حذف حساب المدير @" + admin.username + " نهائيًا؟ لن يتم حذف بيانات الحساب أو سجلاته.")) return;
+    setBusy(true); setMessage("");
+    try {
+      await api("/api/owner-admin/accounts", { method: "DELETE", body: JSON.stringify({ userId: admin.id }) });
+      await refresh(false);
+      setMessage("تم حذف حساب المدير دون حذف بيانات الحساب.");
+    } catch (error) { setMessage(error instanceof Error ? error.message : "تعذر حذف المدير."); }
+    finally { setBusy(false); }
   }
 
   async function generateCode() {
@@ -504,7 +543,8 @@ export default function OwnerAdminPage() {
     { id: "training", label: "الفيديوهات التعليمية", icon: "▶" },
     { id: "support", label: "التواصل مع الدعم", icon: "💬" },
     { id: "codes", label: "أكواد التفعيل", icon: "🔑" },
-    { id: "devices", label: "الأجهزة", icon: "💻" }
+    { id: "devices", label: "الأجهزة", icon: "💻" },
+    { id: "accounts", label: "حسابات المالكين والمديرين", icon: "🏢" }
   ];
 
   return (
@@ -809,6 +849,28 @@ export default function OwnerAdminPage() {
                 </table>
                 {!codes.length && <p style={{ color: "#718096" }}>لا توجد أكواد حتى الآن.</p>}
               </div>
+            </section>
+)}
+
+{activeSection === "accounts" && (
+            <section id="owner-accounts" className="owner-admin-section" style={{ ...panel, display: "grid", gap: 14 }}>
+              <div><h2 style={{margin:"0 0 5px"}}>إدارة حسابات المالكين والمديرين</h2><p style={{margin:0,color:"#718096",lineHeight:1.8}}>يمكنك إيقاف حساب المالك بالكامل أو إعادة فتحه، وحذف حساب المدير فقط دون المساس ببيانات المؤسسة.</p></div>
+              {managedAccounts.map(account => <article key={account.accountId+":"+account.storeId} style={{border:"1px solid #e5def0",borderRadius:13,padding:14,display:"grid",gap:10,background:"#fff"}}>
+                <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:10,flexWrap:"wrap"}}>
+                  <div><strong>{account.ownerName || "حساب بدون اسم مالك"}</strong><div style={{fontSize:12,color:"#718096",direction:"ltr",textAlign:"right"}}>{account.accountId} · {account.storeId}</div></div>
+                  <strong style={{color:account.blocked?"#b42318":"#087f5b"}}>{account.blocked?"الحساب موقوف":"الحساب نشط"}</strong>
+                </div>
+                <div style={{display:"grid",gap:8}}>
+                  {account.admins.map(admin => <div key={admin.id} style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8,flexWrap:"wrap",padding:10,background:"#faf8fd",borderRadius:9}}>
+                    <span><b>{admin.fullName || admin.username}</b><small style={{display:"block",color:"#718096"}}>@{admin.username} {admin.email ? "· "+admin.email : ""}</small></span>
+                    <button type="button" style={{...secondary,color:admin.active?"#b42318":"#087f5b",borderColor:admin.active?"#efc0c0":"#9bd5bd"}} disabled={busy} onClick={()=>void toggleManagedAdmin(admin)}>{admin.active?"إيقاف المدير":"إعادة تفعيل المدير"}</button>
+                    <button type="button" style={{...secondary,color:"#b42318",borderColor:"#efc0c0"}} disabled={busy} onClick={()=>void deleteManagedAdmin(admin)}>حذف المدير</button>
+                  </div>)}
+                  {!account.admins.length && <small style={{color:"#718096"}}>لا يوجد مدير إضافي مسجل لهذا الحساب.</small>}
+                </div>
+                <div style={{display:"flex",justifyContent:"flex-end"}}><button type="button" style={{...secondary,color:account.blocked?"#087f5b":"#b42318",borderColor:account.blocked?"#9bd5bd":"#efc0c0"}} disabled={busy} onClick={()=>void toggleAccountBlock(account)}>{account.blocked?"إعادة فتح الحساب":"إيقاف حساب المؤسسة بالكامل"}</button></div>
+              </article>)}
+              {!managedAccounts.length && <p style={{color:"#718096"}}>لا توجد حسابات مؤسسات مسجلة حتى الآن.</p>}
             </section>
 )}
 
