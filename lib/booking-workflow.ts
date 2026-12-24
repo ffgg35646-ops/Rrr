@@ -86,7 +86,13 @@ export function buildRecurringBookingDates(dateValue: string, pattern: string, c
   return Array.from({length:occurrences}, (_,index) => {
     const date = new Date(dateValue + "T12:00:00");
     if (pattern === "أسبوعي") date.setDate(date.getDate() + index * 7);
-    else if (pattern === "شهري") date.setMonth(date.getMonth() + index);
+    else if (pattern === "شهري") {
+      const day = date.getDate();
+      date.setDate(1);
+      date.setMonth(date.getMonth() + index);
+      const lastDay = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+      date.setDate(Math.min(day, lastDay));
+    }
     return formatDate(date);
   });
 }
