@@ -944,7 +944,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
           (kind === "تقفيل مندوب"
             ? String(row.courier || "") === String(values.courier || "") && ["تم التسليم","تسليم جزئي"].includes(String(row.status || ""))
             : String(row.merchant || "") === String(values.merchant || "") && ["تم التسليم","تسليم جزئي","مرتجع"].includes(String(row.status || ""))));
-        const collectionTotal = unsettled.reduce((sum,row) => sum + Number(row.collectionAmount || 0),0);
+        const collectionTotal = unsettled.filter((row) => ["تم التسليم","تسليم جزئي"].includes(String(row.status || ""))).reduce((sum,row) => sum + Number(row.collectionAmount || 0),0);
         const shippingTotal = unsettled.reduce((sum,row) => sum + Number(row.shippingFee || 0),0);
         const returnFees = unsettled.reduce((sum,row) => sum + (row.status === "مرتجع" ? Number(row.returnFee || 0) : 0),0);
         baseRecord.settlementShipmentIds = unsettled.map(row => row.id);
@@ -992,6 +992,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
         await onCommit("business.record.save", { systemKey: "shipping", moduleKey: "module-02", record: {
           ...shipment, region: String(values.region), courier: String(values.courier), status: "مع المندوب",
           assignedAt: new Date().toISOString(), distributionId: baseRecord.id,
+          courierUsername: String(((snapshot.hrms?.employees || []).find((entry) => String(entry.name || "") === String(values.courier || "")) || {}).username || ""),
           movementHistory: [...(Array.isArray(shipment.movementHistory) ? shipment.movementHistory as Array<Record<string, unknown>> : []), { at: new Date().toISOString(), from: String(shipment.status || ""), to: "مع المندوب", action: "توزيع على المندوب " + String(values.courier) }]
         } });
         baseRecord.status = "تم التوزيع";
@@ -1063,7 +1064,16 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
           const ids = new Set(Array.isArray(baseRecord.settlementShipmentIds) ? baseRecord.settlementShipmentIds.map(String) : []);
           for (const shipment of allData.shipping?.["module-02"] || []) {
             if (!ids.has(shipment.id)) continue;
-            await onCommit("business.record.save", { systemKey: "shipping", moduleKey: "module-02", record: { ...shipment, settlementId: baseRecord.id, settledAt: new Date().toISOString() } });
+            const settlementKind = String(baseRecord.kind || "");
+            const collection = Number(baseRecord.collectionTotal || 0);
+            const share = collection > 0 && ["تم التسليم","تسليم جزئي"].includes(String(shipment.status || "")) ? Number(shipment.collectionAmount || 0) / collection : 0;
+            await onCommit("business.record.save", { systemKey: "shipping", moduleKey: "module-02", record: {
+              ...shipment, settlementId: baseRecord.id, settledAt: new Date().toISOString(),
+              ...(settlementKind === "تقفيل مندوب" ? {
+                deposited: Math.round(Number(baseRecord.deposited || 0) * share * 100) / 100,
+                commissionDeducted: Math.round(Number(baseRecord.commission || 0) * share * 100) / 100
+              } : {})
+            } });
           }
         }
       }
@@ -1509,9 +1519,23 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
         moduleKey: activeModuleDef.key,
         record: {
           ...row, ...action.patch, updatedAt: changedAt,
-          ...(selected.key === "shipping" ? { movementHistory: [...history, { at: changedAt, from: String(row.status || ""), to: nextStatus, action: action.label }] } : {})
+          ...(selected.key === "shipping" ? {
+            ...(nextStatus === "تم التسليم" || nextStatus === "تسليم جزئي" ? { deliveredAt: changedAt } : {}),
+            movementHistory: [...history, { at: changedAt, from: String(row.status || ""), to: nextStatus, action: action.label }]
+          } : {})
         }
       });
+      if (selected.key === "shipping" && activeModuleDef.key === "module-02" && nextStatus === "مرتجع") {
+        const returnRows = allData.shipping?.["module-04"] || [];
+        if (!returnRows.some((entry) => String(entry.trackingNo || "") === String(row.trackingNo || ""))) {
+          await onCommit("business.record.save", { systemKey:"shipping", moduleKey:"module-04", record:{
+            id:"return-"+row.id,trackingNo:String(row.trackingNo || ""),merchant:String(row.merchant || ""),
+            recipient:String(row.recipient || ""),receivedAt:today(),returnFee:Number(row.returnFee || 0),
+            status:"مرتجع قيد الفحص",returnReason:String(row.returnReason || "مرتجع من المندوب"),
+            branchId:String(row.branchId || "")
+          }});
+        }
+      }
       setMessage(action.success);
     } catch (error) {
       setMessage(getUserFacingError(error, "تعذر تنفيذ الإجراء."));
@@ -1620,7 +1644,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
         const delivered = shipments.filter(row => row.status === "تم التسليم");
         const withCouriers = shipments.filter(row => ["مع المندوب","تم التوزيع"].includes(String(row.status || "")));
         const returned = shipments.filter(row => row.status === "مرتجع");
-        const unremitted = shipments.reduce((sum,row) => sum + Math.max(0, Number(row.collectionAmount || 0) - Number(row.deposited || 0)),0);
+        const unremitted = shipments.reduce((sum,row) => sum + Math.max(0, Number(row.collectionAmount || 0) - Number(row.deposited || 0) - Number(row.commissionDeducted || 0)),0);
         const late = shipments.filter(row => row.status !== "تم التسليم" && row.status !== "مرتجع" && row.status !== "ملغاة" && String(row.createdAt || "") < todayKey);
         const pendingMerchants = (allData.shipping?.["module-05"] || []).filter(row => row.kind === "تسوية تاجر" && !["معتمدة","تم الصرف"].includes(String(row.status || "")));
         return <><h3>مؤشرات التشغيل اليومية</h3><div className="erp-summary-grid">
