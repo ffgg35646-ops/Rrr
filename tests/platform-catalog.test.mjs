@@ -34,6 +34,7 @@ test("playgrounds is a built-in domain with all shared ERP pages and its own boo
   assert.equal(playgrounds.pageIds.includes("page:نظام إدارة الملاعب"), true);
   assert.equal(SHARED_BUSINESS_PAGE_IDS.every(pageId => playgrounds.pageIds.includes(pageId)), true);
   assert.equal(pagesForDomain(catalog, "playgrounds").has("page:نظام إدارة الملاعب"), true);
+  assert.equal(pagesForDomain(catalog, "playgrounds").has("page:الحجوزات"), false, "playgrounds use their dedicated sports booking workspace");
   assert.equal(pagesForDomain(catalog, "playgrounds").has("page:نظام إدارة العيادات"), false);
 });
 
@@ -241,6 +242,10 @@ test("all built-in and owner-created activities receive shared pages and scoped 
   assert.equal(clinic.pageIds.includes("page:نظام إدارة حجز الطيران"), false);
   assert.equal(clinic.pageIds.includes("page:نظام إدارة العيادات"), true);
   assert.equal(flight.pageIds.includes("page:نظام إدارة حجز الطيران"), true);
+  const lawOffice = catalog.systems.find(system => system.key === "law-office");
+  assert.equal(lawOffice.pageIds.includes("page:الحجوزات"), true);
+  assert.equal(flight.pageIds.includes("page:الحجوزات"), true);
+  assert.equal(pagesForDomain(catalog, "custom", "أي مجال مخصص").has("page:الحجوزات"), true);
   assert.equal(clothing.pageIds.includes("page:نظام إدارة الملابس"), true);
   assert.equal(clothing.pageIds.includes("page:إدارة نشاط الملابس"), false);
   assert.equal(cashier.pageLabels["page:نظام الكاشير"], "لوحة الكاشير");
