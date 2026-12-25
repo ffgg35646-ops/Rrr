@@ -1088,6 +1088,8 @@ export default function InvoiceManagementScreen(props: Props) {
               id: sharePdfDoc.id, name: sharePdfDoc.name, code: sharePdfDoc.code,
               date: sharePdfDoc.date, total: sharePdfDoc.total, disc: sharePdfDoc.disc,
               partyId: sharePdfDoc.partyId, partyName: party?.n || "عميل نقدي",
+              storeName: String(generalSettings.companyName || snapshot.businessStoreName || "فاتورة"),
+              currencyCode,
               branchId: sharePdfDoc.branchId, deletedAt: sharePdfDoc.deletedAt || null,
               cart: sharePdfDoc.cart.map((line) => ({
                 itemId: line.itemId, description: line.description || itemOf(line)?.n || "صنف",
