@@ -261,6 +261,15 @@ function createMainWindow() {
 }
 
 ipcMain.handle("rrr:get-app-version", () => app.getVersion());
+ipcMain.handle("rrr:check-for-update", async () => {
+  if (portableUpdateCheckRunning) return { supported: true, checkInProgress: true };
+  portableUpdateCheckRunning = true;
+  try {
+    return await portableUpdater.checkForWindowsUpdate({ window: mainWindow, force: true });
+  } finally {
+    portableUpdateCheckRunning = false;
+  }
+});
 ipcMain.handle("rrr:scale:status", () => latestScaleEvent);
 ipcMain.handle("rrr:logs:list", () => desktopLogs.slice(-100));
 ipcMain.handle("rrr:get-device-identity", () => readDeviceIdentity());
