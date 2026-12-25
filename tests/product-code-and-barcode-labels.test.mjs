@@ -29,9 +29,11 @@ test("barcode designer provides searchable stock, live preview, basket quantitie
   assert.ok(barcodeWorkspace.includes("بحث أو مسح باركود"));
   assert.ok(barcodeWorkspace.includes('onKeyDown={(event) => { if (event.key === "Enter")'));
   assert.ok(barcodeWorkspace.includes("سلة الطباعة"));
-  assert.ok(barcodeWorkspace.includes("إجمالي الملصقات"));
+  assert.ok(barcodeWorkspace.includes("إجمالي النسخ"));
   assert.ok(barcodeWorkspace.includes("معاينة"));
-  assert.ok(barcodeWorkspace.includes("مصمم الملصق"));
+  assert.ok(barcodeWorkspace.includes("إعدادات التصميم"));
+  assert.ok(barcodeWorkspace.includes("barcode-workspace-grid"));
+  assert.ok(barcodeWorkspace.includes("barcode-cart-panel"));
   assert.ok(barcodeWorkspace.includes("FIELD_ROWS.map"));
   assert.ok(barcodeWorkspace.includes("barcodeHeight"));
   assert.ok(barcodeWorkspace.includes('labelDesign: next'));
@@ -71,4 +73,13 @@ test("product categories support unlimited nested levels and reject ancestry cyc
   assert.ok(shopSource.includes("ancestor === previous"));
   assert.ok(shopSource.includes("const removed = new Set<string>([name])"));
   assert.ok(shopSource.includes("queue.push(entry)"));
+});
+
+test("barcode labels workspace has a responsive three-panel layout and mobile cart", () => {
+  const styles = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  assert.match(styles, /\.barcode-workspace-grid\s*\{[\s\S]*grid-template-columns:\s*minmax\(260px, 1fr\)/);
+  assert.match(styles, /@media \(max-width:\s*760px\)/);
+  assert.match(styles, /\.barcode-preview-stage/);
+  assert.match(styles, /\.barcode-cart-row/);
+  assert.match(styles, /\.barcode-page-stats/);
 });
