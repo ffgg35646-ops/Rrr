@@ -103,12 +103,14 @@ test("domain-specific booking page labels resolve to the dedicated booking works
 test("booking provider dropdown includes saved supplier accounts and permits no provider", () => {
   const screen = readFileSync(new URL("../components/business-systems-screen.tsx", import.meta.url), "utf8");
   const app = readFileSync(new URL("../app/page.tsx", import.meta.url), "utf8");
-  assert.match(screen, /bookingSupplierParties = isBookingSystem[\\s\\S]*snapshot\\.parties\\.filter\\(\\(party\\) => party\\.c === 0 && !party\\.off && isPartyAvailableInBranch/);
-  assert.match(screen, /\\[\\.\\.\\.moduleOptions, \\\.\\.\\.bookingSupplierParties\\.map/);
-  assert.match(screen, /const findBookingResource = \\(resourceName: unknown[\\s\\S]*snapshot\\.parties\\.find/);
-  assert.match(screen, /if \\(String\\(form\\.resource \\|\\| ""\\)\\.trim\\(\\) && !resource\\)/);
-  assert.match(screen, /const recurringResource = findBookingResource\\(values\\.resource/);
-  assert.match(app, /pageTarget === "الموردون"/);
+  assert.ok(screen.includes("bookingSupplierParties = isBookingSystem"));
+  assert.ok(screen.includes("snapshot.parties.filter((party) => party.c === 0 && !party.off && isPartyAvailableInBranch"));
+  assert.ok(screen.includes("[...moduleOptions, ...bookingSupplierParties.map"));
+  assert.ok(screen.includes("const findBookingResource = (resourceName: unknown"));
+  assert.ok(screen.includes("const supplierParty = snapshot.parties.find"));
+  assert.ok(screen.includes('if (String(form.resource || "").trim() && !resource)'));
+  assert.ok(screen.includes("const recurringResource = findBookingResource(values.resource"));
+  assert.ok(app.includes('pageTarget === "الموردون"'));
 });
 
 test("booking service and provider must be selected from predefined active records", () => {
