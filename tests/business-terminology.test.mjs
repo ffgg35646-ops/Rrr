@@ -39,6 +39,8 @@ test("booking navigation labels follow the selected business domain", () => {
   assert.equal(getBusinessNavigationLabel("clinic", "عملاء الحجوزات", "عملاء الحجوزات"), "المرضى");
   assert.equal(getBusinessNavigationLabel("clinic", "مقدمو الخدمة", "مقدمو الخدمة"), "الأطباء");
   assert.equal(getBusinessNavigationLabel("restaurant", "مقدمو الخدمة", "مقدمو الخدمة"), "الشيفات");
+  assert.equal(getBusinessNavigationLabel("cafe", "مواعيد الحجوزات", "مواعيد الحجوزات"), "جدول حجوزات الكافيه");
+  assert.equal(getBusinessNavigationLabel("cafe", "مقدمو الخدمة", "مقدمو الخدمة"), "الشيفات");
   assert.equal(getBusinessNavigationLabel("teachers", "مواعيد الحجوزات", "مواعيد الحجوزات"), "جدول الحصص");
   assert.equal(getBusinessNavigationLabel("playgrounds", "خدمات الحجوزات", "خدمات الحجوزات"), "أنواع الحجز");
   assert.equal(getBusinessNavigationLabel("custom", "مواعيد الحجوزات", "مواعيد الحجوزات"), "جدول المواعيد");
