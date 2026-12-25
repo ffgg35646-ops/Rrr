@@ -103,8 +103,8 @@ test("portable Windows EXE supports both Windows architectures and stores its lo
   assert.match(portableConfig, /target: portable/);
   assert.match(portableConfig, /ia32/);
   assert.match(portableConfig, /RRR-Windows-Portable/);
-  assert.match(portableConfig, /scale-service\\.cjs/);
-  assert.match(portableConfig, /from: scale-serial\\.ps1/);
+  assert.match(portableConfig, /scale-service\.cjs/);
+  assert.match(portableConfig, /from: scale-serial\.ps1/);
   assert.match(main, /require\("\.\/scale-service\.cjs"\)/);
   assert.match(main, /PORTABLE_EXECUTABLE_DIR/);
   assert.match(main, /app\.setPath\("userData", portableUserData\)/);
