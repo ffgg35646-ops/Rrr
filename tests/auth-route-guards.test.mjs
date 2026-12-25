@@ -167,3 +167,13 @@ test("staff account management is tenant-scoped, rate-limited, and rejects reser
   assert.match(shop, /أدوار owner وadmin محجوزة/);
   assert.match(screen, /minLength=\{10\}/);
 });
+
+
+test("new authenticated browser can read its tenant snapshot during automatic sync without opening write access", () => {
+  const source = readFileSync(new URL("../app/api/sync/route.ts", import.meta.url), "utf8");
+  assert.match(source, /A snapshot bootstrap is a read-only, tenant-scoped download/);
+  assert.match(source, /const isBootstrapRead = url\.searchParams\.get\("bootstrap"\) === "1" \|\| !url\.searchParams\.has\("since"\)/);
+  assert.match(source, /const purposeError = isBootstrapRead\s*\? null\s*:\s*await enforceSyncPurpose/);
+  assert.match(source, /if \(purposeError\) return NextResponse\.json\(\{ error: purposeError, modeBlocked: true \}, \{ status: 409 \}\)/);
+  assert.match(source, /if \(body\.mode === "replace"\)\s*\{\s*if \(!access\.privileged\)/);
+});

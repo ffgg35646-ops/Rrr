@@ -251,7 +251,13 @@ export async function GET(request: Request) {
       return NextResponse.json({ events: entries, serverTime: new Date().toISOString() });
     }
 
-    const purposeError = await enforceSyncPurpose(storeId, identity.side, identity.clientId, request);
+    // A snapshot bootstrap is a read-only, tenant-scoped download. Allow a
+    // newly authenticated browser to hydrate its empty local database even when
+    // this same web account owns automatic sync; write operations remain gated.
+    const isBootstrapRead = url.searchParams.get("bootstrap") === "1" || !url.searchParams.has("since");
+    const purposeError = isBootstrapRead
+      ? null
+      : await enforceSyncPurpose(storeId, identity.side, identity.clientId, request);
     if (purposeError) return NextResponse.json({ error: purposeError, modeBlocked: true }, { status: 409 });
     const states = await ensureState(storeId, identity.legacyOwner);
     const state = await states.findOne({ _id: storeId });
