@@ -2400,13 +2400,14 @@ export default function HomePage() {
   };
   const domainAllowsPage = (page: string) => page === "ملاحظاتي" || isPrivilegedPageUser || domainPageIds.has("page:" + page) || (pageAliases[page] || []).some(alias => domainPageIds.has("page:" + alias)) || domainPages.some(entry => entry.targetPage === page);
   const canViewActivePage = activePage === "الرئيسية" || (domainAllowsPage(activePage) && roleAllowsPage(activePage));
-  const groupNames = [...new Set([...platformCatalog.groupOrder, ...Object.keys(MENU), ...domainPages.map(page => page.group)])].filter(group => group !== "الأنظمة المتخصصة");
+  const groupNames = [...new Set([...platformCatalog.groupOrder, ...Object.keys(MENU), ...domainPages.map(page => page.group), ...(domainPages.some(page => page.targetPage === "الحجوزات") ? ["الحجوزات"] : [])])].filter(group => group !== "الأنظمة المتخصصة");
   const navGroups = groupNames.map(group => ({
     group,
     items: domainPages.filter(page =>
-      page.group === group &&
+      (page.group === group || (group === "الحجوزات" && page.targetPage === "الحجوزات")) &&
       (group !== "الأنظمة المتخصصة" || domainPageIds.has(page.id)) &&
-      (MENU[group]?.includes(page.targetPage) || page.id.startsWith("custom-page:")) &&
+      (group !== "الحجوزات" || domainPageIds.has(page.id)) &&
+      (MENU[group]?.includes(page.targetPage) || (group === "الحجوزات" && page.targetPage === "الحجوزات") || page.id.startsWith("custom-page:")) &&
       pageLabelForActiveDomain(page.id, page.label, page.targetPage).toLocaleLowerCase().includes(navSearch.trim().toLocaleLowerCase()) &&
       (page.targetPage.startsWith("external:") || roleAllowsPage(page.targetPage))
     ).map(page => ({ ...page, label: pageLabelForActiveDomain(page.id, page.label, page.targetPage), icon: page.icon || pageIcon(page.label, page.group) }))
