@@ -62,6 +62,9 @@ test("clinic bookings and subscriptions reuse existing sales customers and suppl
   assert.match(screen, /baseRecord\\.partyId = clinicPatient\\.id/);
   assert.match(screen, /if \\(isClinicBooking\\) \\{[\\s\\S]*party\\.c === 0 && party\\.n === name/);
   assert.match(screen, /clinicSubscriptionPatient\\?\\.id \\|\\| await bookingParty/);
+  assert.match(screen, /const clinicInvoicePatient = isClinicBooking[\\s\\S]*party\\.c === 1 && !party\\.off/);
+  assert.match(screen, /if \\(isClinicBooking && !clinicInvoicePatient\\) throw new Error\\(/);
+  assert.match(screen, /const partyId = isClinicBooking \\? clinicInvoicePatient!\\.id : String\\(row\\.partyId/);
   assert.match(screen, /subscriptionPartyId/);
   assert.match(screen, /فتح سجل العملاء لإضافة المرضى/);
   assert.match(screen, /فتح سجل الموردين لإضافة الأطباء/);
