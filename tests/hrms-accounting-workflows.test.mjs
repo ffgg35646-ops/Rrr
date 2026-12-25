@@ -517,7 +517,8 @@ test("employee creation requires only the employee name and treats department as
   assert.ok(settings.includes("availableDepartmentGroups.map(group=>"));
   assert.ok(settings.includes("تحديد الكل"));
   assert.ok(settings.includes("إضافة الأقسام المحددة"));
-  assert.ok(settings.includes("بعد الإضافة اضغط «حفظ الإعدادات»"));
+  assert.doesNotMatch(settings, /بعد الإضافة اضغط «حفظ الإعدادات»/);
+  assert.match(settings, /حفظ الإعدادات/);
   assert.doesNotMatch(settings,/newDepartmentName/);
   assert.match(workspace,/<SystemSettingsScreen[^>]+allowedPages=\{allowedPages\}/);
 });
