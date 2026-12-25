@@ -121,3 +121,14 @@ test("package sales remain actionable for legacy available status values and sel
   assert.match(screen, /setBookingCustomerCreateTarget\("subscription"\)/);
   assert.match(screen, /const branchId = selectedBookingBranchId \|\| String\(snapshot\.branches/);
 });
+
+test("booking and package invoices preserve discounts and add-on items as normal sales lines", () => {
+  const screen = read("../components/business-systems-screen.tsx");
+  assert.match(screen, /const discount = Math\.max\(0, Number\(row\.discount \|\| 0\)\)/);
+  assert.match(screen, /disc: discount, invoiceDiscountAmount: discount, total: invoiceTotal/);
+  assert.match(screen, /createSubscriptionInvoice = async \(row: RecordRow, manageBusy = true, extraLines:/);
+  assert.match(screen, /issueBookingInvoice\(row, true, extraLines\)/);
+  assert.match(screen, /await createSubscriptionInvoice\(subscription, false, bookingExtraLines\)/);
+  assert.match(screen, /إضافات على فاتورة الباقة/);
+  assert.match(screen, /الإجمالي بعد الخصم والإضافات/);
+});
