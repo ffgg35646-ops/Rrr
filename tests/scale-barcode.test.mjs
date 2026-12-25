@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { isValidEan13, parseScaleBarcode } from "../lib/barcode.ts";
 
 function makeEan13(body) {
@@ -40,4 +41,19 @@ test("scale barcode parsing rejects disabled, wrong-prefix, wrong-length and inv
   assert.equal(parseScaleBarcode(valid.slice(0, -1), settings), null);
   assert.equal(parseScaleBarcode(valid.slice(0, -1) + String((Number(valid.at(-1)) + 1) % 10), settings), null);
   assert.equal(isValidEan13("2000000000000"), false);
+});
+
+test("automatic serial scale is available in every cashier business domain", () => {
+  const pos = readFileSync(new URL("../components/erp-workspace.tsx", import.meta.url), "utf8");
+  const desktopMain = readFileSync(new URL("../desktop/main.cjs", import.meta.url), "utf8");
+  const desktopPreload = readFileSync(new URL("../desktop/preload.cjs", import.meta.url), "utf8");
+
+  assert.ok(pos.includes('const bridge = (window as Window & { rrrDesktop?: { onScale?'));
+  assert.ok(!pos.includes('if (businessDomainKey !== "supermarket") return;'));
+  assert.ok(pos.includes('className="erp-message pos-scale-status"'));
+  assert.ok(!pos.includes('{businessDomainKey === "supermarket" && <div className="erp-message"'));
+  assert.ok(pos.includes('const weighedQuantity = scannedScale?.quantity ?? (scaleWeight !== null ? scaleWeight : 1);'));
+  assert.ok(pos.includes('if (scaleWeight !== null) setScaleWeight(null);'));
+  assert.match(desktopMain, /scaleService\.start\(\(entry\) => publishDesktopEvent\("rrr:scale", entry\)\)/);
+  assert.ok(desktopPreload.includes('onScale: (callback) => subscribe("rrr:scale", callback)'));
 });
