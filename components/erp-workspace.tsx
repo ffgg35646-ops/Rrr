@@ -7368,7 +7368,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       document.head.appendChild(style);
       const cleanup = () => { style.remove(); window.removeEventListener("afterprint", cleanup); };
       window.addEventListener("afterprint", cleanup, { once: true });
-      window.print();
+      void saveDocumentPdf();
       window.setTimeout(cleanup, 1500);
     };
     const shareSessionSummary = async () => {
