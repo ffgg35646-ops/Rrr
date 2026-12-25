@@ -547,11 +547,20 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
         status: party.off ? "موقوف" : "نشط", partyId: party.id, branchId: party.branchId || selectedBookingBranchId
       }))
     : [];
-  const clinicDoctorDirectoryRows: RecordRow[] = isPartyDirectoryBooking
-    ? snapshot.parties.filter((party) => party.c === 0 && isPartyAvailableInBranch(snapshot, party as Party, selectedBookingBranchId)).map((party) => ({
-        id: party.id, resourceNo: party.code || "", name: party.n, kind: bookingProfile.resourceLabel, phone: party.phone,
-        seller: "", capacity: 1, status: party.off ? "موقوف" : "نشط", branchId: party.branchId || selectedBookingBranchId
-      }))
+  const clinicDoctorDirectoryRows: RecordRow[] = isBookingSystem
+    ? snapshot.parties.filter((party) => party.c === 0 && isPartyAvailableInBranch(snapshot, party as Party, selectedBookingBranchId)).map((party) => {
+        const configured = (allData[dataSystemKey]?.["module-04"] || []).find((row) =>
+          String(row.resourcePartyId || row.partyId || "") === party.id || (!row.resourcePartyId && !row.partyId && String(row.name || "") === party.n)
+        ) || {};
+        return {
+          ...configured, id: String(configured.id || party.id), partyId: party.id, resourcePartyId: party.id,
+          resourceNo: String(configured.resourceNo || party.code || ""), name: party.n,
+          kind: String(configured.kind || bookingProfile.resourceLabel), phone: party.phone,
+          seller: String(configured.seller || ""), capacity: Number(configured.capacity || 1),
+          status: party.off ? "موقوف" : String(configured.status || "نشط"),
+          branchId: String(configured.branchId || party.branchId || selectedBookingBranchId)
+        };
+      })
     : [];
   const baseActiveFields = selected && moduleIndex >= 0 ? (moduleFields[dataSystemKey]?.[moduleIndex] || selected.fields) : [];
   const activeFields = selected && activeModuleDef ? baseActiveFields.map((field) => {
@@ -625,15 +634,16 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
   const findBookingResource = (resourceName: unknown, branchId = selectedBookingBranchId): BookingScheduleDefinition | undefined => {
     const name = String(resourceName || "").trim();
     if (!name) return undefined;
+    const doctorParty = snapshot.parties.find((party) =>
+      party.c === 0 && (party.id === name || party.n === name) && isPartyAvailableInBranch(snapshot, party as Party, branchId)
+    );
     if (isPartyDirectoryBooking) {
-      const doctorParty = snapshot.parties.find((party) =>
-        party.c === 0 && (party.id === name || party.n === name) && isPartyAvailableInBranch(snapshot, party as Party, branchId)
-      );
       if (!doctorParty) return undefined;
       return { id: doctorParty.id, name: doctorParty.n, status: doctorParty.off ? "موقوف" : "نشط", capacity: 1 };
     }
     const configuredResource = (allData[dataSystemKey]?.["module-04"] || []).find((item) =>
-      String(item.name || "") === name && (!item.branchId || !branchId || String(item.branchId) === branchId)
+      (String(item.resourcePartyId || item.partyId || "") === String(doctorParty?.id || "") || String(item.name || "") === name) &&
+      (!item.branchId || !branchId || String(item.branchId) === branchId)
     );
     if (configuredResource) return configuredResource as unknown as BookingScheduleDefinition;
     const supplierParty = snapshot.parties.find((party) =>
@@ -650,7 +660,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
   const rows = selected && activeModuleDef
     ? isBookingSystem && activeModuleDef.key === "module-06" ? bookingRows
       : isBookingSystem && activeModuleDef.key === "module-03" ? clinicPatientDirectoryRows
-      : isPartyDirectoryBooking && activeModuleDef.key === "module-04" ? clinicDoctorDirectoryRows
+      : isBookingSystem && activeModuleDef.key === "module-04" ? clinicDoctorDirectoryRows
       : Array.isArray(allData[dataSystemKey]?.[activeModuleDef.key]) ? allData[dataSystemKey][activeModuleDef.key] : EMPTY_ROWS
     : EMPTY_ROWS;
   const isRestaurantOrder = selected?.key === "restaurant" && ["module-04", "module-05"].includes(activeModuleDef?.key || "");
@@ -1207,6 +1217,21 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
         } else {
           baseRecord.partyId = await bookingParty(String(values.name || ""), String(values.phone || ""), branchId);
         }
+      }
+      if (isBookingSystem && activeModuleDef.key === "module-04") {
+        const resourceName = String(values.name || "").trim();
+        const resourcePhone = String(values.phone || "").trim();
+        const linkedSupplier = snapshot.parties.find((party) => party.c === 0 && !party.off &&
+          (String(values.resourcePartyId || values.partyId || editing?.resourcePartyId || editing?.partyId || "") === party.id ||
+            (resourcePhone ? String(party.phone || "").trim() === resourcePhone : String(party.n || "").trim() === resourceName)));
+        const supplierId = linkedSupplier?.id || makeId();
+        await onCommit("party.save", { party: {
+          ...(linkedSupplier || {}), id: supplierId, n: resourceName, phone: resourcePhone, c: 0,
+          bal: Number(linkedSupplier?.bal || 0), branchId,
+          createdAt: linkedSupplier?.createdAt || new Date().toISOString()
+        } });
+        baseRecord.partyId = supplierId;
+        baseRecord.resourcePartyId = supplierId;
       }
       if (isBookingSystem && activeModuleDef.key === "module-06") {
         const selectedCustomer = (allData[dataSystemKey]?.["module-03"] || []).find((entry) => String(entry.name || "") === String(values.customer || ""));
