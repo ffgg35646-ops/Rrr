@@ -171,6 +171,28 @@ async function ensureState(storeId: string, legacyOwner = false) {
 }
 
 
+function snapshotHasBusinessData(snapshot: ShopSnapshot) {
+  const arrays = [
+    snapshot.categories, snapshot.stockRequests, snapshot.items, snapshot.docs, snapshot.invoiceDrafts,
+    snapshot.quotes, snapshot.crmLeads, snapshot.projects, snapshot.projectTasks, snapshot.cashierShifts,
+    snapshot.deliveryOrders, snapshot.clothingPromotions, snapshot.capitalMovements, snapshot.approvals,
+    snapshot.purchaseOrders, snapshot.journalEntries, snapshot.vouchers, snapshot.ledger, snapshot.checks,
+    snapshot.matches, snapshot.stockLog, snapshot.partyLog, snapshot.expenses, snapshot.moves, snapshot.users,
+    snapshot.notes, snapshot.sellers, snapshot.businessPartners, snapshot.partnerMovements, snapshot.openedBranches,
+    snapshot.counts, snapshot.transactions
+  ];
+  if (arrays.some(rows => Array.isArray(rows) && rows.length > 0)) return true;
+  if (snapshot.parties.length > 2 || snapshot.branches.length > 1) return true;
+  if (snapshot.balances.some(value => Number(value || 0) !== 0) ||
+      snapshot.week.some(value => Number(value || 0) !== 0) ||
+      Number(snapshot.buy || 0) !== 0 || Number(snapshot.exp || 0) !== 0) return true;
+  if (Object.values(snapshot.hrms || {}).some(rows => Array.isArray(rows) && rows.length > 0)) return true;
+  if (Object.values(snapshot.businessSystems || {}).some(modules =>
+    Object.values(modules || {}).some(rows => Array.isArray(rows) && rows.length > 0)
+  )) return true;
+  return Boolean(snapshot.businessDomainKey || snapshot.businessStoreName || snapshot.businessSpecialization);
+}
+
 async function readSnapshot(storeId: string, legacyOwner = false): Promise<ShopSnapshot> {
   const states = await ensureState(storeId, legacyOwner);
   const state = await states.findOne({ _id: storeId });
@@ -272,9 +294,10 @@ export async function GET(request: Request) {
     if (url.searchParams.get("bootstrap") === "1" || !url.searchParams.has("since")) {
       const snapshot = await readSnapshot(storeId, identity.legacyOwner);
       const snapshotSizeBytes = bsonDocumentByteLength(state || { _id: storeId, version: snapshot.version, snapshot });
-      const hasCloudActivity = Number(state?.version || 1) > 1 || Boolean(state?.migratedFromLegacy) || Boolean(
-        await db.collection<ShopEventRecord>("shop_events").findOne({ tenantId: storeId }, { projection: { _id: 1 } })
-      );
+      const hasCloudActivity = Number(state?.version || 1) > 1 || Boolean(state?.migratedFromLegacy) ||
+        snapshotHasBusinessData(snapshot) || Boolean(
+          await db.collection<ShopEventRecord>("shop_events").findOne({ tenantId: storeId }, { projection: { _id: 1 } })
+        );
       const fullSnapshot = url.searchParams.get("full") === "1";
       if (fullSnapshot && !access.privileged) {
         return NextResponse.json({ error: "استلام النسخة الكاملة متاح للمالك أو المدير فقط." }, { status: 403 });
@@ -453,7 +476,8 @@ export async function POST(request: Request) {
       const currentVersion = Number(current?.version || 1);
       if (body.onlyIfEmpty) {
         const existingActivity = await db.collection<ShopEventRecord>("shop_events").findOne({ tenantId: storeId }, { projection: { _id: 1 } });
-        if (currentVersion > 1 || current?.migratedFromLegacy || existingActivity) {
+        const existingSnapshot = normaliseSnapshot(current?.snapshot || current);
+        if (currentVersion > 1 || current?.migratedFromLegacy || existingActivity || snapshotHasBusinessData(existingSnapshot)) {
           return NextResponse.json({ error: "بيانات الحساب موجودة بالفعل على السحابة؛ لم يتم استبدالها.", alreadyInitialized: true }, { status: 409 });
         }
       }
