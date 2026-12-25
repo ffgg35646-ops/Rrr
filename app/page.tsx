@@ -190,6 +190,26 @@ function canReplaceTenantSnapshot(session: AuthSession) {
   return ["owner", "admin"].includes(String(session.user.role || "").trim().toLowerCase());
 }
 
+function hasBusinessSnapshotContent(snapshot: ShopSnapshot) {
+  const recordArrays = [
+    "categories", "stockRequests", "items", "docs", "invoiceDrafts", "quotes", "crmLeads",
+    "projects", "projectTasks", "cashierShifts", "deliveryOrders", "clothingPromotions",
+    "capitalMovements", "approvals", "purchaseOrders", "journalEntries", "vouchers", "ledger",
+    "checks", "matches", "stockLog", "partyLog", "expenses", "moves", "users", "notes",
+    "sellers", "businessPartners", "partnerMovements", "openedBranches", "counts", "transactions"
+  ] as const;
+  if (recordArrays.some(key => Array.isArray(snapshot[key]) && snapshot[key].length > 0)) return true;
+  if (snapshot.parties.length > 2 || snapshot.branches.length > 1) return true;
+  if (snapshot.balances.some(value => Number(value || 0) !== 0) ||
+      snapshot.week.some(value => Number(value || 0) !== 0) ||
+      Number(snapshot.buy || 0) !== 0 || Number(snapshot.exp || 0) !== 0) return true;
+  if (Object.values(snapshot.hrms || {}).some(rows => Array.isArray(rows) && rows.length > 0)) return true;
+  if (Object.values(snapshot.businessSystems || {}).some(modules =>
+    Object.values(modules || {}).some(rows => Array.isArray(rows) && rows.length > 0)
+  )) return true;
+  return Boolean(snapshot.businessDomainKey || snapshot.businessStoreName || snapshot.businessSpecialization);
+}
+
 function localStaffSyncSignature(users: LocalUserRecord[]) {
   return users
     .filter(user => !["admin", "owner"].includes(String(user.role || "").trim().toLowerCase()))
@@ -251,6 +271,113 @@ export default function HomePage() {
     setSnapshotSizeNotice(data.snapshotWarning
       ? "تحذير للمالك: حجم بيانات المحل وصل إلى " + (Number(data.snapshotSizeBytes || 0) / (1024 * 1024)).toFixed(2) + " ميجابايت. الحد الأقصى 14 ميجابايت؛ راجع المرفقات والبيانات القديمة قبل أن تتوقف المزامنة."
       : "");
+  }
+
+  async function refreshWebAccountSnapshot(session: AuthSession): Promise<boolean> {
+    if (session.localUser || !session.token || !canReplaceTenantSnapshot(session) || !navigator.onLine || syncInProgressRef.current) return false;
+    syncInProgressRef.current = true;
+    try {
+      const db = localDb();
+      const deviceId = await getLocalClientId();
+      const headers = {
+        Authorization: "Bearer " + session.token,
+        "x-rrr-client-id": deviceId,
+        "x-rrr-sync-purpose": "account-save"
+      };
+      const pending = await db.pending.orderBy("createdAt").toArray();
+      if (pending.length) {
+        const batches = chunkSyncOperations(pending, deviceId);
+        for (const batch of batches) {
+          const response = await fetch("/api/sync", {
+            method: "POST",
+            headers: { ...headers, "Content-Type": "application/json" },
+            body: JSON.stringify({
+              ops: batch,
+              deviceId,
+              dataResetVersion: Number((await db.kv.get("dataResetVersion"))?.value || 0)
+            })
+          });
+          const result = await response.json();
+          if (!response.ok) throw new Error(result.error || "تعذر حفظ عمليات هذا الحساب على السحابة.");
+          const appliedIds = Array.isArray(result.appliedIds) ? result.appliedIds as string[] : [];
+          const rejected = Array.isArray(result.rejected) ? result.rejected as Array<{ reason?: string }> : [];
+          if (rejected.length || batch.some(operation => !appliedIds.includes(operation.id))) {
+            throw new Error(rejected[0]?.reason || "بعض العمليات لم تُحفظ على السحابة؛ احتفظنا بها محليًا.");
+          }
+          await db.pending.bulkDelete(appliedIds);
+          const version = Number(result.snapshot?.version);
+          if (Number.isFinite(version) && version > 0) await db.kv.put({ key: "syncCursor", value: version });
+        }
+      }
+      if (await db.pending.count() > 0) {
+        setPendingCount(await db.pending.count());
+        return false;
+      }
+
+      const readCloud = async () => {
+        const response = await fetch("/api/sync?bootstrap=1&full=1", { headers, cache: "no-store" });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "تعذر تحميل بيانات الحساب من السحابة.");
+        applySnapshotSizeMetadata(result);
+        return result as {
+          snapshot: Partial<ShopSnapshot>;
+          cursor: number;
+          dataResetVersion?: number;
+          hasCloudActivity?: boolean;
+        };
+      };
+
+      let cloud = await readCloud();
+      const stored = await db.kv.get("snapshot");
+      const local = stored?.value ? normaliseSnapshot(stored.value as Partial<ShopSnapshot>) : null;
+      if (!cloud.hasCloudActivity && local && hasBusinessSnapshotContent(local)) {
+        const outgoing = normaliseSnapshot(local);
+        if (session.user.businessDomainKey) outgoing.businessDomainKey = session.user.businessDomainKey;
+        if (session.user.businessDomainName) outgoing.businessDomainName = session.user.businessDomainName;
+        if (session.user.businessStoreName) outgoing.businessStoreName = session.user.businessStoreName;
+        if (session.user.businessSpecialization) outgoing.businessSpecialization = session.user.businessSpecialization;
+        const response = await fetch("/api/sync", {
+          method: "POST",
+          headers: { ...headers, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            mode: "replace",
+            onlyIfEmpty: true,
+            snapshot: outgoing,
+            deviceId,
+            baseCursor: Number(cloud.cursor || 0),
+            dataResetVersion: Number(cloud.dataResetVersion || 0)
+          })
+        });
+        const result = await response.json();
+        if (response.ok && result.replaced === true) {
+          cloud = { ...cloud, snapshot: result.snapshot, cursor: result.cursor, hasCloudActivity: true };
+          applySnapshotSizeMetadata(result);
+        } else if (response.status === 409 && result.alreadyInitialized) {
+          cloud = await readCloud();
+        } else {
+          throw new Error(result.error || "تعذر حفظ بيانات المتصفح الحالية كبيانات الحساب الأساسية.");
+        }
+      }
+
+      const confirmed = normaliseSnapshot(cloud.snapshot);
+      confirmed.version = Number(cloud.cursor || confirmed.version);
+      await db.transaction("rw", db.kv, db.pending, async () => {
+        await db.kv.put({ key: "snapshot", value: confirmed });
+        await db.kv.put({ key: "syncCursor", value: confirmed.version });
+        await db.kv.put({ key: "autoSnapshotSyncVersion", value: confirmed.version });
+        await db.kv.put({ key: "dataResetVersion", value: Number(cloud.dataResetVersion || 0) });
+        await db.pending.clear();
+      });
+      setSnapshot(confirmed);
+      setPendingCount(0);
+      return true;
+    } catch (error) {
+      setSyncMessage(friendlyError(error, "تعذر تحديث بيانات الحساب المشتركة بين المتصفحات."));
+      setPendingCount(await localDb().pending.count().catch(() => 0));
+      return false;
+    } finally {
+      syncInProgressRef.current = false;
+    }
   }
   const [loginUsername, setLoginUsername] = useState("");
   const [loginEmail, setLoginEmail] = useState("");
