@@ -38,6 +38,16 @@ test("playgrounds is a built-in domain with all shared ERP pages and its own boo
   assert.equal(pagesForDomain(catalog, "playgrounds").has("page:نظام إدارة العيادات"), false);
 });
 
+test("existing booking domains migrate their old single booking page into child pages", () => {
+  const catalog = normalisePlatformCatalog({
+    groupOrder: ["المبيعات", "المشتريات"],
+    systems: [{ key: "clinic", name: "عيادة", targetPage: "نظام إدارة العيادات", enabled: true, pageIds: ["page:الحجوزات"] }]
+  });
+  const clinic = catalog.systems.find((system) => system.key === "clinic");
+  assert.equal(BOOKING_PAGE_TARGETS.every((page) => clinic?.pageIds.includes("page:" + page)), true);
+  assert.deepEqual(catalog.groupOrder.slice(0, 2), ["المبيعات", "الحجوزات"]);
+});
+
 test("booking pages are grouped under one section and scoped to booking activities", () => {
   const catalog = normalisePlatformCatalog({});
   const clinic = catalog.systems.find((system) => system.key === "clinic");
