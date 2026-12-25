@@ -139,6 +139,36 @@ jobs:
           }
           Write-Host "Portable package verified. Launcher: $($portable.FullName). App: $($appExe.FullName). Portable data-folder configuration verified."
 
+      - name: Launch portable Windows executable and smoke-test its real startup
+        shell: pwsh
+        run: |
+          $portable = Get-Item "desktop/release-portable/RRR-Windows-Portable.exe"
+          $resultFile = Join-Path $env:RUNNER_TEMP "rrr-portable-smoke.json"
+          Remove-Item -LiteralPath $resultFile -Force -ErrorAction SilentlyContinue
+          $env:RRR_PORTABLE_SMOKE_TEST = "1"
+          $env:RRR_PORTABLE_SMOKE_RESULT = $resultFile
+          $process = Start-Process -FilePath $portable.FullName -ArgumentList @("--disable-gpu", "--disable-gpu-compositing") -PassThru
+          if (-not $process.WaitForExit(90000)) {
+            Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+            throw "The portable Windows launcher did not finish its startup smoke test within 90 seconds."
+          }
+          if (-not (Test-Path -LiteralPath $resultFile)) {
+            throw "The portable Windows launcher exited without writing its startup smoke-test result. Exit code: $($process.ExitCode)."
+          }
+          $smoke = Get-Content -LiteralPath $resultFile -Raw | ConvertFrom-Json
+          if (-not $smoke.ok) {
+            throw "Portable Windows startup failed: $($smoke | ConvertTo-Json -Depth 10)"
+          }
+          if (-not $smoke.portableDataMode -or $smoke.portableDataPath -notmatch "RRR-Data") {
+            throw "The portable launcher did not use its adjacent RRR-Data folder."
+          }
+          if ($process.ExitCode -ne 0) {
+            throw "The portable Windows launcher exited with code $($process.ExitCode) after startup."
+          }
+          Write-Host "Portable Windows launcher passed. Loaded assets: $($smoke.loadedAssetCount). Data folder: $($smoke.portableDataPath)"
+          Remove-Item Env:RRR_PORTABLE_SMOKE_TEST -ErrorAction SilentlyContinue
+          Remove-Item Env:RRR_PORTABLE_SMOKE_RESULT -ErrorAction SilentlyContinue
+
       - name: Upload standalone Windows portable executable
         uses: actions/upload-artifact@v4
         with:
