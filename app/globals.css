@@ -4098,3 +4098,47 @@ button.primary, button.secondary, .sync-button {
   flex-wrap: wrap !important;
   gap: 8px 14px !important;
 }
+
+
+/* Final sidebar color override: the entire rail must be sky blue, not petrol.
+   Keep selected/hover states subtly deeper blue without changing the rail itself. */
+.sidebar {
+  background: #38BDF8 !important;
+  background-image: none !important;
+  border-left-color: #0284C7 !important;
+  color: #083344 !important;
+}
+.sidebar .brand-copy strong,
+.sidebar .group-copy b,
+.sidebar .nav-home,
+.sidebar .nav-item,
+.sidebar .user-meta b { color: #083344 !important; }
+.sidebar .brand-copy small,
+.sidebar .group-copy small,
+.sidebar .chevron,
+.sidebar .sidebar-copyright,
+.sidebar .user-meta small { color: #164E63 !important; }
+.sidebar .brand-version,
+.sidebar .side-search,
+.sidebar .user-card {
+  background: rgba(255,255,255,.48) !important;
+  border-color: rgba(8,51,68,.18) !important;
+  color: #083344 !important;
+}
+.sidebar .side-search input { color: #083344 !important; }
+.sidebar .nav-group[open] > summary,
+.sidebar .nav-home.active,
+.sidebar .nav-item.active {
+  background: #0EA5E9 !important;
+  border-color: #0284C7 !important;
+  color: #fff !important;
+  box-shadow: inset -3px 0 #075985 !important;
+}
+.sidebar .nav-item:hover,
+.sidebar .nav-home:hover { background: rgba(255,255,255,.32) !important; color: #083344 !important; }
+.sidebar .group-icon,
+.sidebar .nav-home .nav-icon,
+.sidebar .user-help { color: #075985 !important; }
+.sidebar .user-avatar { background: #E0F2FE !important; color: #075985 !important; }
+.sidebar .logout-button { background: #fff !important; border-color: #bae6fd !important; color: #075985 !important; }
+.sidebar .sidebar-bottom { border-top-color: rgba(8,51,68,.2) !important; }
