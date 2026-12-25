@@ -4,6 +4,7 @@ export type BookingScheduleRecord = {
   time?: string;
   duration?: number | string;
   resource?: string;
+  resourcePartyId?: string;
   service?: string;
   status?: string;
 };
@@ -75,7 +76,12 @@ export function findBookingSlotIssue(input: BookingSlotInput): string | null {
   })) return "الموعد يتعارض مع فترة راحة مقدم الخدمة المحدد.";
   const buffer = Math.max(0, Number(settings.slotBuffer || 0));
   const overlaps = (input.bookings || []).filter((booking) => {
-    if (booking.id === input.ignoreBookingId || booking.date !== input.date || (input.resource ? booking.resource !== input.resource.name : booking.service !== input.service.name) ||
+    const sameTarget = input.resource
+      ? booking.resourcePartyId
+        ? booking.resourcePartyId === String(input.resource.id || "")
+        : booking.resource === input.resource.name
+      : booking.service === input.service.name;
+    if (booking.id === input.ignoreBookingId || booking.date !== input.date || !sameTarget ||
       ["ملغي","لم يحضر","مرفوض"].includes(String(booking.status || ""))) return false;
     const otherStart = minutes(String(booking.time || ""));
     if (otherStart === null) return false;

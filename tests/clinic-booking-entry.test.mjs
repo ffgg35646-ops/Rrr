@@ -49,3 +49,48 @@ test("booking navigation is available and clearly labeled for gyms and salons", 
   assert.ok(screen.includes('{isBookingSystem && activeModuleDef?.key === "module-01" && <section className="erp-panel">'));
   assert.ok(screen.includes('حجز جديد'));
 });
+
+test("clinic and teacher bookings use their existing customer and supplier master accounts", () => {
+  const screen = read("../components/business-systems-screen.tsx");
+  assert.ok(screen.includes('const isPartyDirectoryBooking = isBookingSystem && ["clinic","teachers"].includes(activeBookingDomain)'));
+  assert.ok(screen.includes("const clinicPatientParties = isPartyDirectoryBooking"));
+  assert.ok(screen.includes("party.c === 1 && !party.off && isPartyAvailableInBranch"));
+  assert.ok(screen.includes("const clinicDoctorDirectoryRows: RecordRow[] = isPartyDirectoryBooking"));
+  assert.ok(screen.includes("party.c === 0 && isPartyAvailableInBranch"));
+  assert.ok(screen.includes('isPartyDirectoryBooking && ["module-06","module-08","module-09","module-11"].includes(activeModuleDef.key) && field.key === "customer"'));
+  assert.ok(screen.includes('value={form.partyId || ""}'));
+  assert.ok(screen.includes("clinicPatientParties.map((patient) =>"));
+  assert.ok(screen.includes("اختر {bookingProfile.customerLabel} من العملاء المسجلين"));
+  assert.ok(screen.includes("const clinicPatient = usesClinicPatient ? snapshot.parties.find"));
+  assert.ok(screen.includes("baseRecord.partyId = clinicPatient.id"));
+  assert.ok(screen.includes("party.id === name || party.n === name"));
+  assert.ok(screen.includes("const clinicSubscriptionPatient = isPartyDirectoryBooking ? clinicPatientParties.find"));
+  assert.ok(screen.includes("const bookingInvoiceCustomer = snapshot.parties.find"));
+  assert.ok(screen.includes("if (isPartyDirectoryBooking && !bookingInvoiceCustomer) throw new Error("));
+  assert.ok(screen.includes("const partyId = bookingInvoiceCustomer?.id || await bookingParty"));
+  assert.ok(screen.includes('field.key === "resource" ? <select value={form.resourcePartyId || ""}'));
+  assert.ok(screen.includes("baseRecord.resourcePartyId = clinicDoctor.id"));
+  assert.ok(screen.includes('party.id === String(form.resourcePartyId || "") || party.n === String(form.resource || "")'));
+  assert.ok(screen.includes('label: `فتح سجل العملاء لإضافة ${bookingProfile.customerLabel}`'));
+  assert.ok(screen.includes('label: `فتح سجل الموردين لإضافة ${bookingProfile.resourceLabel}`'));
+});
+
+test("booking invoice actions recover stale invoice links and support PDF, CSV, and printing", () => {
+  const screen = read("../components/business-systems-screen.tsx");
+  assert.ok(screen.includes("const findBookingInvoice = (row: RecordRow)"));
+  assert.ok(screen.includes("const directlyLinked = snapshot.docs.find"));
+  assert.ok(screen.includes("doc.bookingId"));
+  assert.ok(screen.includes("setBookingInvoicePreview({ row: linkedRow, invoice: saved.invoice })"));
+  assert.ok(screen.includes("const downloadBookingInvoicePdf = async"));
+  assert.ok(screen.includes("createInvoicePdf(element)"));
+  assert.ok(screen.includes("const saveBookingInvoicePdf = async"));
+  assert.ok(screen.includes("saveDocumentPdf({ purpose: \"a4\""));
+  assert.ok(screen.includes("const exportBookingInvoiceCsv = ()"));
+  assert.ok(screen.includes("const printBookingInvoice = async"));
+  assert.ok(screen.includes("تصدير CSV"));
+  assert.ok(screen.includes("تنزيل PDF"));
+  assert.ok(screen.includes("حفظ PDF"));
+  assert.ok(screen.includes("طباعة"));
+  assert.ok(screen.includes("bookingInvoicePrice"));
+  assert.ok(screen.includes("!relatedBookingInvoice"));
+});
