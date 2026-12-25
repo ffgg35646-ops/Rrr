@@ -109,7 +109,8 @@ test("portable Windows EXE supports both Windows architectures and stores its lo
   assert.match(main, /portableDataPath: app\.getPath\("userData"\)/);
   assert.match(workflow, /Build standalone Windows portable executable/);
   assert.match(workflow, /RRR-Windows-Portable/);
-  assert.match(workflow, /portableDataPath -notlike "\*RRR-Data\*"/);
+  assert.match(workflow, /PORTABLE_EXECUTABLE_DIR/);
+  assert.match(workflow, /Portable data-folder configuration verified/);
 });
 
 test("the refreshed system mark and installed app icon share the same identity", () => {
