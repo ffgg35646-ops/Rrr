@@ -5,8 +5,11 @@ import { readFileSync } from "node:fs";
 const page = readFileSync(new URL("../app/page.tsx", import.meta.url), "utf8");
 
 test("fresh Windows installs create their first administrator explicitly without a factory password", () => {
-  assert.match(page, /if \(!users\.length\)\s*\{\s*\/\/ A fresh Windows installation must explicitly create its first local owner\./);
+  assert.match(page, /users\.some\(user => user\.active && \["admin", "owner"\]\.includes/);
   assert.match(page, /setLocalFirstSetupNeeded\(true\)/);
+  assert.match(page, /existingActiveAdmin/);
+  assert.match(page, /user\.active && \["admin", "owner"\]\.includes/);
+  assert.match(page, /<b>إنشاء حساب المدير<\/b>/);
   assert.doesNotMatch(page, /const passwordHash = await passwordDigest\("1234", salt\)/);
   assert.match(page, /localFirstSetupNeeded \? <button type="button" className="system-trial-link"/);
   assert.match(page, /setShowLocalFirstSetup\(true\)/);
