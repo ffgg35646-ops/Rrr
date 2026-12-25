@@ -302,7 +302,17 @@ type Props = { page: string; businessDomainKey?: string; snapshot: ShopSnapshot;
 export default function BusinessSystemsScreen({ page, businessDomainKey = "", snapshot, onCommit, onNavigate, allowedSystemKeys, textOverrides = {}, userRole = "", username = "" }: Props) {
   const currencyCode = String(snapshot.systemSettings.preferences?.baseCurrency || "EGP");
   const currencyLabel = formatMoney(0, currencyCode).replace(/^0\s*/, "");
-  const selected = systems.find((system) => system.name === page) || (page === "معاينات العملاء" ? systems.find((system) => system.key === "custom-bookings") : undefined);
+  const bookingSystemAliases: Record<string, string> = {
+    "حجوزات المرضى": "custom-bookings",
+    "حجوزات الطلاب": "custom-bookings",
+    "حجوزات الملاعب": "playgrounds",
+    "مواعيد الموكلين": "custom-bookings",
+    "حجوزات السفر": "custom-bookings",
+    "دروس القيادة": "custom-bookings",
+    "معاينات العملاء": "custom-bookings"
+  };
+  const selected = systems.find((system) => system.name === page)
+    || systems.find((system) => system.key === bookingSystemAliases[page]);
   const selectedSystemKey = selected?.key || "";
   const activeBookingDomain = String(businessDomainKey || snapshot.businessDomainKey || "custom");
   const isBookingSystem = selectedSystemKey === "custom-bookings" || selectedSystemKey === "playgrounds";
