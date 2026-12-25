@@ -9,6 +9,8 @@ const printClient = readFileSync(new URL("../lib/desktop-print.ts", import.meta.
 const qzClient = readFileSync(new URL("../lib/qz-web-print.ts", import.meta.url), "utf8");
 const qzSign = readFileSync(new URL("../app/api/printing/qz/sign/route.ts", import.meta.url), "utf8");
 const printSettings = readFileSync(new URL("../components/desktop-printer-settings.tsx", import.meta.url), "utf8");
+const erpWorkspace = readFileSync(new URL("../components/erp-workspace.tsx", import.meta.url), "utf8");
+const invoiceScreen = readFileSync(new URL("../components/invoice-management-screen.tsx", import.meta.url), "utf8");
 
 test("Electron printing stores queued files in user data and retries only the named printer", () => {
   assert.match(printer, /path\.join\(app\.getPath\("userData"\), "print-spool"\)/);
@@ -18,6 +20,13 @@ test("Electron printing stores queued files in user data and retries only the na
   assert.match(printer, /دون تحويلها لطابعة أخرى/);
   assert.match(printer, /find\(\(item\) => item\.name === printerName\)/);
   assert.doesNotMatch(printer, /getQueuePrinter[\s\S]{0,700}printers\[0\]/);
+});
+
+test("visible print buttons export PDF while automatic receipt printing remains unchanged", () => {
+  assert.doesNotMatch(erpWorkspace, /onClick=\{\(\) => void printDocument/);
+  assert.match(erpWorkspace, /onClick=\{\(\) => void saveDocumentPdf\(\)\}>طباعة/);
+  assert.match(erpWorkspace, /printDocument\("receipt", \{ documentId: receipt\.id \}\)/);
+  assert.match(invoiceScreen, /await saveDocumentPdf\(\{ purpose: "a4", fileName: "فاتورة-" \+ printDocId \+ "\.pdf" \}\)/);
 });
 
 test("Electron queue starts with the app and exposes list, retry and remove controls", () => {
