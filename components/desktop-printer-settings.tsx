@@ -391,10 +391,7 @@ export default function DesktopPrinterSettings({ posDevices = [] }: { posDevices
     }
   }
 
-  if (!desktop) return <section dir="rtl" style={{display:"grid",gap:10,padding:18,border:"1px solid #fecaca",borderRadius:12,background:"#fff7f7",color:"#7f1d1d"}}>
-    <b>خدمات أجهزة Windows غير متاحة</b>
-    <p style={{margin:0,lineHeight:1.8}}>لم يتم تحميل جسر الأجهزة المحلية. أعد تشغيل برنامج Windows؛ وإذا استمرت الرسالة فهذه مشكلة في تشغيل مكوّن سطح المكتب وليست إعدادات طابعة الويب.</p>
-  </section>;
+  if (!desktop) return null;
 
   return <>
     <button type="button" className="sync-button" onClick={() => { setOpen(true); void refresh(); }}>الطابعات والطباعة</button>
