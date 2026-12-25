@@ -18,7 +18,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "حجم ملف PDF أكبر من الحد المسموح." }, { status: 413 });
     }
 
-    const body = await request.json().catch(() => null) as { invoiceId?: string; pdfBase64?: string } | null;
+    const body = await request.json().catch(() => null) as { invoiceId?: string; pdfBase64?: string; invoice?: { id?: string; name?: string; code?: string; date?: string; total?: number; disc?: number; partyId?: string; branchId?: string; deletedAt?: string | null; cart?: Array<{ itemId?: string; description?: string; q?: number; p?: number }> } } | null;
     const invoiceId = String(body?.invoiceId || "").trim().slice(0, 160);
     const pdfBase64 = String(body?.pdfBase64 || "");
     if (!invoiceId || !pdfBase64 || pdfBase64.length > 4_200_000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(pdfBase64)) {
@@ -79,9 +79,14 @@ export async function POST(request: Request) {
       businessStoreName?: string;
       systemSettings?: { preferences?: { baseCurrency?: string; general?: { companyName?: string } } };
     } | undefined;
-    const invoice = snapshot?.docs?.find((entry) => String(entry.id || "") === invoiceId);
+    const savedInvoice = snapshot?.docs?.find((entry) => String(entry.id || "") === invoiceId);
+    // The invoice PDF is generated from the open invoice in the client. Offline-first
+    // data may not have reached shop_state yet, so accept its minimal metadata as a
+    // fallback while keeping authentication and branch authorization server-side.
+    const suppliedInvoice = body?.invoice && String(body.invoice.id || "") === invoiceId ? body.invoice : null;
+    const invoice = savedInvoice || suppliedInvoice;
     if (!invoice || invoice.deletedAt || !INVOICE_NAMES.has(String(invoice.name || ""))) {
-      return NextResponse.json({ error: "الفاتورة غير موجودة أو لا يمكن مشاركتها." }, { status: 404 });
+      return NextResponse.json({ error: "بيانات الفاتورة غير صالحة للمشاركة." }, { status: 400 });
     }
 
     const branchId = String(invoice.branchId || "");
