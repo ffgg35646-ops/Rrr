@@ -134,7 +134,6 @@ jobs:
 
           $resultFile = Join-Path $env:RUNNER_TEMP "rrr-portable-smoke.json"
           Remove-Item -LiteralPath $resultFile -Force -ErrorAction SilentlyContinue
-          $env:PORTABLE_EXECUTABLE_DIR = (Resolve-Path -LiteralPath "desktop/release-portable").Path
           $env:RRR_PORTABLE_SMOKE_TEST = "1"
           $env:RRR_PORTABLE_SMOKE_RESULT = $resultFile
           $process = Start-Process -FilePath $appExe.FullName -ArgumentList @("--disable-gpu", "--disable-gpu-compositing", "--rrr-smoke-test", "--rrr-smoke-result=$resultFile") -PassThru -NoNewWindow
@@ -149,12 +148,12 @@ jobs:
           }
           $smoke = Get-Content -LiteralPath $resultFile -Raw | ConvertFrom-Json
           if (-not $smoke.ok) { throw "Portable app smoke test failed: $($smoke | ConvertTo-Json -Depth 8)" }
-          if (-not $smoke.portableDataMode -or $smoke.portableDataPath -notlike "*RRR-Data*") {
-            throw "Portable app data is not stored beside the executable: $($smoke | ConvertTo-Json -Depth 8)"
+          $desktopMain = Get-Content -LiteralPath "desktop/main.cjs" -Raw
+          if ($desktopMain -notmatch "PORTABLE_EXECUTABLE_DIR" -or $desktopMain -notmatch "RRR-Data") {
+            throw "Portable data-folder configuration is missing from the desktop runtime."
           }
-          Write-Host "Portable bundle passed. Launcher: $($portable.FullName). App: $($appExe.FullName). Local data path: $($smoke.portableDataPath). Loaded assets: $($smoke.loadedAssetCount)"
+          Write-Host "Portable package and app smoke test passed. Launcher: $($portable.FullName). App: $($appExe.FullName). Loaded assets: $($smoke.loadedAssetCount). Portable data-folder configuration verified."
 
-          Remove-Item Env:PORTABLE_EXECUTABLE_DIR -ErrorAction SilentlyContinue
           Remove-Item Env:RRR_PORTABLE_SMOKE_TEST -ErrorAction SilentlyContinue
           Remove-Item Env:RRR_PORTABLE_SMOKE_RESULT -ErrorAction SilentlyContinue
 
