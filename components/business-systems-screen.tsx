@@ -1321,8 +1321,9 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
   const issueBookingInvoice = async (row: RecordRow, packageMode = false, extraLines: Array<{ itemId: string; quantity: number }> = []) => {
     const selectedBookingService = packageMode ? undefined : (allData[dataSystemKey]?.["module-05"] || []).find((item) => String(item.name || "") === String(row.service || ""));
     const configuredPrice = Number(row.price || selectedBookingService?.price || 0);
-    const amount = packageMode ? Number(row.price || 0) : Math.max(0, configuredPrice - Number(row.discount || 0));
-    if (!Number.isFinite(amount) || amount <= 0) throw new Error("أدخل قيمة صحيحة أكبر من صفر للفاتورة.");
+    const discount = Math.max(0, Number(row.discount || 0));
+    const amount = Math.max(0, configuredPrice - discount);
+    if (!Number.isFinite(configuredPrice) || configuredPrice <= 0 || !Number.isFinite(discount) || discount > configuredPrice || amount <= 0) throw new Error("أدخل سعرًا وخصمًا صحيحين للفاتورة.");
     const branchId = bookingBranchId(row);
     const bookingInvoiceCustomer = snapshot.parties.find((party) =>
       party.id === String(row.partyId || "") && party.c === 1 && !party.off && isPartyAvailableInBranch(snapshot, party as Party, branchId)
@@ -1334,7 +1335,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     const partyId = bookingInvoiceCustomer?.id || await bookingParty(String(row.customer || ""), String(row.phone || ""), branchId);
     const persistedInvoiceCustomer = snapshot.parties.find((party) => party.id === partyId && party.c === 1 && !party.off);
     if (persistedInvoiceCustomer) await onCommit("party.save", { party: { ...persistedInvoiceCustomer, c: 1 } });
-    const itemId = await bookingServiceItem(row, amount, branchId, packageMode);
+    const itemId = await bookingServiceItem(row, configuredPrice, branchId, packageMode);
     const resource = packageMode ? undefined : (allData[dataSystemKey]?.["module-04"] || []).find((item) =>
       String(item.id || "") === String(row.resourcePartyId || "") || String(item.name || "") === String(row.resource || "")
     );
@@ -1347,11 +1348,11 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
       return { itemId: item.id, q: line.quantity, p: Number(item.price || 0), cost: Number(item.cost || 0), branchId, unit: item.unit || "قطعة" };
     });
     const extraTotal = extraCart.reduce((sum, line) => sum + line.q * line.p, 0);
-    const invoiceTotal = Math.round((amount + extraTotal) * 100) / 100;
+    const invoiceTotal = Math.round((configuredPrice + extraTotal - discount) * 100) / 100;
     const invoice = {
       id: invoiceId, code: invoiceCode, name: "المبيعات", partyId, branchId,
-      cart: [{ itemId, q: 1, p: amount, cost: 0, description: serviceNameForInvoice(row, packageMode), unit: "خدمة", branchId }, ...extraCart],
-      disc: 0, total: invoiceTotal, refId: null, sellerId: seller?.id || null, pay: -1,
+      cart: [{ itemId, q: 1, p: configuredPrice, cost: 0, description: serviceNameForInvoice(row, packageMode), unit: "خدمة", branchId }, ...extraCart],
+      disc: discount, invoiceDiscountAmount: discount, total: invoiceTotal, refId: null, sellerId: seller?.id || null, pay: -1,
       paidAmount: 0, date: String(packageMode ? row.startDate || today() : row.date || today()),
       hour: new Date().getHours(), createdAt: new Date().toISOString(),
       sourceSystem: activityScopeKey, notes: packageMode ? "اشتراك باقة حجوزات " + String(row.name || "") + " · " + String(row.subscriptionNo || row.id) : "حجز رقم " + String(row.bookingNo || ""),
