@@ -7,6 +7,7 @@ files:
   - main.cjs
   - preload.cjs
   - printer.cjs
+  - scale-service.cjs
   - updater.cjs
   - build-info.json
   - package.json
@@ -17,6 +18,8 @@ extraResources:
       - "**/*"
   - from: raw-print.ps1
     to: raw-print.ps1
+  - from: scale-serial.ps1
+    to: scale-serial.ps1
 win:
   icon: build/icon.ico
   target:
