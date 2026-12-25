@@ -1761,7 +1761,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     const sessions = Math.max(1, Math.trunc(Number(packageRow.sessions || 0)));
     const price = Number(packageRow.price || 0);
     const discount = Math.round(Number(subscriptionDiscount || 0) * 100) / 100;
-    if (String(packageRow.status || "متاحة") !== "متاحة") { setMessage("هذه الباقة موقوفة ولا يمكن بيعها."); return; }
+    if (["موقوفة","موقوف","غير متاحة"].includes(String(packageRow.status || ""))) { setMessage("هذه الباقة موقوفة ولا يمكن بيعها."); return; }
     if (!Number.isFinite(price) || price <= 0 || sessions <= 0 || !Number.isFinite(discount) || discount < 0 || discount >= price) { setMessage("تأكد من سعر الباقة وعدد جلساتها والخصم."); return; }
     setBusy(true); setMessage("");
     try {
