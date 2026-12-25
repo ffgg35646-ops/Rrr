@@ -11,47 +11,47 @@ const pdfRoute = read("app/api/invoice/[token]/pdf/route.ts");
 const publicJsonRoute = read("app/api/invoice/[token]/route.ts");
 
 test("invoice sharing creates and shares a direct PDF URL, not invoice text", () => {
-  assert.match(invoiceUi, /import \\{ createInvoicePdf \\} from "@\\/lib\\/invoice-pdf";/);
-  assert.match(invoiceUi, /navigator\\.share\\(\\{ title: "فاتورة " \\+ \\(sharePdfDoc\\.code \\|\\| sharePdfDoc\\.id\\), url: result\\.url \\}\\)/);
-  assert.match(invoiceUi, /navigator\\.clipboard\\.writeText\\(result\\.url\\)/);
+  assert.match(invoiceUi, /import \{ createInvoicePdf \} from "@\/lib\/invoice-pdf";/);
+  assert.match(invoiceUi, /navigator\.share\(\{ title: "فاتورة " \+ \(sharePdfDoc\.code \|\| sharePdfDoc\.id\), url: result\.url \}\)/);
+  assert.match(invoiceUi, /navigator\.clipboard\.writeText\(result\.url\)/);
   assert.match(invoiceUi, /"مشاركة PDF"/);
-  assert.doesNotMatch(invoiceUi.slice(invoiceUi.indexOf("const shareInvoice"), invoiceUi.indexOf("const recordReceipt")), /navigator\\.share\\(\\{[^}]*text:/);
-  assert.match(workspace, /accessToken=\\{authSession\\?\\.localUser[\\s\\S]*?deviceToken/);
+  assert.doesNotMatch(invoiceUi.slice(invoiceUi.indexOf("const shareInvoice"), invoiceUi.indexOf("const recordReceipt")), /navigator\.share\(\{[^}]*text:/);
+  assert.match(workspace, /accessToken=\{authSession\?\.localUser[\s\S]*?deviceToken/);
 });
 
 test("browser PDF generator emits a paginated PDF using the invoice print template", () => {
-  assert.match(pdfBuilder, /export async function createInvoicePdf\\(element: HTMLElement\\): Promise<Blob>/);
-  assert.match(pdfBuilder, /return new Blob\\(blobParts, \\{ type: "application\\/pdf" \\}\\)/);
-  assert.match(pdfBuilder, /\\/Subtype \\/Image[\\s\\S]*?\\/Filter \\/DCTDecode/);
+  assert.match(pdfBuilder, /export async function createInvoicePdf\(element: HTMLElement\): Promise<Blob>/);
+  assert.match(pdfBuilder, /return new Blob\(blobParts, \{ type: "application\/pdf" \}\)/);
+  assert.match(pdfBuilder, /\/Subtype \/Image[\s\S]*?\/Filter \/DCTDecode/);
 });
 
 test("share API authenticates the user, checks the saved invoice and creates a 30-day random token", () => {
-  assert.match(createShareRoute, /verifySession\\(bearerToken\\(request\\)\\)/);
-  assert.match(createShareRoute, /getActiveDevice\\(request\\)/);
-  assert.match(createShareRoute, /collection(?:<[^>]+>)?\\("shop_state"\\)/);
-  assert.match(createShareRoute, /randomBytes\\(24\\)\\.toString\\("hex"\\)/);
+  assert.match(createShareRoute, /verifySession\(bearerToken\(request\)\)/);
+  assert.match(createShareRoute, /getActiveDevice\(request\)/);
+  assert.match(createShareRoute, /collection(?:<[^>]+>)?\("shop_state"\)/);
+  assert.match(createShareRoute, /randomBytes\(24\)\.toString\("hex"\)/);
   assert.match(createShareRoute, /SHARE_TTL_DAYS = 30/);
-  assert.match(createShareRoute, /new Binary\\(pdfBytes\\)/);
-  assert.match(createShareRoute, /MAX_PDF_BYTES = 3 \\* 1024 \\* 1024/);
+  assert.match(createShareRoute, /new Binary\(pdfBytes\)/);
+  assert.match(createShareRoute, /MAX_PDF_BYTES = 3 \* 1024 \* 1024/);
   assert.match(createShareRoute, /userBranchId !== branchId/);
 });
 
 test("shared invoice URL serves the stored bytes as a PDF and hides them from the JSON route", () => {
-  assert.match(pdfRoute, /Content-Type": "application\\/pdf"/);
+  assert.match(pdfRoute, /Content-Type": "application\/pdf"/);
   assert.match(pdfRoute, /Content-Disposition": "inline; filename=/);
-  assert.match(pdfRoute, /expiresAt: \\{ \\$gt: new Date\\(\\) \\}/);
+  assert.match(pdfRoute, /expiresAt: \{ \$gt: new Date\(\) \}/);
   assert.match(publicJsonRoute, /storeId: 1, storeName: 1, code: 1, date: 1, total: 1, discount: 1, customer: 1, currencyCode: 1, lines: 1/);
-  assert.match(publicJsonRoute, /snapshot\\?\\.systemSettings\\?\\.preferences\\?\\.baseCurrency/);
+  assert.match(publicJsonRoute, /snapshot\?\.systemSettings\?\.preferences\?\.baseCurrency/);
   assert.doesNotMatch(publicJsonRoute, /pdf: 1/);
 });
 
 test("PDF export inlines CORS-readable remote images and excludes blocked remote resources", () => {
   assert.match(pdfBuilder, /inlineOrRemoveExternalImages/);
-  assert.match(pdfBuilder, /fetch\\(url\\.href, \\{ mode: sameOrigin \\?/);
-  assert.match(pdfBuilder, /image\\.removeAttribute\\("src"\\)/);
-  assert.match(pdfBuilder, /await inlineOrRemoveExternalImages\\(clone\\)/);
-  assert.match(pdfBuilder, /safeStyle = safeStyle\\.replace\\(match\\[0\\], "none"\\)/);
-  assert.match(pdfBuilder, /element\\.querySelectorAll\\("iframe, object, embed, video, audio"\\)/);
+  assert.match(pdfBuilder, /fetch\(url\.href, \{ mode: sameOrigin \?/);
+  assert.match(pdfBuilder, /image\.removeAttribute\("src"\)/);
+  assert.match(pdfBuilder, /await inlineOrRemoveExternalImages\(clone\)/);
+  assert.match(pdfBuilder, /safeStyle = safeStyle\.replace\(match\[0\], "none"\)/);
+  assert.match(pdfBuilder, /element\.querySelectorAll\("iframe, object, embed, video, audio"\)/);
 });
 
 test("PDF export retries a tainted canvas without unsafe image resources", () => {
@@ -59,17 +59,17 @@ test("PDF export retries a tainted canvas without unsafe image resources", () =>
   assert.match(pdfBuilder, /name === "SecurityError"/);
   assert.match(pdfBuilder, /tainted|origin-clean|insecure canvas|cross-origin.*canvas|canvas.*cross-origin|toBlob.*security/i);
   assert.match(pdfBuilder, /function removeUnsafeImageResources/);
-  assert.match(pdfBuilder, /querySelectorAll\\("canvas, img/);
-  assert.match(pdfBuilder, /removeUnsafeImageResources\\(clone\\)/);
-  assert.match(pdfBuilder, /replace\\(\\/url/);
+  assert.match(pdfBuilder, /querySelectorAll\("canvas, img/);
+  assert.match(pdfBuilder, /removeUnsafeImageResources\(clone\)/);
+  assert.match(pdfBuilder, /replace\(\/url/);
   assert.match(pdfBuilder, /exportSafetyStyle/);
-  assert.match(pdfBuilder, /\\[element, \\.\\.\\.Array\\.from\\(element\\.querySelectorAll\\("\\*"\\)\\)\\]/);
-  assert.match(pdfBuilder, /renderElementToCanvas\\(element, true\\)/);
-  assert.match(pdfBuilder, /if \\(!isCanvasSecurityError\\(error\\)\\) throw error/);
+  assert.match(pdfBuilder, /\[element, \.\.\.Array\.from\(element\.querySelectorAll\("\*"\)\)\]/);
+  assert.match(pdfBuilder, /renderElementToCanvas\(element, true\)/);
+  assert.match(pdfBuilder, /if \(!isCanvasSecurityError\(error\)\) throw error/);
 });
 
 test("primary interface accent uses sky blue rather than the previous green accent", () => {
   const css = read("app/globals.css");
-  assert.match(css, /--pri:\\s*#38bdf8/i);
-  assert.doesNotMatch(css, /--pri:\\s*#17b99a/i);
+  assert.match(css, /--pri:\s*#38bdf8/i);
+  assert.doesNotMatch(css, /--pri:\s*#17b99a/i);
 });
