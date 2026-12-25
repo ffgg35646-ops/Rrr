@@ -330,7 +330,7 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession,allo
      <small style={{display:"block",marginTop:6,color:"#667085"}}>تُطبق الصيغة حاليًا على فواتير المبيعات والمشتريات والمرتجعات ونقاط البيع. لا تُطبّق تلقائيًا على طلبات الشراء والسندات والمنتجات والعملاء والموردين والتحويلات؛ لكل نوع منها يلزم ربط مستقل قبل تفعيل التكويد عليه. لكل فرع عدّاد مستقل.</small>
     </div>
    </section>}
-  {tab==="printer"&&<section style={card}><h2>إعدادات الطابعة</h2><DesktopPrinterSettings posDevices={posDevices.map(device=>({id:String(device.id),name:String(device.name||"جهاز نقاط البيع"),active:device.active!==false}))}/><div style={{display:"grid",gap:10,background:"#f7f7fb",border:"1px solid #e5e4ef",borderRadius:10,padding:16}}><b>الطباعة المحلية وطباعة الويب</b></div></section>}
+  {tab==="printer"&&<section style={card}><h2>إعدادات الطابعة</h2><DesktopPrinterSettings posDevices={posDevices.map(device=>({id:String(device.id),name:String(device.name||"جهاز نقاط البيع"),active:device.active!==false}))}/></section>}
   {posDeviceModalOpen && <ErpModal title="إضافة جهاز نقاط البيع" description="اربط الجهاز بفرع وصندوق نقدي مستقل، ثم اختر طريقة إدارة درج النقدية." onClose={()=>setPosDeviceModalOpen(false)}>
    <div style={{display:"grid",gap:12}}>
     <Field label="اسم الجهاز"><input style={input} value={newPosDeviceName} onChange={e=>setNewPosDeviceName(e.target.value)} placeholder="جهاز نقاط بيع الفرع الرئيسي"/></Field>
