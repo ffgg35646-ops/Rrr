@@ -21,7 +21,7 @@ test("clinic booking screen guides the operator through patient, doctor, medical
   assert.match(screen, /٣\. إضافة كشف \/ خدمة طبية/);
   assert.match(screen, /٤\. جدول مواعيد المرضى/);
   assert.match(screen, /حجز كشف جديد/);
-  assert.match(screen, /تسجيل موعد الكشف بربطه بالمريض والطبيب والخدمة الطبية/);
+  assert.match(screen, /سجّل موعد الكشف بربطه بالمريض والطبيب والخدمة الطبية/);
 });
 
 test("clinic booking uses saved patient, doctor, and medical-service records", () => {
