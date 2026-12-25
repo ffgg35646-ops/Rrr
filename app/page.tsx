@@ -246,6 +246,30 @@ export default function HomePage() {
   const [snapshot, setSnapshot] = useState<ShopSnapshot>(EMPTY_SNAPSHOT);
   const currencyCode = String(snapshot.systemSettings.preferences?.baseCurrency || "EGP");
   const money = (value: number) => formatMoney(value, currencyCode);
+  const homeTodayDate = (() => {
+    const date = new Date();
+    return date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0") + "-" + String(date.getDate()).padStart(2, "0");
+  })();
+  const homeTomorrowDate = (() => {
+    const date = new Date();
+    date.setDate(date.getDate() + 1);
+    return date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0") + "-" + String(date.getDate()).padStart(2, "0");
+  })();
+  const homeBookings = Object.entries(snapshot.businessSystems || {}).flatMap(([systemKey, modules]) => {
+    const records = (modules as Record<string, Array<Record<string, unknown>>>)?.["module-06"] || [];
+    return records.map((record) => ({ ...record, __systemKey: systemKey }));
+  }).map((record) => ({
+    ...record,
+    __date: String(record.date || record.appointmentDate || record.visitDate || "").slice(0, 10),
+    __time: String(record.time || record.appointmentTime || record.visitTime || "")
+  })).filter((record) =>
+    /^\\d{4}-\\d{2}-\\d{2}$/.test(record.__date) &&
+    !["ملغي", "ملغى", "ملغاة", "ملغيّة", "cancelled", "canceled", "محذوف"].includes(String(record.status || "").trim().toLowerCase())
+  ).sort((a, b) => a.__date.localeCompare(b.__date) || a.__time.localeCompare(b.__time));
+  const homeBookingsToday = homeBookings.filter((record) => record.__date === homeTodayDate);
+  const homeBookingsTomorrow = homeBookings.filter((record) => record.__date === homeTomorrowDate);
+  const homeUpcomingBookings = homeBookings.filter((record) => record.__date >= homeTodayDate);
+  const homeBookingText = (value: unknown) => String(value ?? "").trim() || "—";
   const [selectedBranchId, setSelectedBranchId] = useState("");
   const activeBranchOptions = snapshot.branches.filter((branch) => !branch.off);
   const currentRoleKey = String(auth?.user?.role || "").trim().toLowerCase();
@@ -406,6 +430,7 @@ export default function HomePage() {
   const [localSetupError, setLocalSetupError] = useState("");
   const [loginBusy, setLoginBusy] = useState(false);
   const [activePage, setActivePage] = useState("الرئيسية");
+  const [showBookingsSummary, setShowBookingsSummary] = useState(false);
   useEffect(() => {
     const legacyPageRedirects: Record<string, string> = {
       "إضافة فاتورة": "المبيعات",
@@ -2584,8 +2609,59 @@ export default function HomePage() {
                         </article>
                       );
                     })}
+                    <article
+                      className="metric-card purple"
+                      role="button"
+                      tabIndex={0}
+                      aria-label="فتح تفاصيل الحجوزات والمواعيد"
+                      onClick={() => setShowBookingsSummary(true)}
+                      onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setShowBookingsSummary(true); } }}
+                    >
+                      <div className="metric-top"><span className="metric-tag">حسب تاريخ الموعد</span><span className="metric-icon">📅</span></div>
+                      <div className="metric-label">الحجوزات</div>
+                      <b className="metric-value">{homeBookingsToday.length.toLocaleString("ar-EG")}</b>
+                      <div className="metric-visual" aria-label="عدد حجوزات اليوم"><i style={{ width: (homeBookingsToday.length ? 100 : 0) + "%" }} /></div>
+                      <small>اليوم · {homeBookingsTomorrow.length.toLocaleString("ar-EG")} بكرة · اضغط لعرض التفاصيل</small>
+                    </article>
                   </div>
                 </section>
+                {showBookingsSummary && (
+                  <div role="presentation" onClick={() => setShowBookingsSummary(false)} style={{ position: "fixed", inset: 0, zIndex: 1000, background: "rgba(20, 16, 35, .58)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
+                    <section role="dialog" aria-modal="true" aria-labelledby="home-bookings-title" onClick={(event) => event.stopPropagation()} style={{ width: "min(920px, 100%)", maxHeight: "85vh", overflow: "auto", background: "var(--rrr-theme-surface, #fff)", color: "var(--rrr-theme-text, #29283d)", borderRadius: 18, padding: 22, boxShadow: "0 20px 70px rgba(0,0,0,.25)" }}>
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 16 }}>
+                        <div><h2 id="home-bookings-title" style={{ margin: 0 }}>الحجوزات والمواعيد</h2><small style={{ opacity: .72 }}>مرتبة حسب التاريخ والساعة · تشمل الحجوزات والمعاينات المسجلة</small></div>
+                        <button type="button" className="erp-action secondary" onClick={() => setShowBookingsSummary(false)}>إغلاق</button>
+                      </div>
+                      <div className="stats metric-grid" style={{ marginBottom: 18 }}>
+                        <article className="metric-card purple"><div className="metric-label">إجمالي الحجوزات القادمة</div><b className="metric-value">{homeUpcomingBookings.length.toLocaleString("ar-EG")}</b></article>
+                        <article className="metric-card emerald"><div className="metric-label">حجوزات اليوم</div><b className="metric-value">{homeBookingsToday.length.toLocaleString("ar-EG")}</b></article>
+                        <article className="metric-card gold"><div className="metric-label">حجوزات بكرة</div><b className="metric-value">{homeBookingsTomorrow.length.toLocaleString("ar-EG")}</b></article>
+                      </div>
+                      {homeUpcomingBookings.length ? (
+                        <div style={{ display: "grid", gap: 14 }}>
+                          {Array.from(new Set(homeUpcomingBookings.map((record) => record.__date))).map((date) => (
+                            <section key={date} style={{ border: "1px solid var(--rrr-theme-border, #e7e2ef)", borderRadius: 12, padding: 14 }}>
+                              <h3 style={{ margin: "0 0 10px" }}>{date === homeTodayDate ? "اليوم" : date === homeTomorrowDate ? "بكرة" : new Date(date + "T12:00:00").toLocaleDateString("ar-EG", { weekday: "long", year: "numeric", month: "long", day: "numeric" })}</h3>
+                              <div style={{ display: "grid", gap: 9 }}>
+                                {homeUpcomingBookings.filter((record) => record.__date === date).map((record, index) => (
+                                  <article key={String(record.id || record.bookingNo || date + "-" + index)} style={{ border: "1px solid var(--rrr-theme-border, #eee)", borderRadius: 10, padding: 12, display: "grid", gridTemplateColumns: "minmax(76px, auto) 1fr", gap: 10 }}>
+                                    <strong style={{ color: "var(--rrr-theme-primary, #593ba6)" }}>{homeBookingText(record.__time)}</strong>
+                                    <div>
+                                      <b>{homeBookingText(record.customer || record.patient || record.student || record.client || record.name)}</b>
+                                      <div style={{ fontSize: 13, opacity: .78, marginTop: 4 }}>{homeBookingText(record.service || record.appointmentType || record.visitType || record.activity || record.title)} · {homeBookingText(record.resource || record.doctor || record.teacher || record.field || record.provider)}</div>
+                                      <div style={{ fontSize: 12, opacity: .72, marginTop: 4 }}>الحالة: {homeBookingText(record.status)}{record.phone ? " · الهاتف: " + String(record.phone) : ""}{record.notes || record.note ? " · " + String(record.notes || record.note) : ""}</div>
+                                      <small style={{ opacity: .6 }}>رقم الحجز: {homeBookingText(record.bookingNo || record.id)}</small>
+                                    </div>
+                                  </article>
+                                ))}
+                              </div>
+                            </section>
+                          ))}
+                        </div>
+                      ) : <p style={{ textAlign: "center", padding: 28, opacity: .72 }}>لا توجد حجوزات أو معاينات قادمة مسجلة.</p>}
+                    </section>
+                  </div>
+                )}
 
                 <div className="dashboard-overview-grid">
                   <section className="panel chart-panel">
