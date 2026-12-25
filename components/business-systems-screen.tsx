@@ -256,7 +256,7 @@ const moduleFields: Record<string, Field[][]> = {
   ],
   "custom-bookings": [
     [],
-    [f("businessType","نوع النشاط"),f("customerLabel","مسمى العميل"),f("resourceLabel","مسمى مقدم الخدمة/المورد"),f("serviceLabel","مسمى الخدمة"),f("workStart","بداية العمل","time"),f("workEnd","نهاية العمل","time"),f("workingDays","أيام العمل"),f("holidays","الإجازات والتواريخ المغلقة","textarea"),f("depositPercent","نسبة العربون الافتراضية","number"),f("cancellationPolicy","سياسة الإلغاء والاسترداد","textarea"),f("cancellationHours","أقل مهلة للإلغاء بالساعات","number"),f("refundPercent","نسبة استرداد الإلغاء (%)","number"),f("noShowRefundPercent","نسبة استرداد عدم الحضور (%)","number"),f("slotBuffer","فاصل بين المواعيد بالدقائق","number")],
+    [f("businessType","نوع النشاط"),f("customerLabel","مسمى العميل"),f("resourceLabel","مسمى المورد"),f("serviceLabel","مسمى الخدمة"),f("workStart","بداية العمل","time"),f("workEnd","نهاية العمل","time"),f("workingDays","أيام العمل"),f("holidays","الإجازات والتواريخ المغلقة","textarea"),f("depositPercent","نسبة العربون الافتراضية","number"),f("cancellationPolicy","سياسة الإلغاء والاسترداد","textarea"),f("cancellationHours","أقل مهلة للإلغاء بالساعات","number"),f("refundPercent","نسبة استرداد الإلغاء (%)","number"),f("noShowRefundPercent","نسبة استرداد عدم الحضور (%)","number"),f("slotBuffer","فاصل بين المواعيد بالدقائق","number")],
     [f("branchId","الفرع","select"),f("customerNo","كود العميل"),f("name","اسم العميل"),f("phone","الهاتف","tel"),f("email","البريد الإلكتروني","email"),f("address","العنوان"),f("notes","ملاحظات","textarea"),f("customFields","حقول إضافية حسب النشاط","textarea"),f("status","الحالة","select",["نشط","موقوف"])],
     [f("branchId","الفرع","select"),f("resourceNo","كود مقدم الخدمة"),f("name","اسم مقدم الخدمة"),f("kind","نوع مقدم الخدمة"),f("phone","الهاتف","tel"),f("seller","البائع المسؤول عن العمولة"),f("capacity","السعة المتاحة","number"),f("workingDays","أيام العمل"),f("workStart","بداية الدوام","time"),f("workEnd","نهاية الدوام","time"),f("breaks","فترات الراحة (كل فترة HH:MM-HH:MM)","textarea"),f("status","الحالة","select",["نشط","موقوف"])],
     [f("branchId","الفرع","select"),f("serviceCode","كود الخدمة"),f("name","اسم الخدمة"),f("category","التصنيف"),f("duration","المدة بالدقائق","number"),f("price","السعر","number"),f("capacity","السعة لكل موعد","number"),f("depositRequired","يتطلب عربون","select",["نعم","لا"]),f("depositPercent","نسبة العربون","number"),f("resourceKind","نوع مقدم الخدمة المطلوب"),f("status","الحالة","select",["متاحة","موقوفة"])],
@@ -494,7 +494,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
   const bookingSettings = isBookingSystem ? {
     ...storedBookingSettings,
     customerLabel: storedBookingSettings.customerLabel || bookingProfile.customerLabel,
-    resourceLabel: bookingProfile.resourceLabel,
+    resourceLabel: activeBookingDomain === "custom" ? (storedBookingSettings.resourceLabel || bookingProfile.resourceLabel) : bookingProfile.resourceLabel,
     serviceLabel: storedBookingSettings.serviceLabel || bookingProfile.serviceLabel
   } : storedBookingSettings;
   const baseActiveFields = selected && moduleIndex >= 0 ? (moduleFields[dataSystemKey]?.[moduleIndex] || selected.fields) : [];
@@ -525,7 +525,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
       ? ((activeModuleDef.key === "module-03" && field.key === "name") || (activeModuleDef.key === "module-06" && field.key === "customer")
         ? String(bookingSettings.customerLabel || "")
          : ["resourceNo","name","kind"].includes(field.key) && activeModuleDef.key === "module-04" || (activeModuleDef.key === "module-05" && field.key === "resourceKind") || (activeModuleDef.key === "module-06" && field.key === "resource")
-          ? String(bookingSettings.resourceLabel || "")
+          ? (activeModuleDef.key === "module-04" && field.key === "resourceNo" ? `كود ${bookingSettings.resourceLabel}` : activeModuleDef.key === "module-04" && field.key === "name" ? `اسم ${bookingSettings.resourceLabel}` : activeModuleDef.key === "module-04" && field.key === "kind" ? `نوع ${bookingSettings.resourceLabel}` : activeModuleDef.key === "module-05" && field.key === "resourceKind" ? `نوع ${bookingSettings.resourceLabel} المطلوب` : String(bookingSettings.resourceLabel || ""))
           : (activeModuleDef.key === "module-05" && field.key === "name") || (activeModuleDef.key === "module-06" && field.key === "service")
             ? String(bookingSettings.serviceLabel || "")
             : "")
@@ -911,7 +911,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
       const duration = Number(form.duration || service.duration || 30);
       const slotIssue = findBookingSlotIssue({
         date: String(form.date || ""), time: String(form.time || ""), duration,
-        resource: (resource || undefined) as unknown as BookingScheduleDefinition,
+        ...(resource ? { resource: resource as unknown as BookingScheduleDefinition } : {}),
         service: service as unknown as BookingScheduleDefinition,
         settings: settings as unknown as BookingScheduleSettings,
         bookings: bookingRows as unknown as BookingScheduleRecord[],
@@ -1759,7 +1759,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
           </>}
         </div>
         <h3>أقرب الحجوزات القادمة</h3>
-        <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>رقم الحجز</th><th>التاريخ</th><th>الوقت</th><th>العميل</th><th>الخدمة</th><th>مقدم الخدمة</th><th>الحالة</th></tr></thead><tbody>
+        <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>رقم الحجز</th><th>التاريخ</th><th>الوقت</th><th>العميل</th><th>الخدمة</th><th>{bookingProfile.resourceLabel}</th><th>الحالة</th></tr></thead><tbody>
           {bookingRows.filter((row) => String(row.date || "") >= today() && !["ملغي","لم يحضر","منتهي"].includes(String(row.status || ""))).sort((a,b) => String(a.date || "").localeCompare(String(b.date || "")) || String(a.time || "").localeCompare(String(b.time || ""))).slice(0,8).map((row) => <tr key={row.id}><td>{String(row.bookingNo || "—")}</td><td>{String(row.date || "—")}</td><td>{String(row.time || "—")}</td><td>{String(row.customer || "—")}</td><td>{String(row.service || "—")}</td><td>{String(row.resource || "—")}</td><td>{String(row.status || "—")}</td></tr>)}
           {!bookingRows.some((row) => String(row.date || "") >= today() && !["ملغي","لم يحضر","منتهي"].includes(String(row.status || ""))) && <tr><td colSpan={7} className="erp-empty">لا توجد حجوزات قادمة.</td></tr>}
         </tbody></table></div>
@@ -1900,7 +1900,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
         </div>
         <h3>أداء الموارد ومقدمي الخدمة</h3>
         <p className="erp-muted">العمولات محسوبة من قواعد العمولات الحالية في RRR عند ربط المورد ببائع مسجل؛ لا يتم إنشاء قاعدة عمولة جديدة تلقائيًا.</p>
-        <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>المورد / مقدم الخدمة</th><th>عدد الحجوزات</th><th>ساعات محجوزة</th><th>ساعات متاحة</th><th>نسبة الإشغال</th><th>العمولة</th></tr></thead><tbody>
+        <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>{bookingProfile.resourceLabel}</th><th>عدد الحجوزات</th><th>ساعات محجوزة</th><th>ساعات متاحة</th><th>نسبة الإشغال</th><th>العمولة</th></tr></thead><tbody>
           {bookingOccupancy.map((resource) => <tr key={resource.resourceName}><td>{resource.resourceName}</td><td>{resource.bookingCount}</td><td>{(resource.bookedMinutes/60).toLocaleString("ar-EG",{maximumFractionDigits:1})}</td><td>{(resource.availableMinutes/60).toLocaleString("ar-EG",{maximumFractionDigits:1})}</td><td>{resource.occupancyPercent.toLocaleString("ar-EG",{maximumFractionDigits:1})}%</td><td>{bookingCommissionForResource(resource.resourceName).toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</td></tr>)}
           {!bookingOccupancy.length && <tr><td colSpan={6} className="erp-empty">لا توجد موارد أو لا توجد فترة تقرير صحيحة.</td></tr>}
         </tbody></table></div>
@@ -1994,11 +1994,11 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
       </>}
 
       {isBookingSystem && activeModuleDef.key === "module-06" && <section className="erp-panel">
-        <div className="erp-page-title"><div><h3>{bookingCalendarMode === "day" ? "جدول المواعيد اليومي" : "جدول المواعيد الأسبوعي"}</h3><p className="erp-muted">عرض الحجوزات حسب اليوم والوقت ومقدم الخدمة. الأيام والساعات المتاحة تُطبق من الإعدادات.</p></div>
+        <div className="erp-page-title"><div><h3>{bookingCalendarMode === "day" ? "جدول المواعيد اليومي" : "جدول المواعيد الأسبوعي"}</h3><p className="erp-muted">عرض الحجوزات حسب اليوم والوقت و{bookingProfile.resourceLabel}. الأيام والساعات المتاحة تُطبق من الإعدادات.</p></div>
           <div className="erp-form-actions"><button type="button" className={"erp-action " + (bookingCalendarMode === "day" ? "primary" : "secondary")} onClick={() => setBookingCalendarMode("day")}>اليوم</button><button type="button" className={"erp-action " + (bookingCalendarMode === "week" ? "primary" : "secondary")} onClick={() => setBookingCalendarMode("week")}>الأسبوع</button><button type="button" className="erp-action secondary" onClick={() => { const date = new Date(bookingCalendarDate + "T12:00:00"); date.setDate(date.getDate()-(bookingCalendarMode === "day" ? 1 : 7)); setBookingCalendarDate(date.toLocaleDateString("en-CA")); }}>{bookingCalendarMode === "day" ? "اليوم السابق" : "الأسبوع السابق"}</button><input aria-label="تاريخ العرض" type="date" value={bookingCalendarDate} onChange={(event) => setBookingCalendarDate(event.target.value)} /><button type="button" className="erp-action secondary" onClick={() => { const date = new Date(bookingCalendarDate + "T12:00:00"); date.setDate(date.getDate()+(bookingCalendarMode === "day" ? 1 : 7)); setBookingCalendarDate(date.toLocaleDateString("en-CA")); }}>{bookingCalendarMode === "day" ? "اليوم التالي" : "الأسبوع التالي"}</button></div>
         </div>
         <div className="erp-summary-grid">{bookingWeekDates.map((date) => <article className="erp-summary" key={date}><small>{new Date(date + "T12:00:00").toLocaleDateString("ar-EG",{weekday:"long",day:"numeric",month:"short"})}</small><strong>{bookingWeekRows.filter((row) => row.date === date && row.status !== "ملغي").length}</strong><span className="erp-muted">حجز</span></article>)}</div>
-        <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>التاريخ</th><th>الوقت</th><th>العميل</th><th>الخدمة</th><th>المورد/مقدم الخدمة</th><th>الحالة</th><th>المتبقي</th></tr></thead><tbody>
+        <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>التاريخ</th><th>الوقت</th><th>العميل</th><th>الخدمة</th><th>{bookingProfile.resourceLabel}</th><th>الحالة</th><th>المتبقي</th></tr></thead><tbody>
           {bookingWeekRows.map((row) => <tr key={row.id}><td>{String(row.date || "—")}</td><td>{String(row.time || "—")}</td><td>{String(row.customer || "—")}</td><td>{String(row.service || "—")}</td><td>{String(row.resource || "—")}</td><td>{String(row.status || "—")}</td><td>{Number(row.remaining || 0).toLocaleString("ar-EG")} {currencyLabel}</td></tr>)}
           {!bookingWeekRows.length && <tr><td colSpan={7} className="erp-empty">لا توجد حجوزات خلال هذا الأسبوع.</td></tr>}
         </tbody></table></div>
