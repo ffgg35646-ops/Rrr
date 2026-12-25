@@ -191,7 +191,16 @@ jobs:
             }
           }
           "@
-          Add-Type -TypeDefinition $source -OutputAssembly $staged -OutputType ConsoleApplication
+          $sourceFile = Join-Path $testDir "PortableUpdateSmoke.cs"
+          Set-Content -LiteralPath $sourceFile -Value $source -Encoding ascii
+          $compiler = Join-Path $env:WINDIR "Microsoft.NET\Framework\v4.0.30319\csc.exe"
+          if (-not (Test-Path -LiteralPath $compiler)) {
+            throw "The .NET Framework C# compiler required for the portable updater smoke test was not found."
+          }
+          & $compiler /nologo /target:exe "/out:$staged" $sourceFile
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $staged)) {
+            throw "Could not compile the portable updater smoke-test executable."
+          }
           $expectedHash = (Get-FileHash -LiteralPath $staged -Algorithm SHA256).Hash
           $env:RRR_TEST_STAGED = $staged
           $env:RRR_TEST_TARGET = $target
