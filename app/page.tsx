@@ -601,17 +601,6 @@ export default function HomePage() {
         status, trialEndsAt: data.trialEndsAt || null, activatedAt: data.activatedAt || null, linkStatus: data.linkStatus || null,
         checkedAt: data.checkedAt || new Date().toISOString()
       } });
-      if (platform === "web" && (status === "trial" || status === "active")) {
-        const [savedSnapshot, pendingOperations] = await Promise.all([
-          db.kv.get("snapshot"),
-          db.pending.count()
-        ]);
-        if (!savedSnapshot?.value && pendingOperations === 0) {
-          // Pull this tenant's cloud snapshot after license registration. The
-          // old shared-browser snapshot is intentionally never imported.
-          await pullRemoteOnly(session);
-        }
-      }
     } catch (error) {
       await applyCached();
       setLicenseMessage("");
@@ -1325,6 +1314,26 @@ export default function HomePage() {
   }, [auth]);
 
   useEffect(() => {
+    if (!auth || auth.localUser || (licenseStatus !== "trial" && licenseStatus !== "active")) return;
+    let running = false;
+    const refreshAccount = async () => {
+      if (running || !navigator.onLine) return;
+      running = true;
+      try { await refreshWebAccountSnapshot(auth); }
+      finally { running = false; }
+    };
+    void refreshAccount();
+    const interval = window.setInterval(refreshAccount, 15000);
+    window.addEventListener("focus", refreshAccount);
+    window.addEventListener("online", refreshAccount);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refreshAccount);
+      window.removeEventListener("online", refreshAccount);
+    };
+  }, [auth, licenseStatus]);
+
+  useEffect(() => {
     if (Boolean((window as Window & { rrrDesktop?: unknown }).rrrDesktop)) return;
     void (async () => {
       try {
@@ -2031,6 +2040,11 @@ export default function HomePage() {
     await recordLocalAudit(operation.id, type, operation.createdAt, payload);
     setSnapshot(next);
     await refreshPendingCount();
+    // Persist browser operations to the account cloud without triggering a
+    // transfer to Windows. Device-to-device transfer keeps its own sync mode.
+    if (auth && !auth.localUser && auth.token && navigator.onLine) {
+      await refreshWebAccountSnapshot(auth);
+    }
     if (auth && syncMode !== "manual" && navigator.onLine && (auth.token || auth.deviceToken)) {
       if (syncIsOwner) {
         const sent = await uploadPendingOnly(auth, "automatic");
