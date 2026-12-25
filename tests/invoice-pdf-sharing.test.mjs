@@ -107,3 +107,15 @@ test("login page uses the sky-blue palette instead of petrol backgrounds", () =>
   assert.match(loginTheme, /\.system-login-submit,[\s\S]*?background: #38BDF8 !important/);
   assert.doesNotMatch(loginTheme, /#071d26|#173846|#102c38|#0c242e/i);
 });
+
+
+test("final loaded stylesheet keeps the complete sidebar rail sky blue", () => {
+  const css = read("app/globals.css");
+  const finalCss = read("app/layout-fixes.css");
+  assert.match(css, /import \"\.\/layout-fixes\.css\"/);
+  const finalSidebar = finalCss.slice(finalCss.lastIndexOf("/* Final sidebar palette override."));
+  assert.match(finalSidebar, /\.app-shell \.sidebar\s*\{[^}]*background:\s*#38BDF8\s*!important/s);
+  assert.match(finalSidebar, /background-image:\s*none\s*!important/);
+  assert.match(finalSidebar, /\.app-shell \.sidebar \.nav-item\.active[\s\S]*?background:\s*#0EA5E9\s*!important/);
+  assert.doesNotMatch(finalSidebar, /#173441|#112832|#1b4354/i);
+});
