@@ -100,6 +100,12 @@ test("domain-specific booking page labels resolve to the dedicated booking works
 });
 
 
+test("supplier records inherit the selected branch partner list when none is chosen", () => {
+  const workspace = readFileSync(new URL("../components/erp-workspace.tsx", import.meta.url), "utf8");
+  assert.ok(workspace.includes('branchId: selectedBranchId || activeBranches[0]?.id || ""'));
+  assert.ok(workspace.includes('partnerList: draft.partnerList || activeBranches.find((branch) => branch.id === selectedBranchId)?.partnerList'));
+});
+
 test("booking provider dropdown includes saved supplier accounts and permits no provider", () => {
   const screen = readFileSync(new URL("../components/business-systems-screen.tsx", import.meta.url), "utf8");
   const app = readFileSync(new URL("../app/page.tsx", import.meta.url), "utf8");
