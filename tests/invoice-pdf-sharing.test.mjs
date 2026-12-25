@@ -89,3 +89,11 @@ test("shared invoice PDF print layout wraps Arabic content and fixes item table 
   assert.match(sharedPdfLayout, /grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)/);
   assert.match(sharedPdfLayout, /font-family:\s*Tahoma, Arial, sans-serif\s*!important/);
 });
+
+test("sidebar rail itself stays sky blue instead of petrol, with a separate selected state", () => {
+  const css = read("app/globals.css");
+  const sidebarOverride = css.slice(css.lastIndexOf("/* Final sidebar color override:"));
+  assert.match(sidebarOverride, /\.sidebar\s*\{[^}]*background:\s*#38BDF8\s*!important/s);
+  assert.match(sidebarOverride, /background-image:\s*none\s*!important/);
+  assert.match(sidebarOverride, /\.sidebar \.nav-home\.active[\s\S]*?background:\s*#0EA5E9\s*!important/);
+});
