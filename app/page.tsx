@@ -166,6 +166,12 @@ const MENU: Record<string, string[]> = {
   "الأنظمة المتخصصة": PAGE_GROUPS["الأنظمة المتخصصة"],
 };
 
+const BOOKING_NAVIGATION_PAGES = new Set([
+  "الحجوزات", "مواعيد الحجوزات", "عملاء الحجوزات", "مقدمو الخدمة", "خدمات الحجوزات",
+  "باقات الحجوزات", "اشتراكات الحجوزات", "مدفوعات الحجوزات", "إلغاء واسترداد الحجوزات",
+  "تقارير الحجوزات", "إعدادات الحجز"
+]);
+
 type LoginResponse = {
   token: string;
   user: AuthSession["user"];
@@ -2405,7 +2411,11 @@ export default function HomePage() {
       if (legacyFinancePermissions.length) return legacyFinancePermissions.some(Boolean);
       return ["الخزينة والبنوك", "المحاسبة", "المصروفات والإيرادات", "الشركاء", "العملاء"].some(module => hasModulePermission(snapshot, pageRoleAccess, module, "view"));
     }
-    if (auth.user.pages) return auth.user.pages[page] === true || (pageAliases[page] || []).some(alias => auth.user.pages?.[alias] === true);
+    if (auth.user.pages) {
+      const explicitUserPage = auth.user.pages[page];
+      if (BOOKING_NAVIGATION_PAGES.has(page) && typeof explicitUserPage === "boolean") return explicitUserPage;
+      return explicitUserPage === true || (pageAliases[page] || []).some(alias => auth.user.pages?.[alias] === true);
+    }
     if (!pageRoleAccess) return true;
     if (page === "ملاحظاتي") return true;
     const explicit = roleDefinition?.pages?.[page];
