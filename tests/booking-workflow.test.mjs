@@ -103,7 +103,11 @@ test("domain-specific booking page labels resolve to the dedicated booking works
 test("booking service and provider must be selected from predefined active records", () => {
   const screen = readFileSync(new URL("../components/business-systems-screen.tsx", import.meta.url), "utf8");
   assert.match(screen, /requiredBookingChoice = isBookingSystem && activeModuleDef\.key === "module-06" && field\.key === "service"/);
-  assert.match(screen, /requiredBookingChoice \? \{ options: \[\.\.\.new Set\(options\)\] \}/);
+  assert.match(screen, /resourceLabel: "الطبيب"/);
+  assert.match(screen, /resourceLabel: "الشيف"/);
+  assert.match(screen, /resourceLabel: "المورد"/);
+  assert.match(screen, /if \(!service\) \{ setMessage\("اختر خدمة معرفة مسبقًا\."/);
+  assert.match(screen, /options\.length \|\| requiredBookingChoice \|\| predefinedResourceChoice/);
   assert.match(screen, /field\.key === "service" && field\.options \? <select required disabled=\{!field\.options\.length\}/);
   assert.match(screen, /بدون تحديد/);
   assert.match(screen, /predefinedResourceChoice = isBookingSystem && activeModuleDef\.key === "module-06" && field\.key === "resource"/);
