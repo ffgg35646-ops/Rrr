@@ -31,8 +31,9 @@ test("Electron queue starts with the app and exposes list, retry and remove cont
   assert.match(printer, /rrr:print:queue:remove/);
 });
 
-test("printing profile drives each printer type and subsequent invoice prints are copy-labeled", () => {
-  assert.match(printClient, /getSavedPrinterName\(purpose\)/);
+test("print buttons create PDFs while the browser keeps its standard PDF dialog", () => {
+  assert.match(printClient, /bridge\.saveCurrentPagePdf\(\{ purpose, settings \}\)/);
+  assert.match(printClient, /window\.print\(\)/);
   assert.match(printClient, /PRINTED_DOCUMENTS_KEY/);
   assert.match(printClient, /isCopy = previousPrintCount > 0/);
   assert.match(printer, /settings\.isCopy \? "نسخة"/);
@@ -66,6 +67,8 @@ test("print queues are bounded and preserve user-selected copies, margins and la
   assert.match(printer, /state\.pending\.length >= 100/);
   assert.match(printer, /200 \* 1024 \* 1024/);
   assert.match(printer, /copies: settings\.purpose === "label" \? 1 : settings\.copies/);
+  assert.doesNotMatch(printer, /page-break-after:/);
+  assert.doesNotMatch(qzClient, /page-break-after:/);
   assert.match(printer, /settings\.marginTop/);
   assert.match(printSettings, /scaleBarcodeEnabled/);
 });
