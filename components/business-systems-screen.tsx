@@ -564,6 +564,24 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     "module-05": [{ label: "عرض فواتير البيع", page: "المبيعات" }, { label: "عرض مرتجعات البيع", page: "مرتجع مبيعات" }]
   } as Record<string, Array<{ label: string; page: string }>>) : null;
   const bookingRows = [...(allData[dataSystemKey]?.["module-06"] || []), ...(allData[dataSystemKey]?.["module-01"] || []).filter((legacy) => !(allData[dataSystemKey]?.["module-06"] || []).some((current) => current.id === legacy.id))];
+  const findBookingResource = (resourceName: unknown, branchId = selectedBookingBranchId): BookingScheduleDefinition | undefined => {
+    const name = String(resourceName || "").trim();
+    if (!name) return undefined;
+    const configuredResource = (allData[dataSystemKey]?.["module-04"] || []).find((item) =>
+      String(item.name || "") === name && (!item.branchId || !branchId || String(item.branchId) === branchId)
+    );
+    if (configuredResource) return configuredResource as unknown as BookingScheduleDefinition;
+    const supplierParty = snapshot.parties.find((party) =>
+      party.c === 0 && party.n === name && isPartyAvailableInBranch(snapshot, party as Party, branchId)
+    );
+    if (!supplierParty) return undefined;
+    return {
+      id: supplierParty.id,
+      name: supplierParty.n,
+      status: supplierParty.off ? "موقوف" : "نشط",
+      capacity: 1
+    };
+  };
   const rows = selected && activeModuleDef ? (isBookingSystem && activeModuleDef.key === "module-06" ? bookingRows : Array.isArray(allData[dataSystemKey]?.[activeModuleDef.key]) ? allData[dataSystemKey][activeModuleDef.key] : EMPTY_ROWS) : EMPTY_ROWS;
   const isRestaurantOrder = selected?.key === "restaurant" && ["module-04", "module-05"].includes(activeModuleDef?.key || "");
   const restaurantMenu = allData.restaurant?.["module-03"] || [];
@@ -764,8 +782,14 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     return sum + Math.max(0, Number(invoice.total || 0) - bookingPaidAmount(invoice) - offsets);
   }, 0);
 
+  const configuredBookingResources = (allData[dataSystemKey]?.["module-04"] || []) as unknown as BookingOccupancyResource[];
+  const configuredBookingResourceNames = new Set(configuredBookingResources.map((resource) => String(resource.name || "")));
+  const bookingOccupancyResources = [
+    ...configuredBookingResources,
+    ...bookingSupplierParties.filter((party) => !configuredBookingResourceNames.has(party.n)).map((party) => ({ name: party.n, capacity: 1 }))
+  ];
   const bookingOccupancy = calculateBookingOccupancy({
-    resources: (allData[dataSystemKey]?.["module-04"] || []) as unknown as BookingOccupancyResource[],
+    resources: bookingOccupancyResources,
     bookings: bookingReportRows as unknown as BookingScheduleRecord[],
     settings: bookingSettings as unknown as BookingScheduleSettings,
     fromDate: bookingReportFrom, toDate: bookingReportTo
@@ -905,8 +929,9 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     }
     if (isBookingSystem && activeModuleDef.key === "module-06") {
       const service = (allData[dataSystemKey]?.["module-05"] || []).find((item) => String(item.name || "") === String(form.service || ""));
-      const resource = (allData[dataSystemKey]?.["module-04"] || []).find((item) => String(item.name || "") === String(form.resource || ""));
+      const resource = findBookingResource(form.resource, String(form.branchId || selectedBookingBranchId));
       if (!service) { setMessage("اختر خدمة معرفة مسبقًا."); return; }
+      if (String(form.resource || "").trim() && !resource) { setMessage(`مقدم الخدمة المحدد غير موجود أو غير متاح في هذا الفرع.`); return; }
       if (form.subscriptionId && !editing?.sessionDeducted) {
         const subscription = (allData[dataSystemKey]?.["module-11"] || []).find((item) => item.id === String(form.subscriptionId) || item.subscriptionNo === String(form.subscriptionId));
         if (!subscription || !["نشط","مدفوع جزئيًا"].includes(String(subscription.status || "")) || Number(subscription.remainingSessions || 0) <= 0) { setMessage("الاشتراك المحدد غير نشط أو لا توجد جلسات متبقية."); return; }
@@ -1107,12 +1132,13 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
             repeatGroupId: String(baseRecord.id), repeatIndex: index + 1 };
           if (index > 0) {
             const recurringService = (allData[dataSystemKey]?.["module-05"] || []).find((item) => String(item.name || "") === String(values.service || ""));
-            const recurringResource = (allData[dataSystemKey]?.["module-04"] || []).find((item) => String(item.name || "") === String(values.resource || ""));
+            const recurringResource = findBookingResource(values.resource, String(values.branchId || selectedBookingBranchId));
             const recurringSettings = (allData[dataSystemKey]?.["module-02"] || [])[0] || {};
-            if (!recurringService || !recurringResource) throw new Error("تعذر التحقق من موارد وخدمات المواعيد المتكررة.");
+            if (!recurringService) throw new Error("تعذر التحقق من خدمة المواعيد المتكررة.");
+            if (String(values.resource || "").trim() && !recurringResource) throw new Error("مقدم الخدمة المحدد غير موجود أو غير متاح.");
             const recurringIssue = findBookingSlotIssue({
               date: dateKey, time: String(values.time || ""), duration: Number(values.duration || recurringService.duration || 30),
-              resource: recurringResource as unknown as BookingScheduleDefinition,
+              ...(recurringResource ? { resource: recurringResource } : {}),
               service: recurringService as unknown as BookingScheduleDefinition,
               settings: recurringSettings as unknown as BookingScheduleSettings,
               bookings: [...bookingRows, ...records] as unknown as BookingScheduleRecord[]
