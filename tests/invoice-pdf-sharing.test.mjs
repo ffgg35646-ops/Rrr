@@ -10,7 +10,7 @@ const createShareRoute = read("app/api/invoice/share/route.ts");
 const pdfRoute = read("app/api/invoice/[token]/pdf/route.ts");
 const publicJsonRoute = read("app/api/invoice/[token]/route.ts");
 
-test("invoice sharing sends invoice data directly and shares a printable invoice page", () => {
+test("invoice sharing uploads the same invoice print template as a PDF", () => {
   assert.ok(invoiceUi.includes('import { createInvoicePdf } from "@/lib/invoice-pdf";'));
   assert.ok(invoiceUi.includes("partyName: party?.n || String("));
   assert.match(invoiceUi, /navigator\.share\(\{ title: "فاتورة " \+ \(sharePdfDoc\.code \|\| sharePdfDoc\.id\), url: result\.url \}\)/);
@@ -146,6 +146,7 @@ test("invoice sharing no longer depends on a hidden canvas capture", () => {
 test("sales invoices always use the generic customer label regardless of business specialization overrides", () => {
   assert.match(invoiceUi, /const counterpartyLabel = isSale \? "العميل" : \(textOverrides\["المورد"\] \|\| "المورد"\);/);
   assert.ok(invoiceUi.includes("<div><b>{counterpartyLabel}</b><span>{partyName}</span>"));
+  assert.ok(invoiceUi.includes("حالة الفاتورة: {invoiceStatusLabel(doc)}"));
 });
 
 test("invoice print button opens the browser print dialog instead of requiring the desktop bridge", () => {
