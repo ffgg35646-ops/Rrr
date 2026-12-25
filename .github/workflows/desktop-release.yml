@@ -204,7 +204,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Could not launch the portable replacement helper." }
           $deadline = (Get-Date).AddSeconds(40)
           while (-not (Test-Path -LiteralPath $marker) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 250 }
-          if (-not (Test-Path -LiteralPath $marker)) { throw "The replacement executable did not start." }
+          if (-not (Test-Path -LiteralPath $marker)) {
+            $helperLog = Join-Path $testDir "apply-portable-update.ps1.log"
+            $spawnError = Join-Path $testDir "apply-portable-update.ps1.spawn-error.txt"
+            if (Test-Path -LiteralPath $helperLog) { Get-Content -LiteralPath $helperLog -Raw | Write-Host }
+            if (Test-Path -LiteralPath $spawnError) { Get-Content -LiteralPath $spawnError -Raw | Write-Host }
+            throw "The replacement executable did not start. Helper diagnostics: $helperLog"
+          }
           $newProcessId = [int](Get-Content -LiteralPath $marker -Raw)
           $backup = $target + ".rrr-backup"
           $deadline = (Get-Date).AddSeconds(20)
