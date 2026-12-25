@@ -1296,8 +1296,17 @@ export default function HomePage() {
             setLocalFirstSetupNeeded(true);
           }
           let localDeviceAdminId = String((await db.kv.get("localDeviceAdminId"))?.value || "");
+          // Repair a stale owner ID left by older local-user migrations. A stale
+          // ID makes every login look like a staff login, hiding the device sync token.
+          if (localDeviceAdminId && !users.some((user) => user.id === localDeviceAdminId)) {
+            localDeviceAdminId = "";
+            await db.kv.delete("localDeviceAdminId");
+          }
           if (!localDeviceAdminId) {
-            const initialAdmin = users.filter((user) => user.role === "admin").sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
+            const adminRoles = ["admin", "owner", "مالك", "المالك", "مدير النظام"];
+            const initialAdmin = users
+              .filter((user) => adminRoles.includes(String(user.role || "").trim().toLowerCase()))
+              .sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
             if (initialAdmin) {
               localDeviceAdminId = initialAdmin.id;
               await db.kv.put({ key: "localDeviceAdminId", value: initialAdmin.id });
