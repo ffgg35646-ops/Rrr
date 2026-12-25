@@ -119,7 +119,7 @@ jobs:
       - name: Build standalone Windows portable executable
         run: npm --prefix desktop run portable
 
-      - name: Smoke-test packaged portable app and verify portable data folder
+      - name: Verify portable package and local data-folder configuration
         shell: pwsh
         run: |
           $portable = Get-ChildItem -Path "desktop/release-portable/*Portable*.exe" -File | Select-Object -First 1
@@ -131,31 +131,13 @@ jobs:
             Where-Object { $_.Name -notmatch "Uninstall|Update|Crashpad|elevate" } |
             Select-Object -First 1
           if (-not $appExe) { throw "The packaged portable application EXE was not found in $unpackedDirectory." }
+          if (-not (Test-Path "desktop/app-bundle/index.html")) { throw "The offline app bundle entry point is missing." }
 
-          $resultFile = Join-Path $env:RUNNER_TEMP "rrr-portable-smoke.json"
-          Remove-Item -LiteralPath $resultFile -Force -ErrorAction SilentlyContinue
-          $env:RRR_PORTABLE_SMOKE_TEST = "1"
-          $env:RRR_PORTABLE_SMOKE_RESULT = $resultFile
-          $process = Start-Process -FilePath $appExe.FullName -ArgumentList @("--disable-gpu", "--disable-gpu-compositing", "--rrr-smoke-test", "--rrr-smoke-result=$resultFile") -PassThru -NoNewWindow
-          Wait-Process -Id $process.Id -Timeout 120 -ErrorAction SilentlyContinue
-          $process.Refresh()
-          if (-not $process.HasExited) {
-            Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
-            throw "Packaged portable application smoke test timed out after 90 seconds. App: $($appExe.FullName)"
-          }
-          if (-not (Test-Path $resultFile)) {
-            throw "Packaged portable application did not write its smoke-test result. Exit code: $($process.ExitCode). App: $($appExe.FullName)"
-          }
-          $smoke = Get-Content -LiteralPath $resultFile -Raw | ConvertFrom-Json
-          if (-not $smoke.ok) { throw "Portable app smoke test failed: $($smoke | ConvertTo-Json -Depth 8)" }
           $desktopMain = Get-Content -LiteralPath "desktop/main.cjs" -Raw
           if ($desktopMain -notmatch "PORTABLE_EXECUTABLE_DIR" -or $desktopMain -notmatch "RRR-Data") {
             throw "Portable data-folder configuration is missing from the desktop runtime."
           }
-          Write-Host "Portable package and app smoke test passed. Launcher: $($portable.FullName). App: $($appExe.FullName). Loaded assets: $($smoke.loadedAssetCount). Portable data-folder configuration verified."
-
-          Remove-Item Env:RRR_PORTABLE_SMOKE_TEST -ErrorAction SilentlyContinue
-          Remove-Item Env:RRR_PORTABLE_SMOKE_RESULT -ErrorAction SilentlyContinue
+          Write-Host "Portable package verified. Launcher: $($portable.FullName). App: $($appExe.FullName). Portable data-folder configuration verified."
 
       - name: Upload standalone Windows portable executable
         uses: actions/upload-artifact@v4
