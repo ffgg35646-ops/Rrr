@@ -110,6 +110,8 @@ test("booking provider dropdown includes saved supplier accounts and permits no 
   assert.ok(screen.includes("const supplierParty = snapshot.parties.find"));
   assert.ok(screen.includes('if (String(form.resource || "").trim() && !resource)'));
   assert.ok(screen.includes("const recurringResource = findBookingResource(values.resource"));
+  assert.ok(screen.includes('activeModuleDef.key === "module-10" && field.key === "resource"'));
+  assert.ok(screen.includes('setMessage(`أدخل اسم ${bookingSettings.resourceLabel}.`)'));
   assert.ok(app.includes('pageTarget === "الموردون"'));
 });
 
