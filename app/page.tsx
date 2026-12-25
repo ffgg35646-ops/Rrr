@@ -1296,14 +1296,19 @@ export default function HomePage() {
             setLocalFirstSetupNeeded(true);
           }
           let localDeviceAdminId = String((await db.kv.get("localDeviceAdminId"))?.value || "");
-          // Repair a stale owner ID left by older local-user migrations. A stale
-          // ID makes every login look like a staff login, hiding the device sync token.
-          if (localDeviceAdminId && !users.some((user) => user.id === localDeviceAdminId)) {
+          const adminRoles = ["admin", "owner", "مالك", "المالك", "مدير النظام"];
+          // A saved ID is valid only while it still points to a reserved device-owner
+          // role. Older migrations could leave a valid user ID here after that user
+          // became a staff account; existence alone must not hide the real owner token.
+          const savedDeviceAdmin = users.find((user) => user.id === localDeviceAdminId);
+          const savedDeviceAdminIsOwner = Boolean(
+            savedDeviceAdmin && adminRoles.includes(String(savedDeviceAdmin.role || "").trim().toLowerCase())
+          );
+          if (localDeviceAdminId && !savedDeviceAdminIsOwner) {
             localDeviceAdminId = "";
             await db.kv.delete("localDeviceAdminId");
           }
           if (!localDeviceAdminId) {
-            const adminRoles = ["admin", "owner", "مالك", "المالك", "مدير النظام"];
             const initialAdmin = users
               .filter((user) => adminRoles.includes(String(user.role || "").trim().toLowerCase()))
               .sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
