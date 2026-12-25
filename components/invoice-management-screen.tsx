@@ -87,7 +87,7 @@ export default function InvoiceManagementScreen(props: Props) {
   const formatInvoiceMoney = (value: unknown) => money(value, currencyCode);
   const isSale = name === "المبيعات" || name === "مرتجع مبيعات";
   const isReturn = name === "مرتجع مبيعات" || name === "مرتجع مشتريات";
-  const counterpartyLabel = isSale ? (textOverrides["العميل"] || "العميل") : (textOverrides["المورد"] || "المورد");
+  const counterpartyLabel = isSale ? "العميل" : (textOverrides["المورد"] || "المورد");
   const branches = useMemo(() => snapshot.branches.filter((entry) => !entry.off), [snapshot.branches]);
   const items = useMemo(() => snapshot.items.filter((entry) => !entry.off), [snapshot.items]);
   const parties = useMemo(() => snapshot.parties.filter((entry) => !entry.off && entry.c === (isSale ? 1 : 0)), [snapshot.parties, isSale]);
