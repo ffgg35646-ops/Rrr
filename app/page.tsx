@@ -258,7 +258,7 @@ export default function HomePage() {
   const homeBookings = Object.entries(snapshot.businessSystems || {}).flatMap(([systemKey, modules]) => {
     const records = ((modules as Record<string, unknown>)?.["module-06"] || []) as Array<Record<string, unknown>>;
     return records.map((record): Record<string, unknown> & { __systemKey: string } => ({ ...record, __systemKey: systemKey }));
-  }).map((record) => ({
+  }).map((record): Record<string, unknown> & { __systemKey: string; __date: string; __time: string } => ({
     ...record,
     __date: String(record.date || record.appointmentDate || record.visitDate || "").slice(0, 10),
     __time: String(record.time || record.appointmentTime || record.visitTime || "")
