@@ -1255,9 +1255,10 @@ export default function HomePage() {
           await db.kv.delete("syncMode");
           await db.kv.delete("manualSyncRequestedAt");
           const users = await db.localUsers.toArray();
-          if (!users.length) {
-            // A fresh Windows installation must explicitly create its first local owner.
-            // Never create a predictable factory administrator/password.
+          const hasActiveLocalAdmin = users.some(user => user.active && ["admin", "owner"].includes(String(user.role || "").trim().toLowerCase()));
+          if (!hasActiveLocalAdmin) {
+            // Offer first-admin setup when no active local administrator exists,
+            // even if inactive legacy accounts or staff records remain in storage.
             setLocalFirstSetupNeeded(true);
           }
           let localDeviceAdminId = String((await db.kv.get("localDeviceAdminId"))?.value || "");
@@ -1772,7 +1773,10 @@ export default function HomePage() {
         active: true, mustChangePassword: false, createdAt: now, updatedAt: now
       };
       await db.transaction("rw", db.localUsers, async () => {
-        if (await db.localUsers.count() > 0) throw new Error("تم إنشاء مدير محلي بالفعل. حدّث الشاشة وسجّل الدخول.");
+        const existingActiveAdmin = await db.localUsers.filter(user =>
+          user.active && ["admin", "owner"].includes(String(user.role || "").trim().toLowerCase())
+        ).first();
+        if (existingActiveAdmin) throw new Error("يوجد مدير محلي فعّال بالفعل. حدّث الشاشة وسجّل الدخول.");
         await db.localUsers.add(firstAdmin);
       });
       await db.kv.put({ key: "localDeviceAdminId", value: firstAdmin.id });
@@ -2127,7 +2131,7 @@ export default function HomePage() {
             <p>مبيعاتك ومخزونك وحساباتك في مكان واحد — من الكمبيوتر أو الموبايل.</p>
             <ul><li><i>▤</i> فواتير البيع والشراء والمرتجعات في ثواني</li><li><i>⬡</i> مخزونك كل فروعك لحظة بلحظة</li><li><i>▣</i> الخزينة وحسابات العملاء والموردين والتقارير</li></ul>
             <div className="system-login-divider" /><p className="system-login-new">جديد على السيستم؟</p>
-            {isDesktopApp ? (localFirstSetupNeeded ? <button type="button" className="system-trial-link" onClick={() => setShowLocalFirstSetup(true)}><span>🚀</span><span><small>أول استخدام على هذا الكمبيوتر</small><b>جرّب مجانًا 7 أيام</b></span><i>‹</i></button> : null) : <a className="system-trial-link" href="/signup"><span>🚀</span><span><small>ما عندكش حساب؟</small><b>جرّب مجانًا 7 أيام</b></span><i>‹</i></a>}
+            {isDesktopApp ? (localFirstSetupNeeded ? <button type="button" className="system-trial-link" onClick={() => setShowLocalFirstSetup(true)}><span>＋</span><span><small>أول استخدام على هذا الكمبيوتر</small><b>إنشاء حساب المدير</b></span><i>‹</i></button> : null) : <a className="system-trial-link" href="/signup"><span>🚀</span><span><small>ما عندكش حساب؟</small><b>جرّب مجانًا 7 أيام</b></span><i>‹</i></a>}
             <a className="system-training-link" href={isDesktopApp ? LICENSE_SERVER_BASE_URL + "/training" : "/training"} target={isDesktopApp ? "_blank" : undefined} rel={isDesktopApp ? "noreferrer" : undefined}>▶　إزاي تبدأ؟ شاهد الفيديو</a>
           </section>
           <form className="system-login-card" onSubmit={handleLogin}>
