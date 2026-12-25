@@ -2025,7 +2025,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         <article><small>العميل</small><b className="quote-value-link">{partyName(selected.partyId)}</b></article>
         <article><small>الحالة</small><b className={selected.status === "محول إلى فاتورة" || selected.status === "أمر بيع" ? "quote-value-green" : "quote-value-cyan"}>{quoteStatusText(selected.status)}</b></article>
         <article><small>المستند</small><div className="quote-document-actions">
-          <button type="button" onClick={() => void printDocument()}>طباعة</button><button type="button" onClick={() => void saveDocumentPdf()}>PDF</button><button type="button" className="quote-share-button" onClick={() => void shareSelectedQuote()}>مشاركة</button>
+          <button type="button" onClick={() => void saveDocumentPdf()}>طباعة</button><button type="button" onClick={() => void saveDocumentPdf()}>PDF</button><button type="button" className="quote-share-button" onClick={() => void shareSelectedQuote()}>مشاركة</button>
         </div></article>
         <article><small>المستخدم</small><b>{selected.createdBy || "—"}</b></article>
       </div>
@@ -2616,7 +2616,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         <div className="payment-summary-cards">
           <div className="payment-summary-grid payment-summary-grid--top">
             <article><small>العميل</small><b className="payment-value-link">{voucherPartyName(voucher)}</b></article>
-            <article><small>المستند</small><div className="payment-document-actions"><button type="button" onClick={() => void printDocument()}>طباعة</button><button type="button" onClick={() => void saveDocumentPdf()}>PDF</button><button type="button" onClick={() => void shareVoucher(voucher)}>مشاركة</button></div></article>
+            <article><small>المستند</small><div className="payment-document-actions"><button type="button" onClick={() => void saveDocumentPdf()}>طباعة</button><button type="button" onClick={() => void saveDocumentPdf()}>PDF</button><button type="button" onClick={() => void shareVoucher(voucher)}>مشاركة</button></div></article>
             <article><small>الحالة</small><b className={reversed ? "payment-value-danger" : "payment-value-green"}>{voucherStatus(voucher)}</b></article>
             <article><small>سند القبض</small><b className="payment-value-link">{voucherNumber(voucher)}</b></article>
           </div>
@@ -3404,7 +3404,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           <header className="pos-receipt-toolbar">
             <b>معاينة الفاتورة وتصدير PDF</b>
             <div>
-              <button type="button" onClick={() => void printDocument("receipt", { documentId: receipt.id })}>طباعة / حفظ كـ PDF</button>
+              <button type="button" onClick={() => void saveDocumentPdf({ purpose: "receipt" })}>طباعة / حفظ كـ PDF</button>
               <button type="button" className="primary" onClick={() => void saveDocumentPdf()}>تحميل ملف PDF</button>
               <button type="button" onClick={() => setReceiptId("")}>إغلاق</button>
             </div>
@@ -3583,7 +3583,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           </div>
           {selectedTemplate?.footerText && <p style={{textAlign:"center",marginTop:24}}>{selectedTemplate.footerText}</p>}
         </div>
-        <div className="erp-form-actions no-print"><Action type="button" kind="secondary" onClick={() => void printDocument()}>طباعة</Action><Action type="button" onClick={() => void saveDocumentPdf()}>PDF</Action><Action type="button" kind="secondary" onClick={() => setSelectedId("")}>إغلاق</Action></div>
+        <div className="erp-form-actions no-print"><Action type="button" kind="secondary" onClick={() => void saveDocumentPdf()}>طباعة</Action><Action type="button" onClick={() => void saveDocumentPdf()}>PDF</Action><Action type="button" kind="secondary" onClick={() => setSelectedId("")}>إغلاق</Action></div>
       </div></div>}
       {messageBox()}
     </>;
@@ -3769,7 +3769,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
             <p>البيان: {selectedStockDocument.note || "—"}</p>
             {selectedStockJournal && <DataTable headers={["الحساب","البيان","مدين","دائن"]}>{selectedStockJournal.lines.map((line,index)=><tr key={index}><td>{line.account} · {snapshot.financeAccounts.find((account)=>account.code===line.account)?.name || ""}</td><td>{line.note}</td><td>{formatMoney(line.debit)}</td><td>{formatMoney(line.credit)}</td></tr>)}</DataTable>}
             <div className="erp-form-actions">
-              <Action type="button" kind="secondary" onClick={() => void printDocument()}>طباعة</Action>
+              <Action type="button" kind="secondary" onClick={() => void saveDocumentPdf()}>طباعة</Action>
               <Action type="button" onClick={() => { setStockTemplateId(generalDocumentTemplates[0]?.id || "builtin-general-ar"); setStockTemplateOpen(true); }}>PDF</Action>
               <Action type="button" kind="secondary" onClick={() => setSelectedStockDocumentId("")}>إغلاق</Action>
             </div>
@@ -4439,7 +4439,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           </footer>
           {selectedSupplierTemplate?.footerText && <p className="supplier-voucher-footer">{selectedSupplierTemplate.footerText}</p>}
         </div>
-        <div className="erp-form-actions no-print"><Action type="button" kind="secondary" onClick={() => void printDocument()}>طباعة</Action><Action type="button" onClick={() => void saveDocumentPdf()}>PDF</Action><Action type="button" kind="secondary" onClick={() => setSelectedSupplierVoucherId("")}>إغلاق</Action></div>
+        <div className="erp-form-actions no-print"><Action type="button" kind="secondary" onClick={() => void saveDocumentPdf()}>طباعة</Action><Action type="button" onClick={() => void saveDocumentPdf()}>PDF</Action><Action type="button" kind="secondary" onClick={() => setSelectedSupplierVoucherId("")}>إغلاق</Action></div>
       </div></div>}
       {selectedExpense && <div className="erp-modal-backdrop"><div className="erp-modal" role="dialog" aria-modal="true" aria-label="عرض سند الصرف">
         <div id="expenseVoucherPrintArea" dir="rtl" style={{background:"#fff",color:"#111",padding:24,borderRadius:10}}>
@@ -4459,7 +4459,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           <div><p>المرفقات:</p>{(selectedExpense.attachments || []).map((file, index) => <p key={file.name + index}><a href={file.dataUrl} download={file.name} target="_blank" rel="noreferrer">{file.name}</a></p>)}{!(selectedExpense.attachments || []).length && <p>لا توجد مرفقات.</p>}</div>
           <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:24,marginTop:48}}><p>توقيع المحاسب: __________________</p><p>اعتماد المدير: __________________</p></div>
         </div>
-        <div className="erp-form-actions no-print"><Action type="button" kind="secondary" onClick={() => void printDocument()}>طباعة</Action><Action type="button" onClick={() => void saveDocumentPdf()}>PDF</Action><Action type="button" kind="secondary" onClick={() => setSelectedExpenseId("")}>إغلاق</Action></div>
+        <div className="erp-form-actions no-print"><Action type="button" kind="secondary" onClick={() => void saveDocumentPdf()}>طباعة</Action><Action type="button" onClick={() => void saveDocumentPdf()}>PDF</Action><Action type="button" kind="secondary" onClick={() => setSelectedExpenseId("")}>إغلاق</Action></div>
       </div></div>}
       {messageBox()}
     </>;
@@ -5592,7 +5592,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           <div className="erp-form-actions">
             <Action type="button" onClick={applyFilters}>عرض التقرير</Action>
             <Action type="button" kind="secondary" onClick={exportCSV}>Excel / CSV</Action>
-            <Action type="button" kind="secondary" onClick={() => void printDocument()}>PDF / طباعة</Action>
+            <Action type="button" kind="secondary" onClick={() => void saveDocumentPdf()}>PDF / طباعة</Action>
             <Action type="button" kind="secondary" onClick={() => { setFrom(""); setTo(""); setBranch("all"); setCustomer("all"); setPayment("all"); setTreasury("all"); setShift("all"); setDevice("all"); setCashier("all"); setSearch(""); setApplied({from:"",to:"",branch:"all",customer:"all",payment:"all",treasury:"all",shift:"all",device:"all",cashier:"all"}); }}>مسح الفلاتر</Action>
           </div>
         </Panel>
@@ -5834,7 +5834,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       <div className="erp-toolbar no-print">
         <Action type="button" onClick={exportReportExcel}>تصدير Excel (CSV)</Action>
         <Action type="button" kind="secondary" onClick={() => void saveDocumentPdf()}>حفظ PDF</Action>
-        <Action type="button" kind="secondary" onClick={() => void printDocument()}>طباعة التقرير</Action>
+        <Action type="button" kind="secondary" onClick={() => void saveDocumentPdf()}>طباعة التقرير</Action>
       </div>
       {view !== "مقارنة فترتين" && view !== "ذروة الساعة واليوم" && <SummaryCards items={summaries} />}
       {summaryOnly ? null : <Panel title={view === "التقرير الكامل" ? mode === "تفصيلي" ? "تفاصيل الفواتير والبنود" : "التجميع حسب " + groupBy : view}>
@@ -6920,7 +6920,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
                     if (filterFrom && filterTo && filterFrom > filterTo) return feedback("تاريخ البداية يجب أن يكون قبل تاريخ النهاية.", "error");
                     setAppliedFilters({ from: filterFrom, to: filterTo, branch: filterBranch });
                   }}>تشغيل</Action>
-                  <Action type="button" kind="secondary" onClick={() => void printDocument()}>طباعة / PDF</Action>
+                  <Action type="button" kind="secondary" onClick={() => void saveDocumentPdf()}>طباعة / PDF</Action>
                   <Action type="button" kind="secondary" onClick={exportCsv}>Excel / CSV</Action>
                   <Action type="button" kind="secondary" onClick={shareReport}>مشاركة</Action>
                 </div>
