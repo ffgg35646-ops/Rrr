@@ -303,6 +303,12 @@ type Props = { page: string; businessDomainKey?: string; snapshot: ShopSnapshot;
 export default function BusinessSystemsScreen({ page, businessDomainKey = "", snapshot, onCommit, onNavigate, allowedSystemKeys, textOverrides = {}, userRole = "", username = "" }: Props) {
   const currencyCode = String(snapshot.systemSettings.preferences?.baseCurrency || "EGP");
   const currencyLabel = formatMoney(0, currencyCode).replace(/^0\s*/, "");
+  const invoiceGeneralSettings = snapshot.systemSettings.preferences?.general && typeof snapshot.systemSettings.preferences.general === "object"
+    ? snapshot.systemSettings.preferences.general as Record<string, unknown>
+    : {};
+  const invoiceLogoDataUrl = String(invoiceGeneralSettings.logoDataUrl || "").startsWith("data:image/")
+    ? String(invoiceGeneralSettings.logoDataUrl)
+    : "";
   const bookingNavigationModules: Record<string, string> = {
     "الحجوزات": "module-01",
     "مواعيد الحجوزات": "module-06",
@@ -2265,7 +2271,16 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
         <style>{`@page{size:A4;margin:12mm}@media print{body *{visibility:hidden!important}#booking-invoice-paper,#booking-invoice-paper *{visibility:visible!important}#booking-invoice-paper{position:absolute!important;inset:0 auto auto 0!important;width:190mm!important;margin:0!important;padding:0!important;border:0!important;box-shadow:none!important}.booking-invoice-preview-actions{display:none!important}.erp-modal-overlay,.erp-modal-backdrop{background:#fff!important;padding:0!important}}`}</style>
         <article id="booking-invoice-paper" dir="rtl" style={{background:"#fff",color:"#1f2937",padding:"24px",border:"1px solid #e5e7eb",borderRadius:"12px",fontFamily:"Arial,sans-serif"}}>
           <header style={{display:"flex",justifyContent:"space-between",gap:"20px",alignItems:"flex-start",borderBottom:"2px solid #593ba6",paddingBottom:"16px",marginBottom:"18px"}}>
-            <div><h2 style={{margin:"0 0 8px",fontSize:"24px",color:"#49338f"}}>{snapshot.businessStoreName || snapshot.name || "فاتورة مبيعات"}</h2><div>فاتورة بيع خدمة حجز</div><div style={{marginTop:"6px",fontSize:"13px",color:"#6b7280"}}>{String(bookingInvoicePreview.invoice.date || "")}</div></div>
+            <div style={{display:"flex",alignItems:"flex-start",gap:"12px"}}>
+              {invoiceLogoDataUrl && <img src={invoiceLogoDataUrl} alt="شعار المنشأة" style={{maxWidth:"76px",maxHeight:"76px",objectFit:"contain"}} />}
+              <div>
+                <h2 style={{margin:"0 0 8px",fontSize:"24px",color:"#49338f"}}>{String(invoiceGeneralSettings.companyName || snapshot.businessStoreName || snapshot.name || "فاتورة مبيعات")}</h2>
+                <div>فاتورة بيع خدمة حجز</div>
+                {(invoiceGeneralSettings.address || invoiceGeneralSettings.phone) && <div style={{marginTop:"6px",fontSize:"12px",color:"#6b7280"}}>{[invoiceGeneralSettings.address,invoiceGeneralSettings.phone].filter(Boolean).map(String).join(" · ")}</div>}
+                {(invoiceGeneralSettings.taxNumber || invoiceGeneralSettings.businessRegistrationNumber) && <div style={{marginTop:"4px",fontSize:"12px",color:"#6b7280"}}>{invoiceGeneralSettings.taxNumber ? "الرقم الضريبي: " + String(invoiceGeneralSettings.taxNumber) : ""}{invoiceGeneralSettings.taxNumber && invoiceGeneralSettings.businessRegistrationNumber ? " · " : ""}{invoiceGeneralSettings.businessRegistrationNumber ? "السجل التجاري: " + String(invoiceGeneralSettings.businessRegistrationNumber) : ""}</div>}
+                <div style={{marginTop:"6px",fontSize:"13px",color:"#6b7280"}}>{String(bookingInvoicePreview.invoice.date || "")}</div>
+              </div>
+            </div>
             <div style={{textAlign:"left",fontSize:"13px"}}><b>رقم الفاتورة</b><div style={{fontSize:"18px",marginTop:"6px"}}>{bookingInvoicePreview.invoice.code || bookingInvoicePreview.invoice.id}</div><div style={{marginTop:"8px"}}>رقم الحجز: {String(bookingInvoicePreview.row.bookingNo || bookingInvoicePreview.row.id || "—")}</div></div>
           </header>
           <section style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"10px",background:"#f8f7fc",padding:"14px",borderRadius:"8px",marginBottom:"18px"}}>
@@ -2301,6 +2316,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
           <button type="button" className="erp-action secondary" onClick={() => void saveBookingInvoicePdf()}>حفظ PDF</button>
           <button type="button" className="erp-action secondary" onClick={exportBookingInvoiceCsv}>تصدير CSV</button>
           <button type="button" className="erp-action secondary" onClick={() => void printBookingInvoice()}>طباعة</button>
+          <button type="button" className="erp-action secondary" onClick={() => { setBookingInvoicePreview(null); onNavigate("المبيعات"); }}>فتح المبيعات</button>
           <button type="button" className="erp-action secondary" onClick={() => setBookingInvoicePreview(null)}>إغلاق</button>
         </div>
       </ErpModal>}
