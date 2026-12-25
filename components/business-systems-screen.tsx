@@ -549,7 +549,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     const clinicDoctorReference = isClinicBooking && activeModuleDef.key === "module-06" && field.key === "resource";
     const referencedRows = clinicCustomerReference ? clinicPatientDirectoryRows : clinicDoctorReference ? [] : allData[dataSystemKey]?.[reference[0]] || [];
     const selectedBranch = String(form.branchId || snapshot.branches.find((branch) => branch.primary && !branch.off)?.id || "");
-    const branchRows = isBookingSystem && ["module-06","module-07"].includes(activeModuleDef.key)
+    const branchRows = isBookingSystem && ["module-06","module-07"].includes(activeModuleDef.key) && !clinicCustomerReference
       ? referencedRows.filter((row) => !row.branchId || String(row.branchId) === selectedBranch)
       : referencedRows;
     const selectedBookingService = (allData[dataSystemKey]?.["module-05"] || []).find((row) => String(row.name || "") === String(form.service || ""));
@@ -2103,6 +2103,8 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
       {coreWorkflowLinks?.[activeModuleDef.key] && <section className="erp-panel">
         {selected.key === "clothing-commerce" && <p className="erp-muted">لإكمال دورة الملابس على المخزون والفواتير والحسابات المشتركة، استخدم الشاشة المرتبطة أدناه. السجل العام هنا لا يتحول تلقائيًا إلى صنف مخزني أو فاتورة بيع.</p>}
         {selected.key === "cashier" && <p className="erp-muted">شاشات الكاشير والفواتير الرئيسية تستخدم سلة بيع ومخزونًا وحسابات مشتركة؛ افتح الشاشة الفعلية لإكمال العملية وحفظ أثرها.</p>}
+        {isClinicBooking && activeModuleDef.key === "module-03" && <p className="erp-muted">هذه قائمة حسابات العملاء نفسها في المبيعات، وتظهر هنا باسم المرضى. أضف المريض أو عدّل بياناته من صفحة العملاء؛ لن ننشئ ملفًا منفصلًا له داخل الحجوزات.</p>}
+        {isClinicBooking && activeModuleDef.key === "module-04" && <p className="erp-muted">الأطباء هنا هم الموردون المسجلون بالفعل. أضف الطبيب أو عدّل بياناته من صفحة الموردين، ثم اختره عند تسجيل الحجز.</p>}
         <div className="erp-form-actions">{coreWorkflowLinks[activeModuleDef.key].map((link) => <button key={link.page} type="button" className="erp-action primary" onClick={() => onNavigate(link.page)}>{link.label}</button>)}</div>
       </section>}
       {bookingInvoiceTarget && <ErpModal title="إصدار فاتورة الحجز" description="فاتورة بيع فعلية للخدمة، ويمكن إضافة أصناف أو خدمات أخرى من كتالوج RRR قبل الإصدار." onClose={() => { if (!busy) setBookingInvoiceTarget(null); }} wide>
