@@ -114,7 +114,7 @@ export async function POST(request: Request) {
       discount: Number(invoice.disc || 0),
       customer: String(body.invoice.partyName || party?.n || "عميل نقدي"),
       currencyCode, lines, pdf: new Binary(pdfBytes),
-      fileName: String(body.fileName || ("invoice-" + code + ".pdf")).replace(/[\\r\\n"]/g, "_").slice(0, 180),
+      fileName: String(body.fileName || ("invoice-" + code + ".pdf")).replaceAll(String.fromCharCode(13), "_").replaceAll(String.fromCharCode(10), "_").replaceAll('"', "_").slice(0, 180),
       createdAt: new Date(), expiresAt
     });
 
