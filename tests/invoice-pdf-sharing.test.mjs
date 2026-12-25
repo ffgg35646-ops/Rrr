@@ -18,7 +18,7 @@ test("invoice sharing sends invoice data directly and shares a printable invoice
   assert.match(invoiceUi, /createInvoicePdf\\(pdfElement\\)/);
   assert.match(invoiceUi, /pdfBase64/);
   assert.match(invoiceUi, /rrr-invoice-share-pdf-host/);
-  assert.doesNotMatch(invoiceUi.slice(invoiceUi.indexOf("const shareInvoice"), invoiceUi.indexOf("const recordReceipt")), /createInvoicePdf|toBlob|pdfBase64/);
+  assert.match(invoiceUi.slice(invoiceUi.indexOf("const shareInvoice"), invoiceUi.indexOf("const recordReceipt")), /createInvoicePdf\\(pdfElement\\)/);
   assert.match(workspace, /accessToken=\{authSession\?\.localUser[\s\S]*?deviceToken/);
 });
 
@@ -40,7 +40,7 @@ test("share API authenticates, validates branch access, and stores customer name
   assert.match(createShareRoute, /new Binary\\(pdfBytes\\)/);
   assert.match(createShareRoute, /MAX_SHARED_PDF_BYTES = 12 \\* 1024 \\* 1024/);
   assert.match(createShareRoute, /pdfBytes\\.subarray\\(0, 5\\)\\.toString\\("ascii"\\) !== "%PDF-"/);
-  assert.match(createShareRoute, /new URL\("\/invoice\/" \+ token/);
+  assert.match(createShareRoute, /new URL\("\/api\/invoice\/" \+ token \+ "\/pdf"/);
   assert.match(invoiceUi, /invoice: \{[\s\S]*?partyName: party\?\.n/);
 });
 
