@@ -34,6 +34,9 @@ test("share API authenticates the user, checks the saved invoice and creates a 3
   assert.match(createShareRoute, /new Binary\(pdfBytes\)/);
   assert.match(createShareRoute, /MAX_PDF_BYTES = 3 \* 1024 \* 1024/);
   assert.match(createShareRoute, /userBranchId !== branchId/);
+  assert.match(createShareRoute, /const suppliedInvoice = body\?\.invoice/);
+  assert.match(createShareRoute, /const invoice = savedInvoice \|\| suppliedInvoice/);
+  assert.match(invoiceUi, /invoice: \{ id: sharePdfDoc\.id, name: sharePdfDoc\.name/);
 });
 
 test("shared invoice URL serves the stored bytes as a PDF and hides them from the JSON route", () => {
@@ -72,4 +75,7 @@ test("primary interface accent uses sky blue rather than the previous green acce
   const css = read("app/globals.css");
   assert.match(css, /--pri:\s*#38bdf8/i);
   assert.doesNotMatch(css, /--pri:\s*#17b99a/i);
+  const kpiTheme = css.slice(css.indexOf("/* Unified sky-blue accents for the home activity KPI cards. */"), css.indexOf("/* Product category grouping in the current nested category register. */"));
+  assert.match(kpiTheme, /#38bdf8/i);
+  assert.doesNotMatch(kpiTheme, /#34d399|#fb923c|#a7f3d0|#dcfce7/i);
 });
