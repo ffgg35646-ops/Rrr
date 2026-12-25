@@ -304,6 +304,8 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
   const currencyLabel = formatMoney(0, currencyCode).replace(/^0\s*/, "");
   const bookingSystemAliases: Record<string, string> = {
     "حجوزات المرضى": "custom-bookings",
+    "حجوزات الأعضاء": "custom-bookings",
+    "حجوزات العملاء": "custom-bookings",
     "حجوزات الطلاب": "custom-bookings",
     "حجوزات الملاعب": "playgrounds",
     "مواعيد الموكلين": "custom-bookings",
@@ -316,7 +318,6 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
   const selectedSystemKey = selected?.key || "";
   const activeBookingDomain = String(businessDomainKey || snapshot.businessDomainKey || "custom");
   const isBookingSystem = selectedSystemKey === "custom-bookings" || selectedSystemKey === "playgrounds";
-  const isClinicBookingSystem = isBookingSystem && activeBookingDomain === "clinic";
   const isRealEstateViewing = isBookingSystem && activeBookingDomain === "real-estate";
   const bookingDomainProfile: Record<string, { title: string; description: string; customerLabel: string; resourceLabel: string; serviceLabel: string }> = {
     clinic: { title: "حجوزات العيادة", description: "إدارة المرضى والأطباء والخدمات الطبية ومواعيد الكشف والتحصيل.", customerLabel: "المريض", resourceLabel: "الطبيب", serviceLabel: "الكشف / الخدمة" },
@@ -325,6 +326,8 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     "flight-booking": { title: "حجوزات السفر", description: "إدارة طلبات المسافرين ومواعيد الرحلات ومتابعة الحجوزات.", customerLabel: "المسافر", resourceLabel: "شركة الطيران", serviceLabel: "الرحلة" },
     "driving-school": { title: "جدولة دروس القيادة", description: "تنظيم المتدربين والمدربين والمركبات والدروس والاختبارات.", customerLabel: "المتدرب", resourceLabel: "المدرب", serviceLabel: "الدرس / الاختبار" },
     playgrounds: { title: "حجوزات الملاعب", description: "إدارة الفرق والعملاء والملاعب والفترات الزمنية والحجوزات.", customerLabel: "العميل / الفريق", resourceLabel: "الملعب", serviceLabel: "نوع الحجز" },
+    gym: { title: "حجوزات الأعضاء والحصص", description: "تنظيم مواعيد الأعضاء والمدربين والحصص والخدمات والاشتراكات.", customerLabel: "العضو", resourceLabel: "المدرب", serviceLabel: "الحصة / الخدمة" },
+    salon: { title: "حجوزات العملاء والخدمات", description: "تنظيم مواعيد العملاء والحلاقين والخدمات ومدد التنفيذ والأسعار.", customerLabel: "العميل", resourceLabel: "الحلاق / مقدم الخدمة", serviceLabel: "الخدمة" },
     "real-estate": { title: "معاينات العملاء", description: "تنظيم معاينات العقارات والوحدات مع العملاء ومندوبي المبيعات.", customerLabel: "العميل", resourceLabel: "المندوب / المسوق", serviceLabel: "العقار / الوحدة" },
     custom: { title: "الحجوزات", description: "إدارة إعدادات الحجز والعملاء والموارد والخدمات والمواعيد والاشتراكات والتحصيل.", customerLabel: "العميل", resourceLabel: "مقدم الخدمة / المورد", serviceLabel: "الخدمة" }
   };
@@ -336,6 +339,8 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     "flight-booking": { "module-03": "المسافرون", "module-04": "شركات الطيران والناقلون", "module-05": "الرحلات وخدمات السفر", "module-06": "حجوزات الرحلات", "module-07": "عروض السفر", "module-08": "مدفوعات الحجوزات", "module-09": "إلغاء واسترداد التذاكر", "module-10": "تقارير السفر", "module-11": "برامج العملاء" },
     "driving-school": { "module-03": "المتدربون", "module-04": "المدربون والمركبات", "module-05": "الدروس والاختبارات", "module-06": "جدول دروس القيادة", "module-07": "باقات التدريب", "module-08": "رسوم التدريب", "module-09": "إلغاء واسترداد الدروس", "module-10": "تقارير التدريب", "module-11": "اشتراكات المتدربين" },
     playgrounds: { "module-03": "الفرق والعملاء", "module-04": "الملاعب", "module-05": "أنواع الحجز", "module-06": "جدول حجوزات الملاعب", "module-07": "باقات الملاعب", "module-08": "المدفوعات والعربون", "module-09": "الإلغاء والاسترداد", "module-10": "تقارير الإشغال", "module-11": "اشتراكات العملاء" },
+    gym: { "module-03": "الأعضاء", "module-04": "المدربون والقاعات", "module-05": "الحصص والخدمات", "module-06": "جدول حصص الأعضاء", "module-07": "باقات التدريب", "module-08": "مدفوعات الأعضاء", "module-09": "إلغاء واسترداد الحصص", "module-10": "تقارير التدريب", "module-11": "اشتراكات الأعضاء" },
+    salon: { "module-03": "العملاء", "module-04": "الحلاقون ومقدمو الخدمة", "module-05": "الخدمات والأسعار", "module-06": "جدول حجوزات العملاء", "module-07": "باقات الخدمات", "module-08": "مدفوعات العملاء", "module-09": "إلغاء واسترداد الحجوزات", "module-10": "تقارير الحجوزات", "module-11": "اشتراكات العملاء" },
     "real-estate": { "module-03": "العملاء", "module-04": "مندوبو المعاينة", "module-05": "العقارات والوحدات", "module-06": "جدول معاينات العملاء" }
   };
   const bookingModuleLabel = (key: string, fallback: string) => bookingModuleLabels[activeBookingDomain]?.[key] || fallback;
@@ -1681,8 +1686,8 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
   return <div className="erp-workspace">
     <section className="erp-panel"><div className="erp-page-title"><div><span>{selected.english}</span><h1>{bookingPageTitle}</h1></div></div><p className="erp-muted">{bookingPageDescription}</p>{selected.note && <p className="erp-message">{selected.note}</p>}</section>
     <section className="erp-panel"><h2>أقسام النظام</h2><div className="erp-tabs">{(isRealEstateViewing ? shippingAllowedModules.filter((item) => ["module-01","module-02","module-03","module-04","module-05","module-06"].includes(item.key)) : shippingAllowedModules).map((item) => <button type="button" key={item.key} className={"erp-tab " + (activeModule === item.key ? "active" : "")} onClick={() => { setActiveModule(item.key); setEditing(null); setForm({}); setOrderLines([]); setDraftItemCode(""); setCertificateToPrint(null); setOrderToPrint(null); setKitchenToPrint(null); setQuery(""); setMessage(""); }}>{isBookingSystem ? bookingModuleLabel(item.key, item.label) : item.label} <small>({(allData[dataSystemKey]?.[item.key] || []).length})</small></button>)}</div></section>
-    {isClinicBookingSystem && <section className="erp-panel">
-      <div className="erp-page-title"><div><h2>حجز كشف لمريض</h2><p className="erp-muted">ابدأ بتسجيل المريض والطبيب والخدمة الطبية، ثم اختر موعد الكشف وسجّله.</p></div>
+    {isBookingSystem && <section className="erp-panel">
+      <div className="erp-page-title"><div><h2>{bookingProfile.title}</h2><p className="erp-muted">{bookingProfile.description} ابدأ بتسجيل بيانات الأطراف والخدمات، ثم أنشئ الموعد من هنا.</p></div>
         <button type="button" className="erp-action primary" onClick={() => {
           setActiveModule("module-06");
           setEditing(null);
@@ -1695,13 +1700,13 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
           });
           setRecordFormOpen(true);
           setMessage("");
-        }}>حجز كشف جديد</button>
+        }}>حجز جديد</button>
       </div>
       <div className="erp-form-actions">
-        <button type="button" className="erp-action secondary" onClick={() => { setActiveModule("module-03"); setRecordFormOpen(false); setEditing(null); setForm({}); }}>١. إضافة مريض ({(allData[dataSystemKey]?.["module-03"] || []).length})</button>
-        <button type="button" className="erp-action secondary" onClick={() => { setActiveModule("module-04"); setRecordFormOpen(false); setEditing(null); setForm({}); }}>٢. إضافة طبيب ({(allData[dataSystemKey]?.["module-04"] || []).length})</button>
-        <button type="button" className="erp-action secondary" onClick={() => { setActiveModule("module-05"); setRecordFormOpen(false); setEditing(null); setForm({}); }}>٣. إضافة كشف / خدمة طبية ({(allData[dataSystemKey]?.["module-05"] || []).length})</button>
-        <button type="button" className="erp-action secondary" onClick={() => { setActiveModule("module-06"); setRecordFormOpen(false); setEditing(null); setForm({}); }}>٤. جدول مواعيد المرضى ({(allData[dataSystemKey]?.["module-06"] || []).length})</button>
+        <button type="button" className="erp-action secondary" onClick={() => { setActiveModule("module-03"); setRecordFormOpen(false); setEditing(null); setForm({}); }}>١. إضافة {bookingProfile.customerLabel} ({(allData[dataSystemKey]?.["module-03"] || []).length})</button>
+        <button type="button" className="erp-action secondary" onClick={() => { setActiveModule("module-04"); setRecordFormOpen(false); setEditing(null); setForm({}); }}>٢. إضافة {bookingProfile.resourceLabel} ({(allData[dataSystemKey]?.["module-04"] || []).length})</button>
+        <button type="button" className="erp-action secondary" onClick={() => { setActiveModule("module-05"); setRecordFormOpen(false); setEditing(null); setForm({}); }}>٣. إضافة {bookingProfile.serviceLabel} ({(allData[dataSystemKey]?.["module-05"] || []).length})</button>
+        <button type="button" className="erp-action secondary" onClick={() => { setActiveModule("module-06"); setRecordFormOpen(false); setEditing(null); setForm({}); }}>٤. عرض جدول المواعيد ({(allData[dataSystemKey]?.["module-06"] || []).length})</button>
       </div>
     </section>}
     {activeModuleDef?.key === "module-01" && <section className="erp-panel">
@@ -2037,7 +2042,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
         </div>
         <div className="erp-form-actions"><button type="button" className="erp-action secondary" disabled={busy} onClick={() => setSubscriptionPackageTarget(null)}>إلغاء</button><button type="button" className="erp-action primary" disabled={busy} onClick={() => void sellBookingPackage()}>إنشاء الاشتراك والفاتورة</button></div>
       </ErpModal>}
-      {recordFormOpen && <ErpModal title={isBookingSystem && activeModuleDef.key === "module-06" ? (editing ? "تعديل الحجز" : "إضافة حجز جديد") : editing ? "تعديل السجل" : "إضافة سجل جديد"} description={isClinicBookingSystem && activeModuleDef.key === "module-06" ? "سجّل موعد الكشف بربطه بالمريض والطبيب والخدمة الطبية. بعد الحفظ يمكنك إصدار فاتورة الحجز وتحصيل المبلغ من إجراءات الموعد." : isBookingSystem && activeModuleDef.key === "module-06" ? "تسجيل موعد مستقل وربطه بالعميل والخدمة ومقدم الخدمة؛ لا يتم إنشاء فاتورة أو حركة مالية تلقائيًا." : activeModuleDef.label + " · يتم حفظ البيانات في سجلات النشاط الفعلية."} onClose={() => { if (!busy) { setRecordFormOpen(false); setEditing(null); setForm({}); } }} wide><form className="erp-form-grid" onSubmit={save}>
+      {recordFormOpen && <ErpModal title={isBookingSystem && activeModuleDef.key === "module-06" ? (editing ? "تعديل الحجز" : "إضافة حجز جديد") : editing ? "تعديل السجل" : "إضافة سجل جديد"} description={isBookingSystem && activeModuleDef.key === "module-06" ? `سجّل الموعد بربطه بـ${bookingProfile.customerLabel} و${bookingProfile.resourceLabel} و${bookingProfile.serviceLabel}. بعد الحفظ يمكنك متابعة الموعد وتسجيل الدفعات أو إصدار فاتورة عند الحاجة.` : activeModuleDef.label + " · يتم حفظ البيانات في سجلات النشاط الفعلية."} onClose={() => { if (!busy) { setRecordFormOpen(false); setEditing(null); setForm({}); } }} wide><form className="erp-form-grid" onSubmit={save}>
         {isRestaurantOrder && <section className="erp-panel restaurant-order-lines">
           <div className="erp-panel-heading"><h3>أصناف الطلب</h3><small>{orderLines.length} أصناف</small></div>
           <div className="erp-form-grid">
