@@ -110,9 +110,9 @@ test("login page uses the sky-blue palette instead of petrol backgrounds", () =>
 
 
 test("final loaded stylesheet keeps the complete sidebar rail sky blue", () => {
-  const css = read("app/globals.css");
+  const layout = read("app/layout.tsx");
   const finalCss = read("app/layout-fixes.css");
-  assert.match(css, /import \"\.\/layout-fixes\.css\"/);
+  assert.match(layout, /import "\.\/layout-fixes\.css"/);
   const finalSidebar = finalCss.slice(finalCss.lastIndexOf("/* Final sidebar palette override."));
   assert.match(finalSidebar, /\.app-shell \.sidebar\s*\{[^}]*background:\s*#38BDF8\s*!important/s);
   assert.match(finalSidebar, /background-image:\s*none\s*!important/);
