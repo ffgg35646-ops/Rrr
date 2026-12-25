@@ -106,7 +106,7 @@ test("all financial screens and shared invoices use the selected currency label"
   assert.ok(clothing.includes("formatMoney(value, currencyCode)"));
   assert.ok(managementWorkspaces.includes("formatMoney(value, currencyCode)"));
   assert.ok(operationsCenter.includes("formatMoney(value, currencyCode)"));
-  assert.ok(publicInvoice.includes('formatMoney(value,invoice?.currencyCode||"EGP")'));
+  assert.match(publicInvoice, /formatMoney\(value, invoice\?\.currencyCode \|\| "EGP"\)/);
   assert.ok(invoiceShareRoute.includes("currencyCode,"));
   assert.ok(publicInvoiceRoute.includes("storeId: 1"));
   assert.ok(publicInvoiceRoute.includes("snapshot?.systemSettings?.preferences?.baseCurrency"));
