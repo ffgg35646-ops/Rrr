@@ -191,6 +191,12 @@ function canReplaceTenantSnapshot(session: AuthSession) {
 }
 
 function hasBusinessSnapshotContent(snapshot: ShopSnapshot) {
+  const defaults = EMPTY_SNAPSHOT;
+  if (snapshot.name !== defaults.name ||
+      JSON.stringify(snapshot.branches) !== JSON.stringify(defaults.branches) ||
+      JSON.stringify(snapshot.financeAccounts) !== JSON.stringify(defaults.financeAccounts) ||
+      JSON.stringify(snapshot.treasuries) !== JSON.stringify(defaults.treasuries) ||
+      JSON.stringify(snapshot.systemSettings) !== JSON.stringify(defaults.systemSettings)) return true;
   const recordArrays = [
     "categories", "stockRequests", "items", "docs", "invoiceDrafts", "quotes", "crmLeads",
     "projects", "projectTasks", "cashierShifts", "deliveryOrders", "clothingPromotions",
