@@ -192,6 +192,8 @@ for (const system of systemDefinitions) {
 
 function defaultSystemPageLabels(systemKey: string): Record<string, string> {
   if (systemKey === "cashier") return { "page:نظام الكاشير": "لوحة الكاشير" };
+  if (systemKey === "restaurant") return { "page:الحجوزات": "لوحة حجوزات المطعم" };
+  if (systemKey === "cafe") return { "page:الحجوزات": "لوحة حجوزات الكافيه" };
   if (systemKey === "clothing-commerce") return { "page:نظام إدارة الملابس": "إدارة الملابس" };
   if (systemKey === "cafe") return { "page:نظام إدارة المطاعم": "نظام إدارة الكافيه" };
   if (systemKey === "real-estate") return { "page:الحجوزات": "معاينات العملاء" };
