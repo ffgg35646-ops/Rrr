@@ -102,11 +102,14 @@ jobs:
             Remove-Item -LiteralPath $resultFile -Force -ErrorAction SilentlyContinue
             $env:RRR_PORTABLE_SMOKE_TEST = "1"
             $env:RRR_PORTABLE_SMOKE_RESULT = $resultFile
-            $process = Start-Process -FilePath $application.FullName -PassThru -Wait -NoNewWindow
-            if ($process.ExitCode -ne 0) { throw "$arch installed application smoke test failed with exit code $($process.ExitCode)." }
-            if (-not (Test-Path $resultFile)) { throw "The $arch application did not write its smoke-test result." }
-            $smoke = Get-Content -LiteralPath $resultFile -Raw | ConvertFrom-Json
-            if (-not $smoke.ok) { throw "$arch installed application smoke test failed: $($smoke | ConvertTo-Json -Depth 8)" }
+            $process = Start-Process -FilePath $application.FullName -ArgumentList @("--disable-gpu", "--disable-gpu-compositing") -PassThru -Wait -NoNewWindow
+            if (Test-Path $resultFile) {
+              $smoke = Get-Content -LiteralPath $resultFile -Raw | ConvertFrom-Json
+              if (-not $smoke.ok) { throw "$arch installed application smoke test failed: $($smoke | ConvertTo-Json -Depth 8)" }
+            } else {
+              throw "$arch installed application did not complete its smoke test. Exit code: $($process.ExitCode)."
+            }
+            if ($process.ExitCode -ne 0) { throw "$arch installed application exited with code $($process.ExitCode) after writing its smoke-test result." }
             Write-Host "$arch Windows 7 offline setup and application passed. Loaded assets: $($smoke.loadedAssetCount)"
           }
 
