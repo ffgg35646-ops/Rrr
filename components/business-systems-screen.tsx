@@ -549,7 +549,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     : [];
   const clinicDoctorDirectoryRows: RecordRow[] = isBookingSystem
     ? snapshot.parties.filter((party) => party.c === 0 && isPartyAvailableInBranch(snapshot, party as Party, selectedBookingBranchId)).map((party) => {
-        const configured = (allData[dataSystemKey]?.["module-04"] || []).find((row) =>
+        const configured: Partial<RecordRow> = (allData[dataSystemKey]?.["module-04"] || []).find((row) =>
           String(row.resourcePartyId || row.partyId || "") === party.id || (!row.resourcePartyId && !row.partyId && String(row.name || "") === party.n)
         ) || {};
         return {
