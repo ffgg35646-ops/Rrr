@@ -1332,7 +1332,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     const directlyLinked = snapshot.docs.find((doc) => doc.id === String(row.invoiceId || "") && isAvailableSale(doc));
     if (directlyLinked) return directlyLinked;
     return snapshot.docs.find((doc) => isAvailableSale(doc) && doc.sourceSystem === activityScopeKey && (
-      String((doc as ShopSnapshot["docs"][number] & { bookingId?: string }).bookingId || "") === String(row.id || "") ||
+      String(doc.bookingId || "") === String(row.id || "") ||
       String(doc.notes || "") === "حجز رقم " + String(row.bookingNo || "")
     ));
   };
