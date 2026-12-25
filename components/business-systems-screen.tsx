@@ -347,9 +347,10 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     restaurant: { title: "حجوزات المطعم", description: "تنظيم حجوزات الخدمات ومواعيد تنفيذها داخل المطعم.", customerLabel: "العميل", resourceLabel: "الشيف", serviceLabel: "الخدمة" },
     custom: { title: "الحجوزات", description: "إدارة إعدادات الحجز والعملاء والموارد والخدمات والمواعيد والاشتراكات والتحصيل.", customerLabel: "العميل", resourceLabel: "المورد", serviceLabel: "الخدمة" }
   };
-  const bookingProfile = bookingDomainProfile[activeBookingDomain] || bookingDomainProfile.custom;
+  const bookingProfile = bookingDomainProfile[activeBookingDomain] || (activeBookingDomain === "cafe" ? bookingDomainProfile.restaurant : bookingDomainProfile.custom);
   const bookingModuleLabels: Record<string, Record<string, string>> = {
     clinic: { "module-03": "المرضى", "module-04": "الأطباء والتخصصات", "module-05": "الكشوف والخدمات الطبية", "module-06": "مواعيد المرضى", "module-07": "الباقات العلاجية", "module-08": "مدفوعات المرضى", "module-09": "إلغاء واسترداد المواعيد", "module-10": "تقارير العيادة", "module-11": "اشتراكات المرضى" },
+    restaurant: { "module-03": "العملاء", "module-04": "الشيفات ومقدمو الخدمة", "module-05": "الخدمات", "module-06": "حجوزات المطعم", "module-07": "باقات الحجوزات", "module-08": "مدفوعات الحجوزات", "module-09": "إلغاء واسترداد الحجوزات", "module-10": "تقارير الحجوزات", "module-11": "اشتراكات العملاء" },
     teachers: { "module-03": "الطلاب", "module-04": "المدرسون", "module-05": "المواد والحصص", "module-06": "جدول الحصص", "module-07": "الباقات التعليمية", "module-08": "مدفوعات الطلاب", "module-09": "إلغاء واسترداد الحصص", "module-10": "تقارير التعليم", "module-11": "اشتراكات الطلاب" },
     "law-office": { "module-03": "الموكلون", "module-04": "المحامون", "module-05": "الاستشارات والخدمات القانونية", "module-06": "مواعيد الموكلين والجلسات", "module-07": "باقات الاستشارات", "module-08": "الأتعاب والدفعات", "module-09": "إلغاء واسترداد المواعيد", "module-10": "تقارير المكتب", "module-11": "اتفاقيات الأتعاب" },
     "flight-booking": { "module-03": "المسافرون", "module-04": "شركات الطيران والناقلون", "module-05": "الرحلات وخدمات السفر", "module-06": "حجوزات الرحلات", "module-07": "عروض السفر", "module-08": "مدفوعات الحجوزات", "module-09": "إلغاء واسترداد التذاكر", "module-10": "تقارير السفر", "module-11": "برامج العملاء" },
@@ -359,7 +360,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     salon: { "module-03": "العملاء", "module-04": "الحلاقون ومقدمو الخدمة", "module-05": "الخدمات والأسعار", "module-06": "جدول حجوزات العملاء", "module-07": "باقات الخدمات", "module-08": "مدفوعات العملاء", "module-09": "إلغاء واسترداد الحجوزات", "module-10": "تقارير الحجوزات", "module-11": "اشتراكات العملاء" },
     "real-estate": { "module-03": "العملاء", "module-04": "مندوبو المعاينة", "module-05": "العقارات والوحدات", "module-06": "جدول معاينات العملاء" }
   };
-  const bookingModuleLabel = (key: string, fallback: string) => bookingModuleLabels[activeBookingDomain]?.[key] || fallback;
+  const bookingModuleLabel = (key: string, fallback: string) => bookingModuleLabels[activeBookingDomain]?.[key] || (activeBookingDomain === "cafe" ? bookingModuleLabels.restaurant?.[key] : undefined) || fallback;
   const bookingPageTitle = isBookingSystem ? bookingProfile.title : selected?.name || page;
   const bookingPageDescription = isBookingSystem ? bookingProfile.description : selected?.description || "";
   const dataSystemKey = selectedSystemKey;
