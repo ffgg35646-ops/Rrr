@@ -1187,11 +1187,13 @@ export default function HomePage() {
     // switch to the license gate as soon as verification completes.
     void refreshLicense(auth);
     const check = () => { if (navigator.onLine) void refreshLicense(auth); };
-    const interval = window.setInterval(check, 60000);
+    const interval = window.setInterval(check, 15000);
     window.addEventListener("online", check);
+    window.addEventListener("focus", check);
     return () => {
       window.clearInterval(interval);
       window.removeEventListener("online", check);
+      window.removeEventListener("focus", check);
     };
   }, [auth]);
 
