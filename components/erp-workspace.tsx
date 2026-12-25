@@ -781,6 +781,18 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
   }
 
   function SupplierAddScreen({ initialFormOpen = false }: { initialFormOpen?: boolean } = {}) {
+    const supplierPluralLabel = pageLabel || "الموردون";
+    const supplierSingularLabel = ({
+      "الأطباء": "الطبيب",
+      "الشيفات": "الشيف",
+      "المدربون": "المدرب",
+      "المدرسون": "المدرس",
+      "الحلاقون": "الحلاق",
+      "المحامون": "المحامي",
+      "شركات الطيران": "شركة الطيران",
+      "الملاعب": "الملعب",
+      "مندوبو المعاينة": "مندوب المعاينة"
+    } as Record<string, string>)[supplierPluralLabel] || "المورد";
     const nextCode = () => {
       const used = new Set(snapshot.parties.filter((party) => party.c === 0).map((party) => party.code).filter(Boolean));
       let number = snapshot.parties.filter((party) => party.c === 0).length + 1;
@@ -825,7 +837,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     });
     const save = async (event: FormEvent) => {
       event.preventDefault();
-      if (!draft.name.trim()) return feedback("اسم المورد مطلوب.", "error");
+      if (!draft.name.trim()) return feedback(`اسم ${supplierSingularLabel} مطلوب.`, "error");
       if (files.some((file) => file.size > 2 * 1024 * 1024) || files.reduce((total, file) => total + file.size, 0) > 5 * 1024 * 1024) {
         return feedback("الحد الأقصى للمرفق الواحد 2 ميجابايت وإجمالي المرفقات 5 ميجابايت.", "error");
       }
@@ -846,19 +858,19 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           contacts, attachments, customData: customValues
         };
         if (!(await run("party.save", { party }))) return;
-        feedback("تم حفظ المورد ومرفقاته محليًا وإضافته إلى قائمة المزامنة.");
+        feedback(`تم حفظ ${supplierSingularLabel} ومرفقاته محليًا وإضافته إلى قائمة المزامنة.`);
         reset();
       } catch (error) {
         feedback(getUserFacingError(error, "تعذر حفظ المرفقات."), "error");
       } finally { setSaving(false); }
     };
     return <>
-      <Panel title="الموردون" hint={filteredSuppliers.length.toLocaleString("ar-EG") + " مورد"}>
+      <Panel title={supplierPluralLabel} hint={"عدد " + supplierPluralLabel + ": " + filteredSuppliers.length.toLocaleString("ar-EG")}>
         <div className="erp-toolbar">
-          <Field label="بحث عن مورد"><TextInput value={supplierSearch} onChange={(event) => setSupplierSearch(event.target.value)} placeholder="الاسم أو الكود أو الهاتف أو الرقم الضريبي..." /></Field>
-          <div className="erp-form-actions"><Action type="button" onClick={() => { reset(); setSupplierFormOpen(true); }}>+ إضافة مورد</Action></div>
+          <Field label={"بحث عن " + supplierSingularLabel}><TextInput value={supplierSearch} onChange={(event) => setSupplierSearch(event.target.value)} placeholder="الاسم أو الكود أو الهاتف أو الرقم الضريبي..." /></Field>
+          <div className="erp-form-actions"><Action type="button" onClick={() => { reset(); setSupplierFormOpen(true); }}>+ إضافة {supplierSingularLabel}</Action></div>
         </div>
-        <DataTable headers={["اسم المورد","الكود","النوع","الهاتف","البريد الإلكتروني","الرقم الضريبي","السجل التجاري","تاريخ التسجيل","الرصيد","الحالة","الإجراءات"]}>
+        <DataTable headers={["اسم " + supplierSingularLabel,"الكود","النوع","الهاتف","البريد الإلكتروني","الرقم الضريبي","السجل التجاري","تاريخ التسجيل","الرصيد","الحالة","الإجراءات"]}>
           {filteredSuppliers.map((party) => <tr key={party.id}>
             <td>{party.n}</td><td>{party.code || "—"}</td><td>{party.kind || "فردي"}</td>
             <td>{party.phone || "—"}</td><td>{party.email || "—"}</td><td>{party.taxNumber || "—"}</td>
@@ -870,7 +882,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           {!filteredSuppliers.length && <Empty />}
         </DataTable>
       </Panel>
-      {supplierFormOpen && <ErpModal title="إضافة مورد" description="إدخال بيانات المورد وحفظها محليًا." onClose={reset} wide>
+      {supplierFormOpen && <ErpModal title={"إضافة " + supplierSingularLabel} description={"إدخال بيانات " + supplierSingularLabel + " وحفظها محليًا."} onClose={reset} wide>
       <form className="supplier-form" onSubmit={save}>
         <div className="supplier-columns">
           <div className="supplier-column">
@@ -940,7 +952,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         </section>
         <div className="supplier-actions">
           <Action kind="secondary" type="button" onClick={reset}>إلغاء</Action>
-          <Action type="submit" disabled={saving}>{saving ? "جارٍ الحفظ..." : "حفظ المورد"}</Action>
+          <Action type="submit" disabled={saving}>{saving ? "جارٍ الحفظ..." : "حفظ " + supplierSingularLabel}</Action>
         </div>
       </form>
       </ErpModal>}
