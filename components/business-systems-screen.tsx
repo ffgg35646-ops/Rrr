@@ -1287,12 +1287,15 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     const amount = packageMode ? Number(row.price || 0) : Math.max(0, configuredPrice - Number(row.discount || 0));
     if (!Number.isFinite(amount) || amount <= 0) throw new Error("أدخل قيمة صحيحة أكبر من صفر للفاتورة.");
     const branchId = bookingBranchId(row);
-    const clinicInvoicePatient = isPartyDirectoryBooking
-      ? snapshot.parties.find((party) => party.id === String(row.partyId || "") && party.c === 1 && !party.off && isPartyAvailableInBranch(snapshot, party as Party, branchId))
-        || snapshot.parties.find((party) => party.c === 1 && !party.off && isPartyAvailableInBranch(snapshot, party as Party, branchId) && String(party.n || "").trim() === String(row.customer || "").trim() && (!row.phone || String(party.phone || "").trim() === String(row.phone || "").trim()))
-      : undefined;
-    if (isPartyDirectoryBooking && !clinicInvoicePatient) throw new Error(`لا يمكن إصدار الفاتورة؛ اربط الحجز بـ${bookingProfile.customerLabel} مسجل في العملاء أولًا.`);
-    const partyId = isPartyDirectoryBooking ? clinicInvoicePatient!.id : String(row.partyId || await bookingParty(String(row.customer || ""), String(row.phone || ""), branchId));
+    const bookingInvoiceCustomer = snapshot.parties.find((party) =>
+      party.id === String(row.partyId || "") && party.c === 1 && !party.off && isPartyAvailableInBranch(snapshot, party as Party, branchId)
+    ) || snapshot.parties.find((party) =>
+      party.c === 1 && !party.off && isPartyAvailableInBranch(snapshot, party as Party, branchId) &&
+      String(party.n || "").trim() === String(row.customer || "").trim() &&
+      (!row.phone || String(party.phone || "").trim() === String(row.phone || "").trim())
+    );
+    if (isPartyDirectoryBooking && !bookingInvoiceCustomer) throw new Error(`لا يمكن إصدار الفاتورة؛ اربط الحجز بـ${bookingProfile.customerLabel} مسجل في العملاء أولًا.`);
+    const partyId = bookingInvoiceCustomer?.id || await bookingParty(String(row.customer || ""), String(row.phone || ""), branchId);
     const itemId = await bookingServiceItem(row, amount, branchId, packageMode);
     const resource = packageMode ? undefined : (allData[dataSystemKey]?.["module-04"] || []).find((item) =>
       String(item.id || "") === String(row.resourcePartyId || "") || String(item.name || "") === String(row.resource || "")
