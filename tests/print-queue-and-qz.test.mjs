@@ -31,8 +31,10 @@ test("Electron queue starts with the app and exposes list, retry and remove cont
   assert.match(printer, /rrr:print:queue:remove/);
 });
 
-test("print buttons create PDFs while the browser keeps its standard PDF dialog", () => {
-  assert.match(printClient, /bridge\.saveCurrentPagePdf\(\{ purpose, settings \}\)/);
+test("visible print buttons export PDFs while automatic Windows printing stays queued", () => {
+  assert.match(printClient, /getSavedPrinterName\(purpose\)/);
+  assert.match(printClient, /bridge\.printCurrentPage\(/);
+  assert.match(printClient, /saveCurrentPagePdf\(\{ purpose, settings, fileName: options\.fileName \}\)/);
   assert.match(printClient, /window\.print\(\)/);
   assert.match(printClient, /PRINTED_DOCUMENTS_KEY/);
   assert.match(printClient, /isCopy = previousPrintCount > 0/);
