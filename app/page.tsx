@@ -262,13 +262,13 @@ export default function HomePage() {
     ...record,
     __date: String(record.date || record.appointmentDate || record.visitDate || "").slice(0, 10),
     __time: String(record.time || record.appointmentTime || record.visitTime || "")
-  })).filter((record) =>
-    /^\\d{4}-\\d{2}-\\d{2}$/.test(record.__date) &&
+  })).filter((record) => /^\d{4}-\d{2}-\d{2}$/.test(record.__date))
+    .sort((a, b) => a.__date.localeCompare(b.__date) || a.__time.localeCompare(b.__time));
+  const homeActiveBookings = homeBookings.filter((record) =>
     !["ملغي", "ملغى", "ملغاة", "ملغيّة", "cancelled", "canceled", "محذوف"].includes(String(record.status || "").trim().toLowerCase())
-  ).sort((a, b) => a.__date.localeCompare(b.__date) || a.__time.localeCompare(b.__time));
-  const homeBookingsToday = homeBookings.filter((record) => record.__date === homeTodayDate);
-  const homeBookingsTomorrow = homeBookings.filter((record) => record.__date === homeTomorrowDate);
-  const homeUpcomingBookings = homeBookings.filter((record) => record.__date >= homeTodayDate);
+  );
+  const homeBookingsToday = homeActiveBookings.filter((record) => record.__date === homeTodayDate);
+  const homeBookingsTomorrow = homeActiveBookings.filter((record) => record.__date === homeTomorrowDate);
   const homeBookingText = (value: unknown) => String(value ?? "").trim() || "—";
   const [selectedBranchId, setSelectedBranchId] = useState("");
   const activeBranchOptions = snapshot.branches.filter((branch) => !branch.off);
@@ -2633,17 +2633,17 @@ export default function HomePage() {
                         <button type="button" className="erp-action secondary" onClick={() => setShowBookingsSummary(false)}>إغلاق</button>
                       </div>
                       <div className="stats metric-grid" style={{ marginBottom: 18 }}>
-                        <article className="metric-card purple"><div className="metric-label">إجمالي الحجوزات القادمة</div><b className="metric-value">{homeUpcomingBookings.length.toLocaleString("ar-EG")}</b></article>
+                        <article className="metric-card purple"><div className="metric-label">إجمالي الحجوزات المسجلة</div><b className="metric-value">{homeBookings.length.toLocaleString("ar-EG")}</b></article>
                         <article className="metric-card emerald"><div className="metric-label">حجوزات اليوم</div><b className="metric-value">{homeBookingsToday.length.toLocaleString("ar-EG")}</b></article>
                         <article className="metric-card gold"><div className="metric-label">حجوزات بكرة</div><b className="metric-value">{homeBookingsTomorrow.length.toLocaleString("ar-EG")}</b></article>
                       </div>
-                      {homeUpcomingBookings.length ? (
+                      {homeBookings.length ? (
                         <div style={{ display: "grid", gap: 14 }}>
-                          {Array.from(new Set(homeUpcomingBookings.map((record) => record.__date))).map((date) => (
+                          {Array.from(new Set(homeBookings.map((record) => record.__date))).map((date) => (
                             <section key={date} style={{ border: "1px solid var(--rrr-theme-border, #e7e2ef)", borderRadius: 12, padding: 14 }}>
                               <h3 style={{ margin: "0 0 10px" }}>{date === homeTodayDate ? "اليوم" : date === homeTomorrowDate ? "بكرة" : new Date(date + "T12:00:00").toLocaleDateString("ar-EG", { weekday: "long", year: "numeric", month: "long", day: "numeric" })}</h3>
                               <div style={{ display: "grid", gap: 9 }}>
-                                {homeUpcomingBookings.filter((record) => record.__date === date).map((record, index) => (
+                                {homeBookings.filter((record) => record.__date === date).map((record, index) => (
                                   <article key={String(record.id || record.bookingNo || date + "-" + index)} style={{ border: "1px solid var(--rrr-theme-border, #eee)", borderRadius: 10, padding: 12, display: "grid", gridTemplateColumns: "minmax(76px, auto) 1fr", gap: 10 }}>
                                     <strong style={{ color: "var(--rrr-theme-primary, #593ba6)" }}>{homeBookingText(record.__time)}</strong>
                                     <div>
@@ -2658,7 +2658,7 @@ export default function HomePage() {
                             </section>
                           ))}
                         </div>
-                      ) : <p style={{ textAlign: "center", padding: 28, opacity: .72 }}>لا توجد حجوزات أو معاينات قادمة مسجلة.</p>}
+                      ) : <p style={{ textAlign: "center", padding: 28, opacity: .72 }}>لا توجد حجوزات أو معاينات مسجلة.</p>}
                     </section>
                   </div>
                 )}
