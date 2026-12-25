@@ -69,6 +69,7 @@ function schedulePortableReplacement(stagedExe, targetExe, processIds = {}) {
   fs.copyFileSync(stagedExe, replacement);
   const script = [
     "$ErrorActionPreference = 'Stop'",
+    "Start-Transcript -LiteralPath " + quotePowerShell(scriptPath + ".log") + " -Append | Out-Null",
     "$rrrProcessId = " + (Number.isInteger(processIds.processId) ? processIds.processId : process.pid),
     "$rrrParentProcessId = " + (Number.isInteger(processIds.parentProcessId) ? processIds.parentProcessId : process.ppid),
     "$target = " + quotePowerShell(targetExe),
@@ -104,8 +105,8 @@ function schedulePortableReplacement(stagedExe, targetExe, processIds = {}) {
     "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", scriptPath
   ], { detached: true, windowsHide: true, stdio: "ignore", cwd: path.dirname(targetExe) });
   child.on("error", (error) => {
+    try { fs.writeFileSync(scriptPath + ".spawn-error.txt", String(error && (error.stack || error.message) || error), "utf8"); } catch {}
     try { fs.unlinkSync(replacement); } catch {}
-    try { fs.unlinkSync(scriptPath); } catch {}
     console.error("Unable to start portable update helper:", error);
   });
   child.unref();
