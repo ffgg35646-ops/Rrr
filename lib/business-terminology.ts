@@ -145,7 +145,7 @@ export function getBusinessNavigationLabel(domainKey: string, pageTarget: string
     case "مرتجع مبيعات": return pageLabels.salesReturns;
     case "نقاط البيع": return terms.pointOfSale || defaultLabel;
     case "العملاء": return terms.customersScreen;
-    case "الموردون": return DOMAIN_PROVIDER_NAVIGATION_LABELS[domainKey] || defaultLabel || "الموردون";
+    case "الموردون": return DOMAIN_PROVIDER_NAVIGATION_LABELS[domainKey] || "الموردون";
     case "المنتجات": return terms.productsScreen;
     case "المخزون": return pageLabels.inventory;
     case "الورديات": return terms.shiftsScreen;
