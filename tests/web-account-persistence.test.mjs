@@ -16,14 +16,14 @@ test("web account-save writes are tenant-authenticated and independent from Wind
 test("new web browsers can detect whether the tenant already has a cloud snapshot", () => {
   assert.match(route, /const hasCloudActivity = Number\(state\?\.version \|\| 1\) > 1/);
   assert.match(route, /hasCloudActivity,/);
-  assert.match(page, /fetch\("\/api\/sync\?bootstrap=1&full=1"/);
-  assert.match(page, /if \(!cloud\.hasCloudActivity && local && hasBusinessSnapshotContent\(local\)\)/);
+  assert.match(page, /fetch\("\/api\/sync\?bootstrap=1"/);
+  assert.match(page, /if \(canReplaceTenantSnapshot\(session\) && !cloud\.hasCloudActivity && local && hasBusinessSnapshotContent\(local\)\)/);
 });
 
 test("legacy browser data is initialized only into an empty tenant and cannot replace existing cloud data", () => {
   assert.match(page, /onlyIfEmpty: true/);
   assert.match(route, /if \(body\.onlyIfEmpty && identity\.side !== "web"\)/);
-  assert.match(route, /if \(currentVersion > 1 \|\| current\?\.migratedFromLegacy \|\| existingActivity\)/);
+  assert.match(route, /if \(currentVersion > 1 \|\| current\?\.migratedFromLegacy \|\| existingActivity \|\| snapshotHasBusinessData\(existingSnapshot\)\)/);
   assert.match(route, /initializationLostRace/);
   assert.match(route, /alreadyInitialized: true/);
 });
