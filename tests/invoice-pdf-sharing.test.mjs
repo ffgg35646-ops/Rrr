@@ -130,3 +130,10 @@ test("shared invoice PDF totals keep Arabic labels and currency values aligned w
   assert.match(totalsLayout, /font-variant-numeric: tabular-nums !important/);
   assert.match(totalsLayout, /unicode-bidi: isolate !important/);
 });
+
+test("invoice sharing captures the exact selected invoice instead of the first mounted invoice screen", () => {
+  assert.match(invoiceUi, /querySelectorAll<HTMLElement>\("\.rrr-invoice-pdf-capture"\)/);
+  assert.match(invoiceUi, /node\.dataset\.invoiceId === sharePdfDoc\.id && node\.dataset\.invoiceName === sharePdfDoc\.name/);
+  assert.match(invoiceUi, /data-invoice-id=\{sharePdfDoc\.id\} data-invoice-name=\{sharePdfDoc\.name\}/);
+  assert.doesNotMatch(invoiceUi, /document\.querySelector\("\.rrr-invoice-pdf-capture \.rrr-invoice-print-document"\)/);
+});

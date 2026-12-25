@@ -1076,8 +1076,10 @@ export default function InvoiceManagementScreen(props: Props) {
     const frame = window.requestAnimationFrame(() => {
       void (async () => {
         try {
-          const element = document.querySelector(".rrr-invoice-pdf-capture .rrr-invoice-print-document") as HTMLElement | null;
-          if (!element) throw new Error("تعذر تجهيز قالب الفاتورة لإنشاء PDF.");
+          const capture = Array.from(document.querySelectorAll<HTMLElement>(".rrr-invoice-pdf-capture"))
+            .find((node) => node.dataset.invoiceId === sharePdfDoc.id && node.dataset.invoiceName === sharePdfDoc.name);
+          const element = capture?.querySelector(".rrr-invoice-print-document") as HTMLElement | null;
+          if (!element) throw new Error("تعذر العثور على قالب نفس الفاتورة المحددة لإنشاء PDF.");
           const pdf = await createInvoicePdf(element);
           if (pdf.size > 3 * 1024 * 1024) throw new Error("حجم ملف PDF أكبر من 3 ميجابايت. قلل عدد البنود أو المرفقات ثم حاول مرة أخرى.");
           const bytes = new Uint8Array(await pdf.arrayBuffer());
@@ -1682,6 +1684,6 @@ export default function InvoiceManagementScreen(props: Props) {
     </Modal>}
 
     {printDoc && <div className="rrr-invoice-print-host">{renderPrintDocument(printDoc)}</div>}
-    {sharePdfDoc && <div className="rrr-invoice-pdf-capture" style={{display:"block",position:"fixed",left:"-20000px",top:0,width:"210mm",background:"#fff",pointerEvents:"none",zIndex:-1}}>{renderPrintDocument(sharePdfDoc, true)}</div>}
+    {sharePdfDoc && <div className="rrr-invoice-pdf-capture" data-invoice-id={sharePdfDoc.id} data-invoice-name={sharePdfDoc.name} style={{display:"block",position:"fixed",left:"-20000px",top:0,width:"210mm",background:"#fff",pointerEvents:"none",zIndex:-1}}>{renderPrintDocument(sharePdfDoc, true)}</div>}
   </div>;
 }
