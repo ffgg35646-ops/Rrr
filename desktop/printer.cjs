@@ -264,8 +264,8 @@ function pagePrintCss(settings) {
       "body *{visibility:hidden!important}" +
       ".erp-labels,.erp-labels *{visibility:visible!important}" +
       ".erp-labels{display:grid!important;grid-template-columns:1fr!important;gap:0!important;position:absolute!important;left:0!important;top:0!important;width:" + width + "mm!important;margin:0!important;padding:0!important}" +
-      ".erp-barcode-label{box-sizing:border-box!important;width:" + width + "mm!important;height:" + height + "mm!important;min-height:" + height + "mm!important;max-height:" + height + "mm!important;margin:0!important;padding:1mm!important;overflow:hidden!important;break-after:page!important;page-break-after:always!important}" +
-      ".erp-barcode-label:last-child{break-after:auto!important;page-break-after:auto!important}";
+      ".erp-barcode-label{box-sizing:border-box!important;width:" + width + "mm!important;height:" + height + "mm!important;min-height:" + height + "mm!important;max-height:" + height + "mm!important;margin:0!important;padding:1mm!important;overflow:hidden!important;break-after:page!important}" +
+      ".erp-barcode-label:last-child{break-after:auto!important}";
   }
   const pageRule = paper === "A4" ? "A4" : paper;
   return "@page{size:" + pageRule + ";margin:" + settings.marginTop + "mm " + settings.marginRight + "mm " + settings.marginBottom + "mm " + settings.marginLeft + "mm}" +
