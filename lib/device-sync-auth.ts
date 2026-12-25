@@ -5,7 +5,7 @@ export const hashSecret = (value: string) => createHash("sha256").update(value).
 export const newSecret = (bytes = 32) => randomBytes(bytes).toString("base64url");
 
 export async function getActiveDevice(request: Request) {
-  const value = (request.headers.get("authorization") || "").replace(/^Bearer\\s+/i, "");
+  const value = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
   if (!value || value.length > 256) return null;
   const tokenHash = hashSecret(value);
   const db = await getDb();
