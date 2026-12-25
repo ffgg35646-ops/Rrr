@@ -77,9 +77,7 @@ export default function SyncManagementScreen({
       <header style={{ ...panel, background: "#f8fafc" }}>
         <div>
           <h2 style={{ margin: "0 0 8px", fontSize: 19 }}>حالة المزامنة</h2>
-          <p style={{ margin: 0, color: "#5b687a", lineHeight: 1.9 }}>
-            اختر طريقة واحدة للمزامنة بين الموقع وبرنامج Windows. الوضع اليدوي يحتاج ضغطة في كل مرة. الوضع التلقائي يجعل هذا الجهاز هو المسؤول عن دورة المزامنة الكاملة، بينما يستقبل الجهاز الآخر التغييرات ويرسل عملياته المحفوظة دون تشغيل دورة مزامنة كاملة ثانية.
-          </p>
+
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(145px,1fr))", gap: 10 }}>
           <div style={{ background: "#fff", border: "1px solid #e2e8f0", borderRadius: 10, padding: 13 }}>
@@ -102,7 +100,7 @@ export default function SyncManagementScreen({
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(230px,1fr))", gap: 12 }}>
           <div style={{ border: "1px solid #e2e8f0", borderRadius: 11, padding: 15, display: "grid", gap: 10 }}>
             <b>يدوي</b>
-            <p style={{ margin: 0, color: "#667085", lineHeight: 1.8 }}>لا تتم مزامنة البيانات بمجرد الحفظ. عند الضغط تصبح بيانات هذا الجهاز هي النسخة المعتمدة، وتُستبدل بها بيانات الطرف الآخر بالكامل، بما فيها مستخدمو الموظفين والمنتجات والفواتير والأرصدة. يظل حساب مالك الموقع/مدير النظام محفوظًا للدخول، كما يظل مدير Windows المحلي مستقلًا. لا تضغط إلا إذا كان هذا هو الجهاز الذي يحتوي على البيانات الصحيحة.</p>
+
             <button type="button" disabled={!manualEnabled || (side === "windows" && !linked)} onClick={() => void onManualSync()} style={{ ...button, opacity: manualEnabled && (side === "web" || linked) ? 1 : 0.5 }}>
               {busy ? "جارٍ الإرسال..." : !online ? "يلزم تشغيل الإنترنت" : side === "web" ? "تحديث بيانات Windows" : "تحديث بيانات الويب"}
             </button>
@@ -110,7 +108,7 @@ export default function SyncManagementScreen({
 
           <div style={{ border: "1px solid " + (isOwner ? "#067647" : "#e2e8f0"), borderRadius: 11, padding: 15, display: "grid", gap: 10 }}>
             <b>تلقائي</b>
-            <p style={{ margin: 0, color: "#667085", lineHeight: 1.8 }}>يعمل في الخلفية على هذا الجهاز فقط. الجهاز الآخر يصبح مستقبِلًا ويرسل عملياته المحفوظة دون بدء دورة مزامنة ثانية.</p>
+
             <label style={{ display: "flex", alignItems: "center", gap: 8, color: "#475467" }}>
               <span>الفحص كل</span>
               <select value={intervalSeconds} disabled={!isOwner || changing || loading} onChange={event => void changeInterval(Number(event.target.value) === 10 ? 10 : 60)} style={{ border: "1px solid #cbd5e1", borderRadius: 8, padding: 8, background: "#fff" }}>
@@ -138,12 +136,7 @@ export default function SyncManagementScreen({
         {busy && <small style={{ color: "#175cd3" }}>جارٍ تنفيذ المزامنة...</small>}
       </section>
 
-      <section style={{ ...panel, background: "#f8fafc" }}>
-        <h2 style={{ margin: 0, fontSize: 17 }}>منع تعارض التعديلات</h2>
-        <p style={{ margin: 0, color: "#5b687a", lineHeight: 1.9 }}>
-          لو اتعدل نفس المنتج على الجهازين قبل وصول آخر تحديث، السيرفر يرفض التعديل القديم بدل ما يمسح التعديل الأحدث. العملية المرفوضة تظل محفوظة محليًا ويظهر سبب التعارض؛ لا يتم استبدال قاعدة البيانات أو حذف التعديل المحلي تلقائيًا.
-        </p>
-      </section>
+
     </section>
   );
 }
