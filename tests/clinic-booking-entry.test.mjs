@@ -53,20 +53,20 @@ test("booking navigation is available and clearly labeled for gyms and salons", 
 test("clinic and teacher bookings use their existing customer and supplier master accounts", () => {
   const screen = read("../components/business-systems-screen.tsx");
   assert.ok(screen.includes('const isPartyDirectoryBooking = isBookingSystem && ["clinic","teachers"].includes(activeBookingDomain)'));
-  assert.ok(screen.includes("const clinicPatientParties = isPartyDirectoryBooking"));
+  assert.ok(screen.includes("const clinicPatientParties = isBookingSystem"));
   assert.ok(screen.includes("party.c === 1 && !party.off && isPartyAvailableInBranch"));
   assert.ok(screen.includes("const clinicDoctorDirectoryRows: RecordRow[] = isPartyDirectoryBooking"));
   assert.ok(screen.includes("party.c === 0 && isPartyAvailableInBranch"));
-  assert.ok(screen.includes('isPartyDirectoryBooking && ["module-06","module-08","module-09","module-11"].includes(activeModuleDef.key) && field.key === "customer"'));
+  assert.ok(screen.includes('isBookingSystem && ["module-06","module-08","module-09","module-11"].includes(activeModuleDef.key) && field.key === "customer"'));
   assert.ok(screen.includes('value={form.partyId || ""}'));
   assert.ok(screen.includes("clinicPatientParties.map((patient) =>"));
-  assert.ok(screen.includes("اختر {bookingProfile.customerLabel} من العملاء المسجلين"));
+  assert.ok(screen.includes("اختر {bookingProfile.customerLabel} من العملاء"));
   assert.ok(screen.includes("const clinicPatient = usesClinicPatient ? snapshot.parties.find"));
   assert.ok(screen.includes("baseRecord.partyId = clinicPatient.id"));
   assert.ok(screen.includes("party.id === name || party.n === name"));
-  assert.ok(screen.includes("const clinicSubscriptionPatient = isPartyDirectoryBooking ? clinicPatientParties.find"));
+  assert.ok(screen.includes("const clinicSubscriptionPatient = isBookingSystem ? clinicPatientParties.find"));
   assert.ok(screen.includes("const bookingInvoiceCustomer = snapshot.parties.find"));
-  assert.ok(screen.includes("if (isPartyDirectoryBooking && !bookingInvoiceCustomer) throw new Error("));
+  assert.ok(screen.includes("const persistedInvoiceCustomer = snapshot.parties.find((party) => party.id === partyId && party.c === 1 && !party.off)"));
   assert.ok(screen.includes("const partyId = bookingInvoiceCustomer?.id || await bookingParty"));
   assert.ok(screen.includes('field.key === "resource" ? <select value={form.resourcePartyId || ""}'));
   assert.ok(screen.includes("baseRecord.resourcePartyId = clinicDoctor.id"));
@@ -93,4 +93,52 @@ test("booking invoice actions recover stale invoice links and support PDF, CSV, 
   assert.ok(screen.includes("طباعة"));
   assert.ok(screen.includes("bookingInvoicePrice"));
   assert.ok(screen.includes("!relatedBookingInvoice"));
+});
+
+test("all booking domains share sales customers and can add a customer inline", () => {
+  const screen = read("../components/business-systems-screen.tsx");
+  assert.match(screen, /const clinicPatientParties = isBookingSystem/);
+  assert.match(screen, /const clinicPatientDirectoryRows: RecordRow\[\] = isBookingSystem/);
+  assert.match(screen, /setBookingCustomerCreateOpen\(true\)/);
+  assert.match(screen, /saveBookingNewCustomer/);
+  assert.match(screen, /onCommit\("party\.save", \{ party:/);
+  assert.match(screen, /حفظ العميل في قائمة العملاء المشتركة/);
+  assert.match(screen, /isBookingSystem && \["module-06","module-08","module-09","module-11"\]/);
+});
+
+test("booking invoices persist a valid customer master record before issuing sales invoices", () => {
+  const screen = read("../components/business-systems-screen.tsx");
+  assert.match(screen, /if \(existing\) \{\s*await onCommit\("party\.save", \{ party: \{ \.\.\.existing, c: 1 \} \}\);/);
+  assert.match(screen, /const persistedInvoiceCustomer = snapshot\.parties\.find/);
+  assert.match(screen, /if \(persistedInvoiceCustomer\) await onCommit\("party\.save"/);
+  assert.match(screen, /await onCommit\("invoice\.create", \{ invoice, autoCode: true \}\)/);
+});
+
+test("package sales remain actionable for legacy available status values and select shared customers", () => {
+  const screen = read("../components/business-systems-screen.tsx");
+  assert.match(screen, /activeModuleDef\.key === "module-07" && <button[\s\S]*?onClick=\{\(\) => \{ setSubscriptionPackageTarget\(row\)/);
+  assert.match(screen, /disabled=\{busy \|\| \["موقوفة","موقوف","غير متاحة"\]\.includes/);
+  assert.match(screen, /setBookingCustomerCreateTarget\("subscription"\)/);
+  assert.match(screen, /const branchId = selectedBookingBranchId \|\| String\(snapshot\.branches/);
+});
+
+test("booking and package invoices preserve discounts and add-on items as normal sales lines", () => {
+  const screen = read("../components/business-systems-screen.tsx");
+  assert.match(screen, /const discount = Math\.max\(0, Number\(row\.discount \|\| 0\)\)/);
+  assert.match(screen, /disc: discount, invoiceDiscountAmount: discount, total: invoiceTotal/);
+  assert.match(screen, /createSubscriptionInvoice = async \(row: RecordRow, manageBusy = true, extraLines:/);
+  assert.match(screen, /issueBookingInvoice\(row, true, extraLines\)/);
+  assert.match(screen, /await createSubscriptionInvoice\(subscription, false, bookingExtraLines\)/);
+  assert.match(screen, /إضافات على فاتورة الباقة/);
+  assert.match(screen, /الإجمالي بعد الخصم والإضافات/);
+});
+
+test("booking providers and purchasing suppliers use the same supplier master", () => {
+  const screen = read("../components/business-systems-screen.tsx");
+  assert.match(screen, /const clinicDoctorDirectoryRows: RecordRow\[\] = isBookingSystem/);
+  assert.match(screen, /snapshot\.parties\.filter\(\(party\) => party\.c === 0/);
+  assert.match(screen, /isBookingSystem && activeModuleDef\.key === "module-04"/);
+  assert.match(screen, /baseRecord\.resourcePartyId = supplierId/);
+  assert.match(screen, /party: \{[\s\S]*?c: 0,[\s\S]*?branchId/);
+  assert.match(screen, /String\(item\.resourcePartyId \|\| item\.partyId \|\| ""\)/);
 });
