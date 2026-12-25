@@ -1094,7 +1094,7 @@ export default function InvoiceManagementScreen(props: Props) {
           const response = await fetch(apiUrl, {
             method: "POST",
             headers: { "Content-Type": "application/json", Authorization: "Bearer " + accessToken },
-            body: JSON.stringify({ invoiceId: sharePdfDoc.id, pdfBase64 })
+            body: JSON.stringify({ invoiceId: sharePdfDoc.id, pdfBase64, invoice: { id: sharePdfDoc.id, name: sharePdfDoc.name, code: sharePdfDoc.code, date: sharePdfDoc.date, total: sharePdfDoc.total, disc: sharePdfDoc.disc, partyId: sharePdfDoc.partyId, branchId: sharePdfDoc.branchId, deletedAt: sharePdfDoc.deletedAt || null, cart: sharePdfDoc.cart.map((line) => ({ itemId: line.itemId, description: line.description, q: line.q, p: line.p })) } })
           });
           const result = await response.json().catch(() => ({})) as { url?: string; error?: string };
           if (!response.ok || !result.url) throw new Error(result.error || "تعذر إنشاء رابط PDF للفاتورة.");

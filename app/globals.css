@@ -11,9 +11,9 @@
   --line: #264350;
   --side: #101618;
   --side-line: #232a2d;
-  --gold: #57bbe6;
+  --gold: #38bdf8;
   --gold-2: #7cd1f5;
-  --pri: #17b99a;
+  --pri: #38bdf8;
   --bank: #1291c8;
   --wal: #54acd1;
   --warn: #4dbded;
@@ -65,7 +65,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .nav-group summary::-webkit-details-marker { display: none; }
 .nav-group[open] > summary { background: #181e21; border-color: #262f33; }
 .group-icon { width: 25px; flex: none; font-size: 18px; color: var(--gold); text-align: center; }
-.nav-group:first-of-type .group-icon { color: #17c9a2; }
+.nav-group:first-of-type .group-icon { color: #38bdf8; }
 .group-copy { min-width: 0; flex: 1; }
 .group-copy b { display: block; font-size: 11px; color: #d8e7ee; }
 .group-copy small { display: block; color: #71797c; font-size: 8px; white-space: nowrap; }
@@ -3924,48 +3924,22 @@ button.primary, button.secondary, .sync-button {
 }
 
 
-/* Soft green / blue / orange accents for the home activity KPI cards. */
+/* Unified sky-blue accents for the home activity KPI cards. */
 .app-shell .dashboard-top-metrics .metric-card {
-  isolation: isolate;
-  overflow: hidden;
-  border-color: #dcebe7 !important;
-  background:
-    radial-gradient(ellipse at 0% 100%, rgba(167,243,208,.34) 0%, transparent 48%),
-    radial-gradient(ellipse at 100% 92%, rgba(147,197,253,.30) 0%, transparent 47%),
-    radial-gradient(ellipse at 100% 0%, rgba(253,186,116,.25) 0%, transparent 43%),
-    linear-gradient(135deg,#fcfffd 0%,#f8fcff 54%,#fffaf5 100%) !important;
-  box-shadow: 0 8px 24px rgba(48,29,72,.055) !important;
+  isolation: isolate; overflow: hidden; border-color: #bae6fd !important;
+  background: radial-gradient(ellipse at 0% 100%, rgba(56,189,248,.16) 0%, transparent 48%), radial-gradient(ellipse at 100% 92%, rgba(125,211,252,.20) 0%, transparent 47%), linear-gradient(135deg,#ffffff 0%,#f0f9ff 58%,#e0f2fe 100%) !important;
+  box-shadow: 0 8px 24px rgba(2,132,199,.08) !important;
 }
 .app-shell .dashboard-top-metrics .metric-card::before {
-  inset: 0 0 auto 0 !important;
-  width: auto !important;
-  height: 4px !important;
-  border-radius: 0 !important;
-  filter: none !important;
-  opacity: 1 !important;
-  background: linear-gradient(90deg,#a7f3d0 0%,#93c5fd 50%,#fdba74 100%) !important;
+  inset: 0 0 auto 0 !important; width: auto !important; height: 4px !important;
+  border-radius: 0 !important; filter: none !important; opacity: 1 !important;
+  background: linear-gradient(90deg,#7dd3fc 0%,#38bdf8 52%,#0284c7 100%) !important;
 }
-.app-shell .dashboard-top-metrics .metric-card > * {
-  position: relative;
-  z-index: 1;
-}
-.app-shell .dashboard-top-metrics .metric-icon {
-  border: 1px solid rgba(143,181,170,.24) !important;
-  background: linear-gradient(135deg,#dcfce7 0%,#dbeafe 52%,#ffedd5 100%) !important;
-  color: #426b78 !important;
-}
-.app-shell .dashboard-top-metrics .metric-tag {
-  border-color: #dcebe8 !important;
-  background: rgba(255,255,255,.72) !important;
-  color: #587b78 !important;
-}
-.app-shell .dashboard-top-metrics .metric-visual {
-  background: linear-gradient(90deg,#d1fae5 0%,#dbeafe 52%,#ffedd5 100%) !important;
-}
-.app-shell .dashboard-top-metrics .metric-visual i {
-  background: linear-gradient(90deg,#34d399 0%,#60a5fa 54%,#fb923c 100%) !important;
-}
-
+.app-shell .dashboard-top-metrics .metric-card > * { position: relative; z-index: 1; }
+.app-shell .dashboard-top-metrics .metric-icon { border: 1px solid rgba(56,189,248,.24) !important; background: linear-gradient(135deg,#e0f2fe 0%,#bae6fd 100%) !important; color: #0369a1 !important; }
+.app-shell .dashboard-top-metrics .metric-tag { border-color: #bae6fd !important; background: rgba(255,255,255,.82) !important; color: #0369a1 !important; }
+.app-shell .dashboard-top-metrics .metric-visual { background: #e0f2fe !important; }
+.app-shell .dashboard-top-metrics .metric-visual i { background: linear-gradient(90deg,#7dd3fc 0%,#38bdf8 54%,#0284c7 100%) !important; }
 
 /* Product category grouping in the current nested category register. */
 .erp-category-heading td { background:#edf3f8 !important; border-top:2px solid #c6a25d !important; color:#173650 !important; padding:12px 14px !important; }
@@ -3984,3 +3958,54 @@ button.primary, button.secondary, .sync-button {
 }
 .app-shell .slider-track { width: min(100%, 620px) !important; }
 .app-shell input[type="range"] { width: min(100%, 620px); min-width: 280px; accent-color: var(--gold); }
+
+
+/* Enforce the requested sky-blue sidebar and primary action buttons across every ERP screen. */
+.app-shell .sidebar {
+  background: #38BDF8 !important;
+  border-left-color: #0EA5E9 !important;
+  color: #083344 !important;
+  box-shadow: 0 0 22px rgba(2,132,199,.16) !important;
+}
+.app-shell .sidebar .brand { border-bottom-color: rgba(8,51,68,.18) !important; }
+.app-shell .sidebar .brand-copy strong,
+.app-shell .sidebar .group-copy b,
+.app-shell .sidebar .nav-home,
+.app-shell .sidebar .nav-item,
+.app-shell .sidebar .user-meta b { color: #083344 !important; }
+.app-shell .sidebar .brand-copy small,
+.app-shell .sidebar .group-copy small,
+.app-shell .sidebar .chevron,
+.app-shell .sidebar .sidebar-copyright,
+.app-shell .sidebar .user-meta small { color: #164e63 !important; }
+.app-shell .sidebar .brand-version,
+.app-shell .sidebar .side-search,
+.app-shell .sidebar .user-card { background: rgba(255,255,255,.48) !important; border-color: rgba(8,51,68,.18) !important; color: #083344 !important; }
+.app-shell .sidebar .side-search input { color: #083344 !important; }
+.app-shell .sidebar .nav-group[open] > summary,
+.app-shell .sidebar .nav-home.active,
+.app-shell .sidebar .nav-item.active { background: #0EA5E9 !important; border-color: #0284C7 !important; color: #fff !important; box-shadow: inset -3px 0 #075985 !important; }
+.app-shell .sidebar .nav-item:hover,
+.app-shell .sidebar .nav-home:hover { background: rgba(255,255,255,.32) !important; color: #083344 !important; }
+.app-shell .sidebar .group-icon,
+.app-shell .sidebar .nav-home .nav-icon,
+.app-shell .sidebar .user-help { color: #075985 !important; }
+.app-shell .sidebar .user-avatar { background: #E0F2FE !important; color: #075985 !important; }
+.app-shell .sidebar .logout-button { background: #fff !important; border-color: #bae6fd !important; color: #075985 !important; }
+.app-shell .erp-action--primary,
+.app-shell .erp-action.primary,
+.app-shell button.primary,
+.app-shell .primary,
+.app-shell .gold-button,
+.app-shell button[class*="primary"] {
+  background: #38BDF8 !important;
+  border-color: #0284C7 !important;
+  color: #083344 !important;
+  box-shadow: 0 3px 10px rgba(2,132,199,.14) !important;
+}
+.app-shell .erp-action--primary:hover,
+.app-shell .erp-action.primary:hover,
+.app-shell button.primary:hover,
+.app-shell .primary:hover,
+.app-shell .gold-button:hover,
+.app-shell button[class*="primary"]:hover { background: #0EA5E9 !important; border-color: #0284C7 !important; color: #fff !important; }
