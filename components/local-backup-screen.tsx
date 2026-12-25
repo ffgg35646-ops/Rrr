@@ -337,17 +337,14 @@ export default function LocalBackupScreen({ session }: Props) {
       </section>
 
 
-      {canReset && (
-      <section style={{ background: "#fff5f5", border: "1px solid #f3c7c7", borderRadius: 13, padding: 18, display: "grid", gap: 10 }}>
-        <div>
-          <h3 style={{ margin: "0 0 6px", color: "#9b1c1c" }}>استعادة البيانات الافتراضية</h3>
-
-        </div>
-
+      <section style={{ background: "#fff", border: "1px solid #e1e6ef", borderRadius: 13, padding: 18, display: "grid", gap: 10 }}>
+        {canReset && <h3 style={{ margin: 0, color: "#9b1c1c" }}>استعادة البيانات الافتراضية</h3>}
         <div style={{ display: "flex", gap: 9, flexWrap: "wrap", alignItems: "center" }}>
-          <button type="button" disabled={busy} style={{ ...button, background: "#b42318", opacity: busy ? 0.6 : 1 }} onClick={() => void resetToDefaultData()}>
-            {busy ? "جارٍ تنفيذ الاستعادة..." : "استعادة البيانات الافتراضية"}
-          </button>
+          {canReset && (
+            <button type="button" disabled={busy} style={{ ...button, background: "#b42318", opacity: busy ? 0.6 : 1 }} onClick={() => void resetToDefaultData()}>
+              {busy ? "جارٍ تنفيذ الاستعادة..." : "استعادة البيانات الافتراضية"}
+            </button>
+          )}
           <span style={{ color: "#475569", fontWeight: 600, padding: "8px 4px" }}>الإصدار {currentVersion}</span>
           <button type="button" disabled={busy || updating} style={{ ...button, background: "#6d28d9", opacity: busy || updating ? 0.6 : 1 }} onClick={() => void updateApplication()}>
             {updating ? "جارٍ الفحص..." : "Update"}
@@ -358,7 +355,6 @@ export default function LocalBackupScreen({ session }: Props) {
         </p>
         {updateNotice && <p role="status" style={{ margin: 0, padding: 10, borderRadius: 8, background: "#eef5ff", color: "#24466d", lineHeight: 1.8 }}>{updateNotice}</p>}
       </section>
-      )}
 
 
       <small style={{ color: "#7b8496" }}>الحساب الحالي: {session?.user?.username || "محلي"} · تستخدم AES-256-GCM مع اشتقاق مفتاح PBKDF2-SHA256.</small>
