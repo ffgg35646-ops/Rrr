@@ -12,9 +12,9 @@ test("clinic navigation opens the dedicated patient-booking workflow", () => {
   assert.match(screen, /clinic: \{ title: "حجوزات العيادة"[\s\S]*?customerLabel: "المريض"[\s\S]*?resourceLabel: "الطبيب"[\s\S]*?serviceLabel: "الكشف \/ الخدمة"/);
 });
 
-test("booking screen gives every supported domain a shared guided entry point", () => {
+test("booking summary gives every supported domain a dedicated guided entry point", () => {
   const screen = read("../components/business-systems-screen.tsx");
-  assert.match(screen, /\{isBookingSystem && <section className="erp-panel">/);
+  assert.match(screen, /\{isBookingSystem && activeModuleDef\?\.key === "module-01" && <section className="erp-panel">/);
   assert.match(screen, /bookingProfile\.title/);
   assert.match(screen, /bookingProfile\.customerLabel/);
   assert.match(screen, /bookingProfile\.resourceLabel/);
@@ -27,8 +27,12 @@ test("booking screen gives every supported domain a shared guided entry point", 
 test("clinic booking uses saved patient, doctor, and medical-service records", () => {
   const screen = read("../components/business-systems-screen.tsx");
   assert.match(screen, /"module-06": \{ customer:\["module-03","name"\], service:\["module-05","name"\], resource:\["module-04","name"\]/);
-  assert.match(screen, /اختر خدمة وموردًا\/مقدم خدمة معرفين مسبقًا/);
+  assert.match(screen, /if \(!service\) \{ setMessage\("اختر خدمة معرفة مسبقًا\."/);
   assert.match(screen, /findBookingSlotIssue\(/);
+  assert.match(screen, /bookingSupplierParties = isBookingSystem/);
+  assert.match(screen, /const findBookingResource = \(resourceName: unknown/);
+  assert.match(screen, /String\(form\.resource \|\| ""\)\.trim\(\) && !resource/);
+  assert.match(screen, /predefinedResourceChoice = isBookingSystem && activeModuleDef\.key === "module-06" && field\.key === "resource"/);
 });
 
 test("booking navigation is available and clearly labeled for gyms and salons", () => {
@@ -42,6 +46,6 @@ test("booking navigation is available and clearly labeled for gyms and salons", 
   assert.ok(screen.includes('"حجوزات العملاء": "custom-bookings"'));
   assert.ok(screen.includes('gym: { title: "حجوزات الأعضاء والحصص"'));
   assert.ok(screen.includes('salon: { title: "حجوزات العملاء والخدمات"'));
-  assert.ok(screen.includes('{isBookingSystem && <section className="erp-panel">'));
+  assert.ok(screen.includes('{isBookingSystem && activeModuleDef?.key === "module-01" && <section className="erp-panel">'));
   assert.ok(screen.includes('حجز جديد'));
 });
