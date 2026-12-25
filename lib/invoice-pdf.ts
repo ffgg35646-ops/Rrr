@@ -119,6 +119,40 @@ async function inlineOrRemoveExternalImages(element: HTMLElement) {
     node.setAttribute("style", safeStyle);
   }));
 }
+
+function removeUnsafeImageResources(element: HTMLElement) {
+  // A cloned canvas can carry its original origin-clean flag into the export.
+  // Remove every bitmap/media source in the last-resort, image-free PDF pass.
+  element.querySelectorAll("canvas, img, svg image, image, feImage, iframe, object, embed, video, audio, source, track").forEach((node) => node.remove());
+  element.querySelectorAll("style").forEach((node) => {
+    node.textContent = (node.textContent || "")
+      .replace(/@import[^;]+;?/gi, "")
+      .replace(/url\([^)]*\)/gi, "none");
+  });
+  const styledNodes = [element, ...Array.from(element.querySelectorAll<HTMLElement>("[style]"))];
+  styledNodes.forEach((node) => {
+    const styleText = node.getAttribute("style") || "";
+    if (styleText) node.setAttribute("style", styleText.replace(/url\([^)]*\)/gi, "none"));
+  });
+  element.querySelectorAll("*").forEach((node) => {
+    for (const attribute of Array.from(node.attributes)) {
+      const name = attribute.name.toLowerCase();
+      const value = attribute.value.trim();
+      if (["src", "srcset", "poster", "background"].includes(name)) {
+        node.removeAttribute(attribute.name);
+        continue;
+      }
+      if ((name === "href" || name === "xlink:href") && !value.startsWith("#") && !value.startsWith("data:") && !value.startsWith("blob:")) {
+        node.removeAttribute(attribute.name);
+        continue;
+      }
+      if (/(?:fill|stroke|filter|clip-path|mask|cursor)/i.test(name) && /url\(/i.test(value)) {
+        node.removeAttribute(attribute.name);
+      }
+    }
+  });
+}
+
 async function renderElementToCanvas(element: HTMLElement, removeImageResources = false): Promise<HTMLCanvasElement> {
   if (typeof window === "undefined" || typeof document === "undefined") {
     throw new Error("إنشاء ملف PDF متاح من المتصفح فقط.");
@@ -144,32 +178,7 @@ async function renderElementToCanvas(element: HTMLElement, removeImageResources 
   clone.style.setProperty("margin", "0", "important");
   clone.style.setProperty("box-sizing", "border-box", "important");
   await inlineOrRemoveExternalImages(clone);
-  if (removeImageResources) {
-    clone.querySelectorAll("img, svg image, image, feImage").forEach((node) => node.remove());
-    clone.querySelectorAll("svg use").forEach((node) => {
-      const href = node.getAttribute("href") || node.getAttribute("xlink:href") || "";
-      if (href && !href.startsWith("#")) node.remove();
-    });
-    clone.querySelectorAll("style").forEach((node) => {
-      node.textContent = (node.textContent || "")
-        .replace(/@import[^;]+;?/gi, "")
-        .replace(/url\([^)]*\)/gi, "none");
-    });
-    const styledNodes = [clone, ...Array.from(clone.querySelectorAll<HTMLElement>("[style]"))];
-    styledNodes.forEach((node) => {
-      for (const property of ["background-image", "border-image-source", "mask-image", "list-style-image", "cursor"]) {
-        const value = node.style.getPropertyValue(property);
-        if (/url\(/i.test(value)) node.style.setProperty(property, "none", "important");
-      }
-    });
-    clone.querySelectorAll("*").forEach((node) => {
-      for (const attribute of Array.from(node.attributes)) {
-        if (/(?:fill|stroke|filter|clip-path|mask|cursor)/i.test(attribute.name) && /url\(/i.test(attribute.value) && !/url\(\s*["']?#/i.test(attribute.value)) {
-          node.removeAttribute(attribute.name);
-        }
-      }
-    });
-  }
+  if (removeImageResources) removeUnsafeImageResources(clone);
 
   const wrapper = document.createElementNS(XHTML_NS, "div");
   wrapper.setAttribute("xmlns", XHTML_NS);
@@ -295,7 +304,7 @@ export async function createInvoicePdf(element: HTMLElement): Promise<Blob> {
     return await buildPdfFromCanvas(await renderElementToCanvas(element));
   } catch (error) {
     if (!isCanvasSecurityError(error)) throw error;
-    // Retry without bitmap/external image resources so a blocked CORS asset cannot stop invoice sharing.
+    // Retry with a strict image-free clone; this also strips nested canvases and CSS/SVG resource URLs.
     return buildPdfFromCanvas(await renderElementToCanvas(element, true));
   }
 }

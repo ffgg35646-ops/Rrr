@@ -53,7 +53,7 @@ test("custom domains receive common ERP pages but only owner-selected specialize
   const assigned = pagesForDomain(catalog, "custom", "  مركز الصيانة ");
   assert.equal(SHARED_BUSINESS_PAGE_IDS.every(pageId => assigned.has(pageId)), true);
   assert.equal(assigned.has("page:نظام إدارة قطع الغيار"), true);
-  assert.equal(assigned.has("page:المنيو الإلكتروني"), false, "custom domains cannot use the restaurant-only digital menu");
+  assert.equal(assigned.has("page:المنيو الإلكتروني"), false, "custom domains cannot restore the removed digital menu");
   assert.equal(assigned.has("page:نظام إدارة حجز الطيران"), false);
   assert.equal(assigned.has("page:نظام إدارة العيادات"), false);
   assert.equal(assigned.has("custom-page:portal"), true);
@@ -252,7 +252,7 @@ test("all built-in and owner-created activities receive shared pages and scoped 
   assert.equal(clinic.pageIds.includes("page:الحجوزات"), true);
   assert.equal(realEstate.pageIds.includes("page:الحجوزات"), true);
   assert.equal(drivingSchool.pageIds.includes("page:الحجوزات"), true);
-  assert.equal(cafe.pageIds.includes("page:المنيو الإلكتروني"), true);
+  assert.equal(cafe.pageIds.includes("page:المنيو الإلكتروني"), false);
   assert.equal(pageLabelForDomain(catalog, "real-estate", "", "page:الحجوزات"), "معاينات العملاء");
   const customSystem = normalisePlatformCatalog({systems:[{key:"custom-training",name:"نشاط مخصص",targetPage:"المبيعات",enabled:true,pageIds:["page:المبيعات"]}]}).systems.find(system=>system.key==="custom-training");
   assert.equal(customSystem?.pageIds.includes("page:الحجوزات"), true);
@@ -452,19 +452,22 @@ test("physical-goods business domains receive stock and warehouse tools while se
 });
 
 
-test("digital menu is available only to restaurant and cafe domains", () => {
-  const catalog = normalisePlatformCatalog({});
-  const restaurant = catalog.systems.find(system => system.key === "restaurant");
-  const cafe = catalog.systems.find(system => system.key === "cafe");
-  assert.ok(restaurant?.pageIds.includes("page:المنيو الإلكتروني"));
-  assert.ok(cafe?.pageIds.includes("page:المنيو الإلكتروني"));
-  assert.equal(catalog.systems.some(system => system.key === "digital-menu"), false);
-  assert.equal(catalog.systems.some(system => system.key !== "restaurant" && system.key !== "cafe" && system.pageIds.includes("page:المنيو الإلكتروني")), false);
-  assert.equal(pagesForDomain(catalog, "restaurant").has("page:المنيو الإلكتروني"), true);
-  assert.equal(pagesForDomain(catalog, "cafe").has("page:المنيو الإلكتروني"), true);
-  assert.equal(catalog.pages.find(page => page.id === "page:المنيو الإلكتروني")?.group, "إدارة المنيو الإلكتروني");
+test("digital menu is fully removed from all business domains and legacy catalogs", () => {
+  const catalog = normalisePlatformCatalog({
+    systems: [
+      { key: "restaurant", pageIds: ["page:الرئيسية", "page:المنيو الإلكتروني"], dashboardCards: [{ id: "legacy-menu", label: "المنيو الإلكتروني", targetPage: "المنيو الإلكتروني", icon: "📱", enabled: true }] },
+      { key: "cafe", pageIds: ["page:الرئيسية", "page:المنيو الإلكتروني"] },
+      { key: "clothing-commerce", pageIds: ["page:الرئيسية", "page:المنيو الإلكتروني"] }
+    ],
+    customDomains: [{ id: "legacy-custom", name: "نشاط مخصص", enabled: true, pageIds: ["page:المنيو الإلكتروني"] }]
+  });
+  assert.equal(catalog.pages.some(page => page.id === "page:المنيو الإلكتروني"), false);
+  for (const system of catalog.systems) {
+    assert.equal(system.pageIds.includes("page:المنيو الإلكتروني"), false, system.key);
+    assert.equal(system.dashboardCards.some(card => card.targetPage === "المنيو الإلكتروني"), false, system.key);
+  }
+  assert.equal(catalog.customDomains[0]?.pageIds.includes("page:المنيو الإلكتروني"), false);
 });
-
 
 test("booking workspace is assigned to teachers and receives domain-specific labels", () => {
   const catalog = normalisePlatformCatalog({});
