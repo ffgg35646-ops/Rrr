@@ -172,6 +172,12 @@ async function ensureState(storeId: string, legacyOwner = false) {
 
 
 function snapshotHasBusinessData(snapshot: ShopSnapshot) {
+  const defaults = createDefaultSnapshot();
+  if (snapshot.name !== defaults.name ||
+      JSON.stringify(snapshot.branches) !== JSON.stringify(defaults.branches) ||
+      JSON.stringify(snapshot.financeAccounts) !== JSON.stringify(defaults.financeAccounts) ||
+      JSON.stringify(snapshot.treasuries) !== JSON.stringify(defaults.treasuries) ||
+      JSON.stringify(snapshot.systemSettings) !== JSON.stringify(defaults.systemSettings)) return true;
   const arrays = [
     snapshot.categories, snapshot.stockRequests, snapshot.items, snapshot.docs, snapshot.invoiceDrafts,
     snapshot.quotes, snapshot.crmLeads, snapshot.projects, snapshot.projectTasks, snapshot.cashierShifts,
