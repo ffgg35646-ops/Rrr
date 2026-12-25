@@ -269,7 +269,6 @@ export default function LocalBackupScreen({ session }: Props) {
       <header>
         <span style={{ color: "#8a94a6", fontSize: 11, letterSpacing: 1 }}>RRR · DATA PROTECTION</span>
         <h2 style={{ margin: "4px 0" }}>النسخ الاحتياطي والاستعادة</h2>
-        <p style={{ margin: 0, color: "#758096", lineHeight: 1.8 }}>أنشئ ملفًا مشفرًا لبيانات المحل والعمليات التي تنتظر المزامنة، واستعده على جهازك عند الحاجة.</p>
       </header>
 
       <section style={{ background: "#fff", border: "1px solid #e1e6ef", borderRadius: 13, padding: 18, display: "grid", gap: 13 }}>
