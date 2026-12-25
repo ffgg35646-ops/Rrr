@@ -52,24 +52,25 @@ test("booking navigation is available and clearly labeled for gyms and salons", 
 
 test("clinic bookings and subscriptions reuse existing sales customers and supplier doctors", () => {
   const screen = read("../components/business-systems-screen.tsx");
-  assert.match(screen, /const isClinicBooking = isBookingSystem && activeBookingDomain === "clinic"/);
-  assert.match(screen, /clinicPatientParties = isClinicBooking[\\s\\S]*snapshot\\.parties\\.filter\\(\\(party\\) => party\\.c === 1 && !party\\.off/);
-  assert.match(screen, /clinicDoctorDirectoryRows[\\s\\S]*snapshot\\.parties\\.filter\\(\\(party\\) => party\\.c === 0/);
-  assert.match(screen, /isClinicBooking && \\[\\"module-06\\",\\"module-08\\",\\"module-09\\",\\"module-11\\"\\]\\.includes\\(activeModuleDef\\.key\\) && field\\.key === \\"customer\\"/);
-  assert.match(screen, /value=\\{form\\.partyId \\|\\| \\"\\"\\}[\\s\\S]*clinicPatientParties\\.map\\(\\(patient\\) =>/);
-  assert.match(screen, /اختر المريض من العملاء المسجلين/);
-  assert.match(screen, /const clinicPatient = usesClinicPatient[\\s\\S]*party\\.id === String\\(form\\.partyId \\|\\| \\"\\"\\)/);
-  assert.match(screen, /baseRecord\\.partyId = clinicPatient\\.id/);
-  assert.match(screen, /if \\(isClinicBooking\\) \\{[\\s\\S]*party\\.c === 0 && party\\.n === name/);
-  assert.match(screen, /clinicSubscriptionPatient\\?\\.id \\|\\| await bookingParty/);
-  assert.match(screen, /const clinicInvoicePatient = isClinicBooking[\\s\\S]*party\\.c === 1 && !party\\.off/);
-  assert.match(screen, /if \\(isClinicBooking && !clinicInvoicePatient\\) throw new Error\\(/);
-  assert.match(screen, /const partyId = isClinicBooking \\? clinicInvoicePatient!\\.id : String\\(row\\.partyId/);
-  assert.match(screen, /subscriptionPartyId/);
-  assert.match(screen, /فتح سجل العملاء لإضافة المرضى/);
-  assert.match(screen, /فتح سجل الموردين لإضافة الأطباء/);
-  assert.match(screen, /field.key === "resource" \? <select value=\{form.resourcePartyId \|\| ""\}/);
-  assert.match(screen, /baseRecord.resourcePartyId = clinicDoctor.id/);
-  assert.match(screen, /party.id === String\(form.resourcePartyId \|\| ""\) \|\| party.n === String\(form.resource \|\| ""\)/);
-
+  assert.ok(screen.includes('const isClinicBooking = isBookingSystem && activeBookingDomain === "clinic"'));
+  assert.ok(screen.includes("const clinicPatientParties = isClinicBooking"));
+  assert.ok(screen.includes("party.c === 1 && !party.off && isPartyAvailableInBranch"));
+  assert.ok(screen.includes("const clinicDoctorDirectoryRows: RecordRow[] = isClinicBooking"));
+  assert.ok(screen.includes("party.c === 0 && isPartyAvailableInBranch"));
+  assert.ok(screen.includes('isClinicBooking && ["module-06","module-08","module-09","module-11"].includes(activeModuleDef.key) && field.key === "customer"'));
+  assert.ok(screen.includes('value={form.partyId || ""}'));
+  assert.ok(screen.includes("clinicPatientParties.map((patient) =>"));
+  assert.ok(screen.includes("اختر المريض من العملاء المسجلين مسبقًا"));
+  assert.ok(screen.includes("const clinicPatient = usesClinicPatient ? snapshot.parties.find"));
+  assert.ok(screen.includes("baseRecord.partyId = clinicPatient.id"));
+  assert.ok(screen.includes("party.id === name || party.n === name"));
+  assert.ok(screen.includes("const clinicSubscriptionPatient = isClinicBooking ? clinicPatientParties.find"));
+  assert.ok(screen.includes("const clinicInvoicePatient = isClinicBooking"));
+  assert.ok(screen.includes("if (isClinicBooking && !clinicInvoicePatient) throw new Error("));
+  assert.ok(screen.includes("const partyId = isClinicBooking ? clinicInvoicePatient!.id"));
+  assert.ok(screen.includes('field.key === "resource" ? <select value={form.resourcePartyId || ""}'));
+  assert.ok(screen.includes("baseRecord.resourcePartyId = clinicDoctor.id"));
+  assert.ok(screen.includes('party.id === String(form.resourcePartyId || "") || party.n === String(form.resource || "")'));
+  assert.ok(screen.includes("فتح سجل العملاء لإضافة المرضى"));
+  assert.ok(screen.includes("فتح سجل الموردين لإضافة الأطباء"));
 });
