@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
-import { getPrintProfile, printDocument, saveDocumentPdf, type PrintProfile } from "@/lib/desktop-print";
+import { getPrintProfile, saveDocumentPdf, type PrintProfile } from "@/lib/desktop-print";
 import { formatMoney as formatMoneyBase, type ItemUnit, type ItemVariant, type ShopItem, type ShopSnapshot } from "@/lib/shop-data";
 
 type BarcodeTarget = {
