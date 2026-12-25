@@ -4203,3 +4203,49 @@ button.primary, button.secondary, .sync-button {
   border-color: #7dd3fc !important;
 }
 .system-login-support { color: #0284C7 !important; }
+
+
+/* Shared invoice PDF totals: keep Arabic labels and currency values on one
+   predictable row in the SVG/canvas export as well as the public PDF. */
+.rrr-invoice-pdf-capture .rrr-invoice-paper-totals {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+  width: 100% !important;
+  max-width: 290px !important;
+  margin-right: auto !important;
+  margin-left: 0 !important;
+  direction: rtl !important;
+  unicode-bidi: isolate !important;
+}
+.rrr-invoice-pdf-capture .rrr-invoice-paper-totals > div {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto !important;
+  align-items: center !important;
+  justify-content: initial !important;
+  flex-wrap: nowrap !important;
+  gap: 8px !important;
+  direction: rtl !important;
+  unicode-bidi: isolate !important;
+  white-space: nowrap !important;
+}
+.rrr-invoice-pdf-capture .rrr-invoice-paper-totals > div > span,
+.rrr-invoice-pdf-capture .rrr-invoice-paper-totals > div > b,
+.rrr-invoice-pdf-capture .rrr-invoice-paper-totals > div > strong {
+  display: block !important;
+  min-width: 0 !important;
+  white-space: nowrap !important;
+  overflow-wrap: normal !important;
+  word-break: keep-all !important;
+  unicode-bidi: isolate !important;
+}
+.rrr-invoice-pdf-capture .rrr-invoice-paper-totals > div > b,
+.rrr-invoice-pdf-capture .rrr-invoice-paper-totals > div > strong {
+  direction: ltr !important;
+  text-align: left !important;
+  font-variant-numeric: tabular-nums !important;
+}
+.rrr-invoice-pdf-capture .rrr-invoice-paper-totals > div.grand {
+  grid-template-columns: minmax(0, 1fr) auto !important;
+  align-items: center !important;
+  gap: 8px !important;
+}
