@@ -68,8 +68,7 @@ export async function POST(request: Request) {
       businessStoreName?: string;
       systemSettings?: { preferences?: { baseCurrency?: string; general?: { companyName?: string } } };
     } | undefined;
-    const savedInvoice = snapshot?.docs?.find((entry) => String(entry.id || "") === invoiceId);
-    const invoice = savedInvoice || body.invoice;
+    const invoice = body.invoice;
     if (!invoice || invoice.deletedAt || !INVOICE_NAMES.has(String(invoice.name || ""))) {
       return NextResponse.json({ error: "بيانات الفاتورة غير صالحة للمشاركة." }, { status: 400 });
     }
@@ -105,7 +104,7 @@ export async function POST(request: Request) {
       date: String(invoice.date || ""),
       total: Number(invoice.total || 0),
       discount: Number(invoice.disc || 0),
-      customer: String(party?.n || body.invoice.partyName || "عميل نقدي"),
+      customer: String(body.invoice.partyName || party?.n || "عميل نقدي"),
       currencyCode, lines, createdAt: new Date(), expiresAt
     });
 
