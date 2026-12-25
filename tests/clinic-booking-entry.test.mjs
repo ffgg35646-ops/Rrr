@@ -12,16 +12,16 @@ test("clinic navigation opens the dedicated patient-booking workflow", () => {
   assert.match(screen, /clinic: \{ title: "حجوزات العيادة"[\s\S]*?customerLabel: "المريض"[\s\S]*?resourceLabel: "الطبيب"[\s\S]*?serviceLabel: "الكشف \/ الخدمة"/);
 });
 
-test("clinic booking screen guides the operator through patient, doctor, medical service, and appointment", () => {
+test("booking screen gives every supported domain a shared guided entry point", () => {
   const screen = read("../components/business-systems-screen.tsx");
-  assert.match(screen, /isClinicBookingSystem = isBookingSystem && activeBookingDomain === "clinic"/);
-  assert.match(screen, /حجز كشف لمريض/);
-  assert.match(screen, /١\. إضافة مريض/);
-  assert.match(screen, /٢\. إضافة طبيب/);
-  assert.match(screen, /٣\. إضافة كشف \/ خدمة طبية/);
-  assert.match(screen, /٤\. جدول مواعيد المرضى/);
-  assert.match(screen, /حجز كشف جديد/);
-  assert.match(screen, /سجّل موعد الكشف بربطه بالمريض والطبيب والخدمة الطبية/);
+  assert.match(screen, /\{isBookingSystem && <section className="erp-panel">/);
+  assert.match(screen, /bookingProfile\.title/);
+  assert.match(screen, /bookingProfile\.customerLabel/);
+  assert.match(screen, /bookingProfile\.resourceLabel/);
+  assert.match(screen, /bookingProfile\.serviceLabel/);
+  assert.match(screen, /حجز جديد/);
+  assert.match(screen, /جدول المواعيد/);
+  assert.match(screen, /سجّل الموعد بربطه بـ\$\{bookingProfile\.customerLabel\}/);
 });
 
 test("clinic booking uses saved patient, doctor, and medical-service records", () => {
