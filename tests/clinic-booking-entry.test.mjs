@@ -34,14 +34,14 @@ test("clinic booking uses saved patient, doctor, and medical-service records", (
 test("booking navigation is available and clearly labeled for gyms and salons", () => {
   const catalog = read("../lib/platform-catalog.ts");
   const screen = read("../components/business-systems-screen.tsx");
-  assert.match(catalog, /key: "gym"[\\s\\S]*?pages: \\[.*?"الحجوزات"/);
-  assert.match(catalog, /key: "salon"[\\s\\S]*?pages: \\[.*?"الحجوزات"/);
-  assert.match(catalog, /systemKey === "gym"\\) return \\{ "page:الحجوزات": "حجوزات الأعضاء" \\}/);
-  assert.match(catalog, /systemKey === "salon"\\) return \\{ "page:الحجوزات": "حجوزات العملاء" \\}/);
-  assert.match(screen, /"حجوزات الأعضاء": "custom-bookings"/);
-  assert.match(screen, /"حجوزات العملاء": "custom-bookings"/);
-  assert.match(screen, /gym: \\{ title: "حجوزات الأعضاء والحصص"/);
-  assert.match(screen, /salon: \\{ title: "حجوزات العملاء والخدمات"/);
-  assert.match(screen, /\\{isBookingSystem && <section className="erp-panel">/);
-  assert.match(screen, /حجز جديد/);
+  assert.ok(catalog.includes('key: "gym", name: "نظام إدارة الجيمات", target: "نظام إدارة الجيمات", pages: ["نظام إدارة الجيمات", "الحجوزات", ...common, "نقاط البيع"]'));
+  assert.ok(catalog.includes('key: "salon", name: "نظام إدارة صالونات الحلاقة", target: "نظام إدارة صالونات الحلاقة", pages: ["نظام إدارة صالونات الحلاقة", "الحجوزات", ...common, "نقاط البيع"]'));
+  assert.ok(catalog.includes('if (systemKey === "gym") return { "page:الحجوزات": "حجوزات الأعضاء" };'));
+  assert.ok(catalog.includes('if (systemKey === "salon") return { "page:الحجوزات": "حجوزات العملاء" };'));
+  assert.ok(screen.includes('"حجوزات الأعضاء": "custom-bookings"'));
+  assert.ok(screen.includes('"حجوزات العملاء": "custom-bookings"'));
+  assert.ok(screen.includes('gym: { title: "حجوزات الأعضاء والحصص"'));
+  assert.ok(screen.includes('salon: { title: "حجوزات العملاء والخدمات"'));
+  assert.ok(screen.includes('{isBookingSystem && <section className="erp-panel">'));
+  assert.ok(screen.includes('حجز جديد'));
 });
