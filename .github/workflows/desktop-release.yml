@@ -137,7 +137,13 @@ jobs:
           $env:PORTABLE_EXECUTABLE_DIR = (Resolve-Path -LiteralPath $unpackedDirectory).Path
           $env:RRR_PORTABLE_SMOKE_TEST = "1"
           $env:RRR_PORTABLE_SMOKE_RESULT = $resultFile
-          $process = Start-Process -FilePath $appExe.FullName -ArgumentList @("--rrr-smoke-test", "--rrr-smoke-result=$resultFile") -PassThru -NoNewWindow -Wait
+          $process = Start-Process -FilePath $appExe.FullName -ArgumentList @("--disable-gpu", "--disable-gpu-compositing", "--rrr-smoke-test", "--rrr-smoke-result=$resultFile") -PassThru -NoNewWindow
+          Wait-Process -Id $process.Id -Timeout 90 -ErrorAction SilentlyContinue
+          $process.Refresh()
+          if (-not $process.HasExited) {
+            Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+            throw "Packaged portable application smoke test timed out after 90 seconds. App: $($appExe.FullName)"
+          }
           if (-not (Test-Path $resultFile)) {
             throw "Packaged portable application did not write its smoke-test result. Exit code: $($process.ExitCode). App: $($appExe.FullName)"
           }
