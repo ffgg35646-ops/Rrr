@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   buildBookingCalendarWeek,
   buildRecurringBookingDates,
@@ -79,4 +80,14 @@ test("resource occupancy excludes holidays, non-working days and cancelled booki
   assert.equal(result[0].bookedMinutes, 60);
   assert.equal(result[0].availableMinutes, 840);
   assert.equal(result[0].occupancyPercent, 7.1);
+});
+
+
+test("domain-specific booking page labels resolve to the dedicated booking workspace", () => {
+  const screen = readFileSync(new URL("../components/business-systems-screen.tsx", import.meta.url), "utf8");
+  assert.match(screen, /"حجوزات المرضى":\s*"custom-bookings"/);
+  assert.match(screen, /"حجوزات الطلاب":\s*"custom-bookings"/);
+  assert.match(screen, /"حجوزات الملاعب":\s*"playgrounds"/);
+  assert.match(screen, /"معاينات العملاء":\s*"custom-bookings"/);
+  assert.match(screen, /systems\.find\(\(system\) => system\.key === bookingSystemAliases\[page\]\)/);
 });
