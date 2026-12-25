@@ -68,4 +68,8 @@ test("clinic bookings and subscriptions reuse existing sales customers and suppl
   assert.match(screen, /subscriptionPartyId/);
   assert.match(screen, /فتح سجل العملاء لإضافة المرضى/);
   assert.match(screen, /فتح سجل الموردين لإضافة الأطباء/);
+  assert.match(screen, /field.key === "resource" \? <select value=\{form.resourcePartyId \|\| ""\}/);
+  assert.match(screen, /baseRecord.resourcePartyId = clinicDoctor.id/);
+  assert.match(screen, /party.id === String\(form.resourcePartyId \|\| ""\) \|\| party.n === String\(form.resource \|\| ""\)/);
+
 });
