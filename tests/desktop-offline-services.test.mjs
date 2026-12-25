@@ -82,6 +82,21 @@ test("desktop log/error events and installed application version are exposed to 
   assert.match(settings, /DesktopPrinterSettings/);
 });
 
+test("backup screen exposes the running version and a manual update action while Windows auto-check remains enabled", () => {
+  const screen = read("components/local-backup-screen.tsx");
+  const main = read("desktop/main.cjs");
+  const preload = read("desktop/preload.cjs");
+  const updater = read("desktop/updater.cjs");
+  assert.match(screen, /currentVersion/);
+  assert.match(screen, /Update/);
+  assert.match(screen, /checkForUpdate/);
+  assert.match(screen, /window\.location\.reload\(\)/);
+  assert.match(main, /rrr:check-for-update/);
+  assert.match(preload, /checkForUpdate:/);
+  assert.match(updater, /options\.force === true/);
+  assert.match(main, /setInterval\(checkWindowsUpdates, 60 \* 60 \* 1000\)/);
+});
+
 test("offline Windows installer packages the local app bundle and native printing resources", () => {
   const desktop = JSON.parse(read("desktop/package.json"));
   const workflow = read(".github/workflows/desktop-release.yml");

@@ -20,6 +20,7 @@ contextBridge.exposeInMainWorld("rrrDesktop", {
   printRaw: (payload) => ipcRenderer.invoke("rrr:print:raw", payload || {}),
   openCashDrawer: (payload) => ipcRenderer.invoke("rrr:drawer:kick", payload || {}),
   getAppVersion: () => ipcRenderer.invoke("rrr:get-app-version"),
+  checkForUpdate: () => ipcRenderer.invoke("rrr:check-for-update"),
   getScaleStatus: () => ipcRenderer.invoke("rrr:scale:status"),
   getLogs: () => ipcRenderer.invoke("rrr:logs:list"),
   onLog: (callback) => subscribe("rrr:log", callback),

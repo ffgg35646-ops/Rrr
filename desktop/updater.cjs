@@ -141,6 +141,7 @@ function scheduleInstalledSetupUpdate(installerPath, executablePath) {
 let deferredReleaseTag = "";
 
 async function checkForWindowsUpdate(options = {}) {
+  if (options.force === true) deferredReleaseTag = "";
   const portableDirectory = process.env.PORTABLE_EXECUTABLE_DIR;
   const portableExecutable = process.env.PORTABLE_EXECUTABLE_FILE;
   const isPortable = Boolean(portableDirectory && portableExecutable && fs.existsSync(portableExecutable));
