@@ -119,27 +119,31 @@ async function inlineOrRemoveExternalImages(element: HTMLElement) {
     node.setAttribute("style", safeStyle);
   }));
 }
-async function renderElementToCanvas(element: HTMLElement, removeImageResources = false): Promise<HTMLCanvasElement> {
-  if (typeof window === "undefined" || typeof document === "undefined") {
-    throw new Error("إنشاء ملف PDF متاح من المتصفح فقط.");
-  }
-  await waitForImages(element);
-  if (document.fonts?.ready) await document.fonts.ready;
 
-  const rect = element.getBoundingClientRect();
-  const width = Math.ceil(Math.max(rect.width, element.scrollWidth));
-  const height = Math.ceil(Math.max(rect.height, element.scrollHeight));
-  if (width < 20 || height < 20) throw new Error("تعذر تجهيز معاينة الفاتورة للطباعة.");
-
-  const clone = element.cloneNode(true) as HTMLElement;
-  const sourceElements = [element, ...Array.from(element.querySelectorAll("*"))];
-  const cloneElements = [clone, ...Array.from(clone.querySelectorAll("*"))];
-  sourceElements.forEach((source, index) => {
-    const target = cloneElements[index];
-    if (target) applyComputedStyles(source, target);
+function removeUnsafeImageResources(element: HTMLElement) {
+  // A cloned canvas can carry its original origin-clean flag into the export.
+  // Remove every bitmap/media source in the last-resort, image-free PDF pass.
+  element.querySelectorAll("canvas, img, svg image, image, feImage, iframe, object, embed, video, audio, source, track").forEach((node) => node.remove());
+  element.querySelectorAll("style").forEach((node) => {
+    node.textContent = (node.textContent || "")
+      .replace(/@import[^;]+;?/gi, "")
+      .replace(/url\([^)]*\)/gi, "none");
   });
-  clone.style.setProperty("display", "block", "important");
-  clone.style.setProperty("width", width + "px", "important");
+  const styledNodes = [element, ...Array.from(element.querySelectorAll<HTMLElement>("[style]"))];
+  styledNodes.forEach((node) => {
+    const styleText = node.getAttribute("style") || "";
+    if (styleText) node.setAttribute("style", styleText.replace(/url\([^)]*\)/gi, "none"));
+  });
+  element.querySelectorAll("*").forEach((node) => {
+    for (const attribute of Array.from(node.attributes)) {
+      const name = attribute.name.toLowerCase();
+      const value = attribute.value.trim();
+      if (["src", "srcset", "poster", "background"].includes(name)) {
+        node.removeAttribute(attribute.name);
+        continue;
+      }
+      if ((name === "href" || name === "xlink:href") && !value.startsWith("#") && !value.startsWith("data:") && !value.startsWith("blob:")) {
+   if (removeImageResources) removeUnsafeImageResources(clone);operty("width", width + "px", "important");
   clone.style.setProperty("max-width", "none", "important");
   clone.style.setProperty("margin", "0", "important");
   clone.style.setProperty("box-sizing", "border-box", "important");
@@ -295,7 +299,7 @@ export async function createInvoicePdf(element: HTMLElement): Promise<Blob> {
     return await buildPdfFromCanvas(await renderElementToCanvas(element));
   } catch (error) {
     if (!isCanvasSecurityError(error)) throw error;
-    // Retry without bitmap/external image resources so a blocked CORS asset cannot stop invoice sharing.
+    // Retry with a strict image-free clone; this also strips nested canvases and CSS/SVG resource URLs.
     return buildPdfFromCanvas(await renderElementToCanvas(element, true));
   }
 }

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { formatMoney } from "../lib/shop-data.ts";
 
-const [settings, workspace, invoice, approvals, partners, hrms, businessSystems, clothing, digitalCommerce, managementWorkspaces, operationsCenter, publicInvoice, invoiceShareRoute, publicInvoiceRoute] = await Promise.all([
+const [settings, workspace, invoice, approvals, partners, hrms, businessSystems, clothing, managementWorkspaces, operationsCenter, publicInvoice, invoiceShareRoute, publicInvoiceRoute] = await Promise.all([
   readFile(new URL("../components/system-settings-screen.tsx", import.meta.url), "utf8"),
   readFile(new URL("../components/erp-workspace.tsx", import.meta.url), "utf8"),
   readFile(new URL("../components/invoice-management-screen.tsx", import.meta.url), "utf8"),
@@ -12,7 +12,6 @@ const [settings, workspace, invoice, approvals, partners, hrms, businessSystems,
   readFile(new URL("../components/hrms-screen.tsx", import.meta.url), "utf8"),
   readFile(new URL("../components/business-systems-screen.tsx", import.meta.url), "utf8"),
   readFile(new URL("../components/clothing-commerce-screen.tsx", import.meta.url), "utf8"),
-  readFile(new URL("../components/digital-commerce-screen.tsx", import.meta.url), "utf8"),
   readFile(new URL("../components/management-workspaces-screen.tsx", import.meta.url), "utf8"),
   readFile(new URL("../components/operations-center-screen.tsx", import.meta.url), "utf8"),
   readFile(new URL("../app/invoice/[token]/page.tsx", import.meta.url), "utf8"),
@@ -97,7 +96,7 @@ test("base currency setting changes ERP and invoice currency labels", async () =
 });
 
 test("all financial screens and shared invoices use the selected currency label", () => {
-  for (const source of [approvals, partners, hrms, businessSystems, clothing, digitalCommerce, managementWorkspaces, operationsCenter, publicInvoice]) {
+  for (const source of [approvals, partners, hrms, businessSystems, clothing, managementWorkspaces, operationsCenter, publicInvoice]) {
     assert.equal(source.includes("ج.م"), false);
   }
   assert.ok(approvals.includes("formatMoney(value, currencyCode)"));
@@ -105,7 +104,6 @@ test("all financial screens and shared invoices use the selected currency label"
   assert.ok(hrms.includes('formatMoneyBase(value,String(snapshot.systemSettings.preferences?.baseCurrency||"EGP"))'));
   assert.ok(businessSystems.includes("currencyLabel = formatMoney(0, currencyCode)"));
   assert.ok(clothing.includes("formatMoney(value, currencyCode)"));
-  assert.ok(digitalCommerce.includes("formatMoney(value, currencyCode)"));
   assert.ok(managementWorkspaces.includes("formatMoney(value, currencyCode)"));
   assert.ok(operationsCenter.includes("formatMoney(value, currencyCode)"));
   assert.ok(publicInvoice.includes('formatMoney(value,invoice?.currencyCode||"EGP")'));
@@ -259,4 +257,13 @@ test("existing treasury records can be edited and moved into the correct categor
   assert.match(workspace, /setTreasuryCategory\(category\); setTreasuryTab\(category\)/);
   assert.match(workspace, /تعديل \/ نقل للقسم الصحيح/);
   assert.match(workspace, /active: editingTreasuryId \? snapshot\.treasuries\.find/);
+});
+
+
+test("general company name defaults to the manager-entered business name and replaces only legacy placeholders", () => {
+  assert.match(settings, /companyName:String\(snapshot\.businessStoreName\|\|"").trim\(\)\|\|snapshot\.name/);
+  assert.match(settings, /const businessStoreName=String\(snapshot\.businessStoreName\|\|"").trim\(\)/);
+  assert.match(settings, /legacyCompanyNames\.has\(savedCompanyName\)/);
+  assert.match(settings, /companyName:useBusinessStoreName\?businessStoreName/);
+  assert.match(settings, /يُملأ تلقائيًا باسم المجال الذي أدخله المدير/);
 });

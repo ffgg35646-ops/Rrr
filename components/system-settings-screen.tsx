@@ -99,7 +99,7 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession,allo
  const get=<T,>(key:string,fallback:T):T=>(prefs[key]===undefined?fallback:prefs[key]) as T;
  const patch=(key:string,value:unknown)=>setPrefs(old=>({...old,[key]:value}));
  const defaults={
-  general:{companyName:snapshot.name||"REE لإدارة المحل",country:"جمهورية مصر العربية",city:"",governorate:"",businessRegistrationNumber:"",taxNumber:"",language:"العربية",timezone:"Africa/Cairo",logoDataUrl:"",showBusinessIdentityOnInvoices:false},
+  general:{companyName:String(snapshot.businessStoreName||"").trim()||snapshot.name||"السيستم",country:"جمهورية مصر العربية",city:"",governorate:"",businessRegistrationNumber:"",taxNumber:"",language:"العربية",timezone:"Africa/Cairo",logoDataUrl:"",showBusinessIdentityOnInvoices:false},
   sales:{allowEditInvoiceNo:false,allowEditSalesAccount:false,enableSalesResponsible:false,showCustomerPurchaseNumbers:false,allowEditPrice:true,enableMinimumSalePrice:false,allowBelowCostSale:false,groupSimilarProductsOnShortage:false,itemDiscount:false,invoiceDiscount:true,accountingDiscount:false,allowCreateProductInInvoice:false,enableSettlement:false,requireSellerOnSales:false},
   pos:{defaultPaymentMethod:"نقدي",allowedPaymentMethods:[] as string[],templateId:"",printAfterCreate:true,showInvoiceAfterCreate:false,showOnScreenKeypad:false,maxShortagePerSession:""},
   purchases:{allowEditPrice:true,itemDiscount:true,invoiceDiscount:true,requireApproval:false},
@@ -110,7 +110,12 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession,allo
   coding:{prefix:"INV",length:6,sequence:1},
   printer:{templateId:"",paperSize:"80mm حراري",orientation:"طولي"}
  };
- const general={...defaults.general,...asRecord(get("general",defaults.general))};
+ const savedGeneral=asRecord(get("general",defaults.general));
+ const savedCompanyName=String(savedGeneral.companyName||"").trim();
+ const businessStoreName=String(snapshot.businessStoreName||"").trim();
+ const legacyCompanyNames=new Set(["REE لإدارة المحل","السيستم",String(snapshot.name||"").trim()].filter(Boolean));
+ const useBusinessStoreName=Boolean(businessStoreName&&(!savedCompanyName||legacyCompanyNames.has(savedCompanyName)));
+ const general={...defaults.general,...savedGeneral,companyName:useBusinessStoreName?businessStoreName:(savedCompanyName||defaults.general.companyName)};
  const sales={...defaults.sales,...asRecord(get("sales",defaults.sales))};
  const pos={...defaults.pos,...asRecord(get("pos",defaults.pos))};
  const purchases={...defaults.purchases,...asRecord(get("purchases",defaults.purchases))};
@@ -211,7 +216,7 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession,allo
  return <div dir="rtl" style={{display:"grid",gap:16,color:"#344054",fontSize:13,minWidth:0,width:"100%"}}>
   <div style={{display:"flex",gap:7,flexWrap:"wrap",minWidth:0}}>{NAV.map(n=><button type="button" key={n.id} onClick={()=>setTab(n.id)} style={{...button,background:tab===n.id?"#3b3396":"#eef0f6",color:tab===n.id?"#fff":"#475467",padding:"8px 11px"}}>{n.label}</button>)}</div>
   {tab==="general"&&<section style={{...card,minWidth:0,width:"100%"}}><h2>الإعدادات العامة</h2><div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(min(100%,280px),320px))",justifyContent:"start",alignItems:"start",gridAutoRows:"minmax(min-content,auto)",gap:14,minWidth:0,width:"100%"}}>
-   <Field label="اسم الشركة / المؤسسة *"><input style={input} value={String(general.companyName)} onChange={e=>updateObject("general",general,"companyName",e.target.value)}/></Field>
+   <Field label="اسم الشركة / المؤسسة *"><input style={input} value={String(general.companyName)} onChange={e=>updateObject("general",general,"companyName",e.target.value)}/><small style={{color:"#667085"}}>يُملأ تلقائيًا باسم المجال الذي أدخله المدير عند إعداد النشاط، ويمكن تعديله من هنا.</small></Field>
    <div style={{gridColumn:"1 / -1",padding:"10px 12px",border:"1px solid #e1e6ef",borderRadius:9,background:"#f8f7fc"}}>
     <Toggle label="إظهار اسم النشاط والتخصص أعلى الفواتير" checked={general.showBusinessIdentityOnInvoices===true} onChange={v=>updateObject("general",general,"showBusinessIdentityOnInvoices",v)}/>
     <small style={{display:"block",color:"#667085",marginTop:3}}>عند التفعيل يظهر اسم النشاط والتخصص المسجلان عند اختيار المجال في رأس الفاتورة. عند إيقافه لا يظهران.</small>

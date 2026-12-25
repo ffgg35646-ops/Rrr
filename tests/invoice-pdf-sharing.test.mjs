@@ -59,7 +59,10 @@ test("PDF export retries a tainted canvas without unsafe image resources", () =>
   assert.match(pdfBuilder, /function isCanvasSecurityError/);
   assert.match(pdfBuilder, /name === "SecurityError"/);
   assert.match(pdfBuilder, /tainted canvases\?/i);
-  assert.match(pdfBuilder, /clone\.querySelectorAll\("img, svg image, image, feImage"\)/);
+  assert.match(pdfBuilder, /function removeUnsafeImageResources/);
+  assert.match(pdfBuilder, /querySelectorAll\("canvas, img/);
+  assert.match(pdfBuilder, /removeUnsafeImageResources\(clone\)/);
+  assert.match(pdfBuilder, /replace\(\/url/);
   assert.match(pdfBuilder, /renderElementToCanvas\(element, true\)/);
   assert.match(pdfBuilder, /if \(!isCanvasSecurityError\(error\)\) throw error/);
 });
