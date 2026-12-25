@@ -290,13 +290,9 @@ export default function LocalBackupScreen({ session }: Props) {
       <section style={{ background: "#fff5f5", border: "1px solid #f3c7c7", borderRadius: 13, padding: 18, display: "grid", gap: 10 }}>
         <div>
           <h3 style={{ margin: "0 0 6px", color: "#9b1c1c" }}>استعادة البيانات الافتراضية</h3>
-          <p style={{ margin: 0, color: "#7f3333", lineHeight: 1.9 }}>
-            حذف نهائي لبيانات المنشأة من الموقع والبرنامج، ثم إعادة البيانات إلى وضعها الافتراضي. يشمل ذلك البيانات المالية والمخزنية والموظفين والعملاء والموردين والإعدادات والسجلات والعمليات المعلقة.
-          </p>
+
         </div>
-        <p style={{ margin: 0, color: "#475569", lineHeight: 1.8 }}>
-          لا يتم حذف الاشتراك أو كود التفعيل أو ربط الأجهزة أو حساب المالك/المدير. يلزم اتصال الإنترنت لاستعادة الطرفين معًا.
-        </p>
+
         <div>
           <button type="button" disabled={busy} style={{ ...button, background: "#b42318", opacity: busy ? 0.6 : 1 }} onClick={() => void resetToDefaultData()}>
             {busy ? "جارٍ تنفيذ الاستعادة..." : "استعادة البيانات الافتراضية"}
@@ -305,16 +301,7 @@ export default function LocalBackupScreen({ session }: Props) {
       </section>
       )}
 
-      <section style={{ background: "#fff8e8", border: "1px solid #f0dfb5", borderRadius: 12, padding: 16, lineHeight: 1.9 }}>
-        <b>مهم قبل الاستعادة</b>
-        <ul style={{ margin: "8px 0 0", paddingRight: 20 }}>
-          <li>الاستعادة تستبدل لقطة البيانات المحلية وقائمة العمليات المنتظرة على هذا الجهاز.</li>
-          <li>لا تتضمن النسخة كلمات المرور أو حسابات مستخدمي Windows أو رموز ربط الأجهزة.</li>
-          <li>احتفظ بكلمة المرور؛ لا يمكن فك تشفير الملف بدونها.</li>
-          <li>بعد الاستعادة، راجع حالة المزامنة قبل تنفيذ عمليات مالية جديدة، خصوصًا عند الاستعادة على جهاز مختلف.</li>
-          <li>هذه نسخة محلية مشفرة وليست بديلًا عن النسخ الاحتياطي الدوري لقاعدة MongoDB على الخادم.</li>
-        </ul>
-      </section>
+
       <small style={{ color: "#7b8496" }}>الحساب الحالي: {session?.user?.username || "محلي"} · تستخدم AES-256-GCM مع اشتقاق مفتاح PBKDF2-SHA256.</small>
     </section>
   );
