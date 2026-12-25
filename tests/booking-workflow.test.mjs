@@ -118,6 +118,11 @@ test("booking sidebar entries open dedicated pages instead of one crowded tab st
   assert.ok(screen.includes('setActiveModule(selectedSystemKey ? (bookingNavigationModules[page] || "module-01") : "")'));
   assert.ok(screen.includes('{!isBookingSystem && <section className="erp-panel"><h2>أقسام النظام</h2>'));
   assert.ok(screen.includes('{isBookingSystem && activeModuleDef?.key === "module-01" && <section className="erp-panel">'));
+  assert.ok(screen.includes('<button type="button" className="erp-action primary" onClick={() => {'));
+  assert.equal(screen.includes('onNavigate("عملاء الحجوزات")'), false);
+  assert.equal(screen.includes('onNavigate("مقدمو الخدمة")'), false);
+  assert.equal(screen.includes('onNavigate("خدمات الحجوزات")'), false);
+
   assert.ok(app.includes('"الحجوزات": ["الحجوزات", "مواعيد الحجوزات"'));
   assert.ok(screen.includes('{isBookingSystem && bookingNavigationModules[page] && activeModuleDef ? bookingModuleLabel(activeModuleDef.key, activeModuleDef.label) : bookingPageTitle}'));
   assert.ok(screen.includes('<h2>{isBookingSystem ? bookingModuleLabel(activeModuleDef.key, activeModuleDef.label) : activeModuleDef.label}</h2>'));
