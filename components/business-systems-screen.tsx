@@ -1762,12 +1762,6 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
           setMessage("");
         }}>حجز جديد</button>
       </div>
-      <div className="erp-form-actions">
-        <button type="button" className="erp-action secondary" onClick={() => onNavigate("عملاء الحجوزات")}>١. إضافة {bookingProfile.customerLabel} ({(allData[dataSystemKey]?.["module-03"] || []).length})</button>
-        <button type="button" className="erp-action secondary" onClick={() => onNavigate("مقدمو الخدمة")}>٢. إضافة {bookingProfile.resourceLabel} ({(allData[dataSystemKey]?.["module-04"] || []).length})</button>
-        <button type="button" className="erp-action secondary" onClick={() => onNavigate("خدمات الحجوزات")}>٣. إضافة {bookingProfile.serviceLabel} ({(allData[dataSystemKey]?.["module-05"] || []).length})</button>
-        <button type="button" className="erp-action secondary" onClick={() => onNavigate("مواعيد الحجوزات")}>٤. عرض جدول المواعيد ({(allData[dataSystemKey]?.["module-06"] || []).length})</button>
-      </div>
     </section>}
     {activeModuleDef?.key === "module-01" && <section className="erp-panel">
       <h2>ملخص النشاط</h2>
