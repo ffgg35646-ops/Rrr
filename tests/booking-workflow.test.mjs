@@ -100,6 +100,28 @@ test("domain-specific booking page labels resolve to the dedicated booking works
 });
 
 
+test("booking sidebar entries open dedicated pages instead of one crowded tab strip", () => {
+  const screen = readFileSync(new URL("../components/business-systems-screen.tsx", import.meta.url), "utf8");
+  const app = readFileSync(new URL("../app/page.tsx", import.meta.url), "utf8");
+  const workspace = readFileSync(new URL("../components/erp-workspace.tsx", import.meta.url), "utf8");
+  assert.ok(screen.includes('"الحجوزات": "module-01"'));
+  assert.ok(screen.includes('"مواعيد الحجوزات": "module-06"'));
+  assert.ok(screen.includes('"عملاء الحجوزات": "module-03"'));
+  assert.ok(screen.includes('"مقدمو الخدمة": "module-04"'));
+  assert.ok(screen.includes('"خدمات الحجوزات": "module-05"'));
+  assert.ok(screen.includes('"باقات الحجوزات": "module-07"'));
+  assert.ok(screen.includes('"اشتراكات الحجوزات": "module-11"'));
+  assert.ok(screen.includes('"مدفوعات الحجوزات": "module-08"'));
+  assert.ok(screen.includes('"إلغاء واسترداد الحجوزات": "module-09"'));
+  assert.ok(screen.includes('"تقارير الحجوزات": "module-10"'));
+  assert.ok(screen.includes('"إعدادات الحجز": "module-02"'));
+  assert.ok(screen.includes('setActiveModule(selectedSystemKey ? (bookingNavigationModules[page] || "module-01") : "")'));
+  assert.ok(screen.includes('{!isBookingSystem && <section className="erp-panel"><h2>أقسام النظام</h2>'));
+  assert.ok(screen.includes('{isBookingSystem && activeModuleDef?.key === "module-01" && <section className="erp-panel">'));
+  assert.ok(app.includes('"الحجوزات": ["الحجوزات", "مواعيد الحجوزات"'));
+  assert.ok(workspace.includes('"اشتراكات الحجوزات"'));
+});
+
 test("supplier records inherit the selected branch partner list when none is chosen", () => {
   const workspace = readFileSync(new URL("../components/erp-workspace.tsx", import.meta.url), "utf8");
   assert.ok(workspace.includes('branchId: selectedBranchId || activeBranches[0]?.id || ""'));
