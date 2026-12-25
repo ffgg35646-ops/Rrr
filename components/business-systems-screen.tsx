@@ -256,7 +256,7 @@ const moduleFields: Record<string, Field[][]> = {
   ],
   "custom-bookings": [
     [],
-    [f("businessType","نوع النشاط"),f("customerLabel","مسمى العميل"),f("resourceLabel","مسمى المورد"),f("serviceLabel","مسمى الخدمة"),f("workStart","بداية العمل","time"),f("workEnd","نهاية العمل","time"),f("workingDays","أيام العمل"),f("holidays","الإجازات والتواريخ المغلقة","textarea"),f("depositPercent","نسبة العربون الافتراضية","number"),f("cancellationPolicy","سياسة الإلغاء والاسترداد","textarea"),f("cancellationHours","أقل مهلة للإلغاء بالساعات","number"),f("refundPercent","نسبة استرداد الإلغاء (%)","number"),f("noShowRefundPercent","نسبة استرداد عدم الحضور (%)","number"),f("slotBuffer","فاصل بين المواعيد بالدقائق","number")],
+    [f("businessType","نوع النشاط"),f("customerLabel","مسمى العميل"),f("serviceLabel","مسمى الخدمة"),f("workStart","بداية العمل","time"),f("workEnd","نهاية العمل","time"),f("workingDays","أيام العمل"),f("holidays","الإجازات والتواريخ المغلقة","textarea"),f("depositPercent","نسبة العربون الافتراضية","number"),f("cancellationPolicy","سياسة الإلغاء والاسترداد","textarea"),f("cancellationHours","أقل مهلة للإلغاء بالساعات","number"),f("refundPercent","نسبة استرداد الإلغاء (%)","number"),f("noShowRefundPercent","نسبة استرداد عدم الحضور (%)","number"),f("slotBuffer","فاصل بين المواعيد بالدقائق","number")],
     [f("branchId","الفرع","select"),f("customerNo","كود العميل"),f("name","اسم العميل"),f("phone","الهاتف","tel"),f("email","البريد الإلكتروني","email"),f("address","العنوان"),f("notes","ملاحظات","textarea"),f("customFields","حقول إضافية حسب النشاط","textarea"),f("status","الحالة","select",["نشط","موقوف"])],
     [f("branchId","الفرع","select"),f("resourceNo","كود مقدم الخدمة"),f("name","اسم مقدم الخدمة"),f("kind","نوع مقدم الخدمة"),f("phone","الهاتف","tel"),f("seller","البائع المسؤول عن العمولة"),f("capacity","السعة المتاحة","number"),f("workingDays","أيام العمل"),f("workStart","بداية الدوام","time"),f("workEnd","نهاية الدوام","time"),f("breaks","فترات الراحة (كل فترة HH:MM-HH:MM)","textarea"),f("status","الحالة","select",["نشط","موقوف"])],
     [f("branchId","الفرع","select"),f("serviceCode","كود الخدمة"),f("name","اسم الخدمة"),f("category","التصنيف"),f("duration","المدة بالدقائق","number"),f("price","السعر","number"),f("capacity","السعة لكل موعد","number"),f("depositRequired","يتطلب عربون","select",["نعم","لا"]),f("depositPercent","نسبة العربون","number"),f("resourceKind","نوع مقدم الخدمة المطلوب"),f("status","الحالة","select",["متاحة","موقوفة"])],
@@ -494,7 +494,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
   const bookingSettings = isBookingSystem ? {
     ...storedBookingSettings,
     customerLabel: storedBookingSettings.customerLabel || bookingProfile.customerLabel,
-    resourceLabel: activeBookingDomain === "custom" ? (storedBookingSettings.resourceLabel || bookingProfile.resourceLabel) : bookingProfile.resourceLabel,
+    resourceLabel: bookingProfile.resourceLabel,
     serviceLabel: storedBookingSettings.serviceLabel || bookingProfile.serviceLabel
   } : storedBookingSettings;
   const baseActiveFields = selected && moduleIndex >= 0 ? (moduleFields[dataSystemKey]?.[moduleIndex] || selected.fields) : [];
@@ -871,16 +871,16 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
       if (configuredDays.some((day) => !allowedDays.includes(day))) { setMessage("أيام العمل يجب أن تكون أسماء أيام الأسبوع أو أرقامًا من صفر إلى ستة."); return; }
     }
     if (isBookingSystem && activeModuleDef.key === "module-04") {
-      if (Number(form.capacity || 0) < 1) { setMessage("سعة المورد يجب أن تكون واحدًا على الأقل."); return; }
+      if (Number(form.capacity || 0) < 1) { setMessage(`سعة ${bookingSettings.resourceLabel} يجب أن تكون واحدًا على الأقل.`); return; }
       const start = String(form.workStart || "00:00"), end = String(form.workEnd || "23:59");
       const toMinutes = (value: string) => { const match = value.match(/^(\d{2}):(\d{2})$/); return match && Number(match[1]) <= 23 && Number(match[2]) <= 59 ? Number(match[1]) * 60 + Number(match[2]) : -1; };
-      if (toMinutes(start) < 0 || toMinutes(end) < 0 || toMinutes(start) >= toMinutes(end)) { setMessage("حدد ساعات عمل صحيحة للمورد أو مقدم الخدمة."); return; }
+      if (toMinutes(start) < 0 || toMinutes(end) < 0 || toMinutes(start) >= toMinutes(end)) { setMessage(`حدد ساعات عمل صحيحة لـ${bookingSettings.resourceLabel}.`); return; }
       const breaks = String(form.breaks || "").split(/[،,\n]+/).map((value) => value.trim()).filter(Boolean);
       const parseTime = (value: string) => { const match = value.match(/^(\d{2}):(\d{2})$/); return match && Number(match[1]) <= 23 && Number(match[2]) <= 59 ? Number(match[1]) * 60 + Number(match[2]) : -1; };
-      if (breaks.some((period) => { const match = period.match(/^(\d{2}:\d{2})\s*-\s*(\d{2}:\d{2})$/); return !match || parseTime(match[1]) < 0 || parseTime(match[2]) <= parseTime(match[1]) || parseTime(match[1]) < toMinutes(start) || parseTime(match[2]) > toMinutes(end); })) { setMessage("اكتب فترات الراحة بصيغة HH:MM-HH:MM داخل ساعات عمل المورد."); return; }
+      if (breaks.some((period) => { const match = period.match(/^(\d{2}:\d{2})\s*-\s*(\d{2}:\d{2})$/); return !match || parseTime(match[1]) < 0 || parseTime(match[2]) <= parseTime(match[1]) || parseTime(match[1]) < toMinutes(start) || parseTime(match[2]) > toMinutes(end); })) { setMessage(`اكتب فترات الراحة بصيغة HH:MM-HH:MM داخل ساعات عمل ${bookingSettings.resourceLabel}.`); return; }
       const allowedDays = ["الأحد","الإثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت","0","1","2","3","4","5","6"];
       const configuredDays = String(form.workingDays || "").split(/[،,\s\n]+/).map((value) => value.trim()).filter(Boolean);
-      if (configuredDays.some((day) => !allowedDays.includes(day))) { setMessage("أيام عمل المورد يجب أن تكون أسماء أيام الأسبوع أو أرقامًا من صفر إلى ستة."); return; }
+      if (configuredDays.some((day) => !allowedDays.includes(day))) { setMessage(`أيام عمل ${bookingSettings.resourceLabel} يجب أن تكون أسماء أيام الأسبوع أو أرقامًا من صفر إلى ستة.`); return; }
     }
     if (isBookingSystem && activeModuleDef.key === "module-05") {
       if (Number(form.duration || 0) <= 0 || Number(form.price || 0) <= 0 || Number(form.capacity || 0) < 1) { setMessage("مدة الخدمة وسعرها يجب أن يكونا أكبر من صفر، والسعة واحدًا على الأقل."); return; }
