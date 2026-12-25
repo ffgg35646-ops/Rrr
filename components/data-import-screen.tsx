@@ -252,7 +252,7 @@ export default function DataImportScreen({ snapshot, onCommit }: Props) {
         </label>
         <div style={{background:"#f5f1fa",border:"1px solid #e9e1f2",borderRadius:9,padding:12,lineHeight:1.8,fontSize:12}}>
           <b>الأعمدة المدعومة:</b><div dir="ltr" style={{textAlign:"left",color:"#684d8a",marginTop:4}}>{kind==="items"?"code, name, barcode, category, unit, cost, price, min, stock":"name, phone, email, code, balance"}</div>
-          <div style={{color:"#756783",marginTop:5}}>يمكن استخدام أسماء الأعمدة العربية أو الإنجليزية. تُراجع البيانات كلها قبل حفظ الدفعة.</div>
+          
         </div>
         {fileName&&<div style={{fontSize:13}}>الملف المحدد: <b>{fileName}</b></div>}
         {message&&<div role="status" style={{background:"#f1f8f5",border:"1px solid #d8eee1",padding:11,borderRadius:8,color:"#176b48",fontSize:13}}>{message}</div>}
