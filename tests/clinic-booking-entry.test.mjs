@@ -132,3 +132,13 @@ test("booking and package invoices preserve discounts and add-on items as normal
   assert.match(screen, /إضافات على فاتورة الباقة/);
   assert.match(screen, /الإجمالي بعد الخصم والإضافات/);
 });
+
+test("booking providers and purchasing suppliers use the same supplier master", () => {
+  const screen = read("../components/business-systems-screen.tsx");
+  assert.match(screen, /const clinicDoctorDirectoryRows: RecordRow\[\] = isBookingSystem/);
+  assert.match(screen, /snapshot\.parties\.filter\(\(party\) => party\.c === 0/);
+  assert.match(screen, /isBookingSystem && activeModuleDef\.key === "module-04"/);
+  assert.match(screen, /baseRecord\.resourcePartyId = supplierId/);
+  assert.match(screen, /party: \{[\s\S]*?c: 0,[\s\S]*?branchId/);
+  assert.match(screen, /String\(item\.resourcePartyId \|\| item\.partyId \|\| ""\)/);
+});
