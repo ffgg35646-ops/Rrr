@@ -21,7 +21,7 @@ type ShopStateRecord = Document & { _id: string; version?: number; snapshot?: un
 type ShopEventRecord = Document & { _id: string; type?: string; baseVersion?: number | null; createdAt?: Date; sequence?: number; deviceId?: string; actorUsername?: string; actorRole?: string; side?: string; operation?: ShopOperation };
 
 type SyncSide = "web" | "windows";
-type SyncPurpose = "manual" | "automatic" | "passive-upload" | "passive-pull";
+type SyncPurpose = "manual" | "automatic" | "passive-upload" | "passive-pull" | "account-save";
 type SyncModeDbRecord = Document & {
   _id: string;
   mode?: string;
@@ -106,9 +106,13 @@ async function accessForIdentity(identity: Awaited<ReturnType<typeof authorized>
 
 async function enforceSyncPurpose(storeId: string, side: SyncSide, clientId: string, request: Request, fallback: SyncPurpose = "manual") {
   const purposeValue = request.headers.get("x-rrr-sync-purpose") || fallback;
-  const purpose = (["manual", "automatic", "passive-upload", "passive-pull"] as string[]).includes(purposeValue)
+  const purpose = (["manual", "automatic", "passive-upload", "passive-pull", "account-save"] as string[]).includes(purposeValue)
     ? purposeValue as SyncPurpose
     : fallback;
+  // Browser-account persistence is separate from transferring a complete
+  // snapshot to the paired Windows installation. Only authenticated web
+  // sessions may append their own operations through this purpose.
+  if (purpose === "account-save") return side === "web" ? null : "حفظ بيانات الحساب عبر المتصفح غير متاح لهذا الجهاز.";
   const record = await (await getDb()).collection<SyncModeDbRecord>("sync_modes").findOne({ _id: storeId });
   const mode = record?.mode || "manual";
   const ownerSide = record?.ownerSide || (mode === "auto-web" ? "web" : mode === "auto-windows" ? "windows" : null);
@@ -166,6 +170,34 @@ async function ensureState(storeId: string, legacyOwner = false) {
   return states;
 }
 
+
+function snapshotHasBusinessData(snapshot: ShopSnapshot) {
+  const defaults = createDefaultSnapshot();
+  if (snapshot.name !== defaults.name ||
+      JSON.stringify(snapshot.branches) !== JSON.stringify(defaults.branches) ||
+      JSON.stringify(snapshot.financeAccounts) !== JSON.stringify(defaults.financeAccounts) ||
+      JSON.stringify(snapshot.treasuries) !== JSON.stringify(defaults.treasuries) ||
+      JSON.stringify(snapshot.systemSettings) !== JSON.stringify(defaults.systemSettings)) return true;
+  const arrays = [
+    snapshot.categories, snapshot.stockRequests, snapshot.items, snapshot.docs, snapshot.invoiceDrafts,
+    snapshot.quotes, snapshot.crmLeads, snapshot.projects, snapshot.projectTasks, snapshot.cashierShifts,
+    snapshot.deliveryOrders, snapshot.clothingPromotions, snapshot.capitalMovements, snapshot.approvals,
+    snapshot.purchaseOrders, snapshot.journalEntries, snapshot.vouchers, snapshot.ledger, snapshot.checks,
+    snapshot.matches, snapshot.stockLog, snapshot.partyLog, snapshot.expenses, snapshot.moves, snapshot.users,
+    snapshot.notes, snapshot.sellers, snapshot.businessPartners, snapshot.partnerMovements, snapshot.openedBranches,
+    snapshot.counts, snapshot.transactions
+  ];
+  if (arrays.some(rows => Array.isArray(rows) && rows.length > 0)) return true;
+  if (snapshot.parties.length > 2 || snapshot.branches.length > 1) return true;
+  if (snapshot.balances.some(value => Number(value || 0) !== 0) ||
+      snapshot.week.some(value => Number(value || 0) !== 0) ||
+      Number(snapshot.buy || 0) !== 0 || Number(snapshot.exp || 0) !== 0) return true;
+  if (Object.values(snapshot.hrms || {}).some(rows => Array.isArray(rows) && rows.length > 0)) return true;
+  if (Object.values(snapshot.businessSystems || {}).some(modules =>
+    Object.values(modules || {}).some(rows => Array.isArray(rows) && rows.length > 0)
+  )) return true;
+  return Boolean(snapshot.businessDomainKey || snapshot.businessStoreName || snapshot.businessSpecialization);
+}
 
 async function readSnapshot(storeId: string, legacyOwner = false): Promise<ShopSnapshot> {
   const states = await ensureState(storeId, legacyOwner);
@@ -268,6 +300,10 @@ export async function GET(request: Request) {
     if (url.searchParams.get("bootstrap") === "1" || !url.searchParams.has("since")) {
       const snapshot = await readSnapshot(storeId, identity.legacyOwner);
       const snapshotSizeBytes = bsonDocumentByteLength(state || { _id: storeId, version: snapshot.version, snapshot });
+      const hasCloudActivity = Number(state?.version || 1) > 1 || Boolean(state?.migratedFromLegacy) ||
+        snapshotHasBusinessData(snapshot) || Boolean(
+          await db.collection<ShopEventRecord>("shop_events").findOne({ tenantId: storeId }, { projection: { _id: 1 } })
+        );
       const fullSnapshot = url.searchParams.get("full") === "1";
       if (fullSnapshot && !access.privileged) {
         return NextResponse.json({ error: "استلام النسخة الكاملة متاح للمالك أو المدير فقط." }, { status: 403 });
@@ -278,6 +314,7 @@ export async function GET(request: Request) {
         snapshot: restrictSnapshotForAccess(fullSnapshot ? snapshot : personalSnapshot, access),
         cursor,
         dataResetVersion,
+        hasCloudActivity,
         ...(access.privileged ? {
           snapshotSizeBytes,
           snapshotWarning: snapshotSizeBytes >= SYNC_REQUEST_WARNING_BYTES,
@@ -380,7 +417,7 @@ export async function POST(request: Request) {
     if (!parsedSyncBody || typeof parsedSyncBody !== "object" || Array.isArray(parsedSyncBody)) {
       return NextResponse.json({ error: "بيانات المزامنة يجب أن تكون كائن JSON صالحًا." }, { status: 400 });
     }
-    const body = parsedSyncBody as { mode?: string; snapshot?: Partial<ShopSnapshot>; ops?: ShopOperation[]; deviceId?: string; baseCursor?: number; dataResetVersion?: number; staffUsers?: Array<Record<string, unknown>> };
+    const body = parsedSyncBody as { mode?: string; snapshot?: Partial<ShopSnapshot>; ops?: ShopOperation[]; deviceId?: string; baseCursor?: number; dataResetVersion?: number; staffUsers?: Array<Record<string, unknown>>; onlyIfEmpty?: boolean };
     const deviceId = String(body.deviceId || identity.deviceId || "unknown-device").slice(0, 120);
     // The web account license ID is not the browser local client ID.
     // Web identity is already authenticated and tenant-scoped by its session;
@@ -407,6 +444,7 @@ export async function POST(request: Request) {
     // leave a partially replaced database.
     if (body.mode === "replace") {
       if (!access.privileged) return NextResponse.json({ error: "استبدال بيانات المنشأة بالكامل متاح للمالك أو المدير فقط." }, { status: 403 });
+      if (body.onlyIfEmpty && identity.side !== "web") return NextResponse.json({ error: "تهيئة بيانات حساب المتصفح متاحة من جلسة الويب فقط." }, { status: 403 });
       const incoming = body.snapshot;
       const snapshotArrays = [
         "balances", "week", "branches", "categories", "stockRequests", "items", "parties",
@@ -442,6 +480,13 @@ export async function POST(request: Request) {
       if (typeof incoming?.businessDomainName === "string") normalized.businessDomainName = incoming.businessDomainName.trim().slice(0, 120);
       const current = await states.findOne({ _id: storeId });
       const currentVersion = Number(current?.version || 1);
+      if (body.onlyIfEmpty) {
+        const existingActivity = await db.collection<ShopEventRecord>("shop_events").findOne({ tenantId: storeId }, { projection: { _id: 1 } });
+        const existingSnapshot = normaliseSnapshot(current?.snapshot || current);
+        if (currentVersion > 1 || current?.migratedFromLegacy || existingActivity || snapshotHasBusinessData(existingSnapshot)) {
+          return NextResponse.json({ error: "بيانات الحساب موجودة بالفعل على السحابة؛ لم يتم استبدالها.", alreadyInitialized: true }, { status: 409 });
+        }
+      }
       const incomingVersion = Number(incoming?.version || 0);
       const baseCursor = Number.isFinite(Number(body.baseCursor)) ? Math.max(0, Number(body.baseCursor)) : incomingVersion;
       const resetMarker = await db.collection<{ _id: string; version?: number }>("data_reset_markers").findOne({ _id: storeId });
@@ -569,6 +614,7 @@ export async function POST(request: Request) {
       }
       const client = await getMongoClient();
       const replacementSession = client.startSession();
+      let initializationLostRace = false;
       try {
         await replacementSession.withTransaction(async () => {
           const result = await states.updateOne(
@@ -576,7 +622,10 @@ export async function POST(request: Request) {
             { $set: { snapshot: normalized, version: nextVersion, updatedAt: new Date() } },
             { session: replacementSession }
           );
-          if (result.modifiedCount !== 1) throw new Error("تغيرت البيانات من الطرف الآخر أثناء الاستبدال. أعد طلب المزامنة.");
+          if (result.modifiedCount !== 1) {
+            if (body.onlyIfEmpty) { initializationLostRace = true; return; }
+            throw new Error("تغيرت البيانات من الطرف الآخر أثناء الاستبدال. أعد طلب المزامنة.");
+          }
           if (preparedStaffUsers !== null) {
             const staffCollection = db.collection("users");
             if (preparedStaffUsers.length) {
@@ -611,6 +660,9 @@ export async function POST(request: Request) {
         });
       } finally {
         await replacementSession.endSession();
+      }
+      if (initializationLostRace) {
+        return NextResponse.json({ error: "تم حفظ بيانات الحساب من متصفح آخر أثناء التهيئة؛ لم يتم استبدالها.", alreadyInitialized: true }, { status: 409 });
       }
       const storedSize = bsonDocumentByteLength(nextRecord);
       return NextResponse.json({
