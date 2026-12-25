@@ -309,7 +309,7 @@ export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
     const saved = savedSystems.find((entry) => entry && typeof entry === "object" && String((entry as PlatformSystem).key) === item.key) as Partial<PlatformSystem> | undefined;
     const allowedSpecializedPageIds = item.pageIds.filter((id) => pages.some((page) => page.id === id && page.group === "الأنظمة المتخصصة"));
     const requestedPageIds = Array.isArray(saved?.pageIds) ? saved.pageIds : item.pageIds;
-    const bookingPageIds = requestedPageIds.includes("page:الحجوزات") ? BOOKING_PAGE_TARGETS.map(idForPage) : [];
+    const bookingPageIds = requestedPageIds.includes("page:الحجوزات") || ["restaurant", "cafe"].includes(item.key) ? BOOKING_PAGE_TARGETS.map(idForPage) : [];
     const pageIds = normaliseAssignedPageIds([...requestedPageIds.filter((id) => id !== "page:المنيو الإلكتروني"), ...bookingPageIds], allowedSpecializedPageIds);
     const identityLabels = defaultBusinessIdentityLabels(item.key);
     const pageLabels = { ...(item.pageLabels || {}), ...normalisePageLabels(saved?.pageLabels, pageIds, pages) };
