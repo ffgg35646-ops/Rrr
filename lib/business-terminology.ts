@@ -123,6 +123,19 @@ const DOMAIN_PAGE_LABELS_BY_DOMAIN: Record<string, DomainPageLabels> = {
   "other-business": { invoiceEntry: "إضافة فاتورة جديدة", salesReturns: "مرتجعات المبيعات", inventory: "حركة المخزون والأرصدة" }
 };
 
+const DOMAIN_PROVIDER_NAVIGATION_LABELS: Record<string, string> = {
+  clinic: "الأطباء",
+  restaurant: "الشيفات",
+  gym: "المدربون",
+  teachers: "المدرسون",
+  salon: "الحلاقون",
+  "law-office": "المحامون",
+  "flight-booking": "شركات الطيران",
+  "driving-school": "المدربون",
+  playgrounds: "الملاعب",
+  "real-estate": "مندوبو المعاينة"
+};
+
 export function getBusinessNavigationLabel(domainKey: string, pageTarget: string, defaultLabel: string): string {
   const terms = getBusinessTerminology(domainKey);
   const pageLabels = DOMAIN_PAGE_LABELS_BY_DOMAIN[domainKey] || DOMAIN_PAGE_LABELS_BY_DOMAIN["other-business"];
@@ -132,6 +145,7 @@ export function getBusinessNavigationLabel(domainKey: string, pageTarget: string
     case "مرتجع مبيعات": return pageLabels.salesReturns;
     case "نقاط البيع": return terms.pointOfSale || defaultLabel;
     case "العملاء": return terms.customersScreen;
+    case "الموردون": return DOMAIN_PROVIDER_NAVIGATION_LABELS[domainKey] || defaultLabel || "الموردون";
     case "المنتجات": return terms.productsScreen;
     case "المخزون": return pageLabels.inventory;
     case "الورديات": return terms.shiftsScreen;
