@@ -2304,7 +2304,9 @@ export default function HomePage() {
   const activeDomainTerminology = getBusinessTerminologyOverrides(auth.user.businessDomainKey || "other-business");
   const activeBusinessDomainKey = auth.user.businessDomainKey || "other-business";
   const pageLabelForActiveDomain = (pageId: string, defaultLabel: string, pageTarget = defaultLabel) =>
-    activeDomainPageLabels[pageId]?.trim() || getBusinessNavigationLabel(activeBusinessDomainKey, pageTarget, defaultLabel);
+    pageTarget === "الموردون"
+      ? getBusinessNavigationLabel(activeBusinessDomainKey, pageTarget, defaultLabel)
+      : activeDomainPageLabels[pageId]?.trim() || getBusinessNavigationLabel(activeBusinessDomainKey, pageTarget, defaultLabel);
   const rawDomainPageIds = pagesForDomain(platformCatalog, auth.user.businessDomainKey || "", auth.user.businessDomainName || "");
   const pageAliases: Record<string, string[]> = {
     "المزامنة": ["مركز المزامنة", "ربط الجهاز والمزامنة"],
