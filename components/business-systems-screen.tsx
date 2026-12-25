@@ -1762,7 +1762,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     if (!Number.isFinite(price) || price <= 0 || sessions <= 0) { setMessage("تأكد من سعر الباقة وعدد جلساتها."); return; }
     setBusy(true); setMessage("");
     try {
-      const branchId = isPartyDirectoryBooking ? selectedBookingBranchId : String(snapshot.branches.find((branch) => branch.primary && !branch.off)?.id || snapshot.branches.find((branch) => !branch.off)?.id || "");
+      const branchId = selectedBookingBranchId || String(snapshot.branches.find((branch) => branch.primary && !branch.off)?.id || snapshot.branches.find((branch) => !branch.off)?.id || "");
       const clinicSubscriptionPatient = isBookingSystem ? clinicPatientParties.find((party) => party.id === subscriptionPartyId && isPartyAvailableInBranch(snapshot, party as Party, branchId)) : undefined;
       if (isBookingSystem && !clinicSubscriptionPatient) throw new Error(`اختر ${bookingProfile.customerLabel} من قائمة العملاء أو أضف عميلًا جديدًا.`);
       const customerName = clinicSubscriptionPatient?.n || customer;
@@ -2361,13 +2361,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
         {!bookingPaymentTreasuries.length && <p className="erp-message">لا توجد خزينة أو حساب نشط يسمح بالاستلام في فرع هذا الحجز. أضف الحساب من إعدادات الخزينة أولًا.</p>}
         <div className="erp-form-actions"><button type="button" className="erp-action secondary" disabled={busy} onClick={() => setBookingPaymentTarget(null)}>إلغاء</button><button type="button" className="erp-action primary" disabled={busy || !bookingPaymentTreasuries.length} onClick={() => void submitBookingPayment()}>تسجيل سند القبض</button></div>
       </ErpModal>}
-      {bookingCustomerCreateOpen && <ErpModal title={"إضافة " + bookingProfile.customerLabel + " جديد"} description="سيُحفظ الحساب في قائمة العملاء المشتركة ويظهر في المبيعات وجميع صفحات الحجوزات." onClose={() => { if (!busy) setBookingCustomerCreateOpen(false); }}>
-        <div className="erp-form-grid">
-          <label className="erp-field"><span>اسم العميل / الفريق</span><input autoFocus value={bookingCustomerCreateName} onChange={(event) => setBookingCustomerCreateName(event.target.value)} /></label>
-          <label className="erp-field"><span>رقم الهاتف</span><input type="tel" value={bookingCustomerCreatePhone} onChange={(event) => setBookingCustomerCreatePhone(event.target.value)} /></label>
-        </div>
-        <div className="erp-form-actions"><button type="button" className="erp-action secondary" disabled={busy} onClick={() => setBookingCustomerCreateOpen(false)}>إلغاء</button><button type="button" className="erp-action primary" disabled={busy || !bookingCustomerCreateName.trim()} onClick={() => void saveBookingNewCustomer()}>حفظ واختيار العميل</button></div>
-      </ErpModal>}
+
       {subscriptionPackageTarget && <ErpModal title="بيع باقة وإنشاء اشتراك" description={isPartyDirectoryBooking ? "اختر مريضًا مسجلًا في صفحة العملاء لربط الاشتراك والفاتورة بحسابه الحالي." : "يُنشأ حساب عميل وفاتورة بيع واشتراك بعدد الجلسات المحدد في تعريف الباقة."} onClose={() => { if (!busy) setSubscriptionPackageTarget(null); }} wide>
         <div className="erp-form-grid">
           <label className="erp-field"><span>الباقة</span><input value={String(subscriptionPackageTarget.name || "")} readOnly /></label>
@@ -2487,6 +2481,13 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
           <footer className="biz-certificate-footer"><div><b>جهة الإصدار</b><p>{String(certificateToPrint.issuedBy || "—")}</p></div><div><b>التوقيع والختم</b><p>________________________</p></div></footer>
         </article>
       </section>}
+      {bookingCustomerCreateOpen && <ErpModal title={"إضافة " + bookingProfile.customerLabel + " جديد"} description="سيُحفظ الحساب في قائمة العملاء المشتركة ويظهر في المبيعات وجميع صفحات الحجوزات." onClose={() => { if (!busy) setBookingCustomerCreateOpen(false); }}>
+        <div className="erp-form-grid">
+          <label className="erp-field"><span>اسم العميل / الفريق</span><input autoFocus value={bookingCustomerCreateName} onChange={(event) => setBookingCustomerCreateName(event.target.value)} /></label>
+          <label className="erp-field"><span>رقم الهاتف</span><input type="tel" value={bookingCustomerCreatePhone} onChange={(event) => setBookingCustomerCreatePhone(event.target.value)} /></label>
+        </div>
+        <div className="erp-form-actions"><button type="button" className="erp-action secondary" disabled={busy} onClick={() => setBookingCustomerCreateOpen(false)}>إلغاء</button><button type="button" className="erp-action primary" disabled={busy || !bookingCustomerCreateName.trim()} onClick={() => void saveBookingNewCustomer()}>حفظ واختيار العميل</button></div>
+      </ErpModal>}
       <p className="erp-muted">عدد السجلات: {filteredRows.length} · الحفظ محلي أولًا ثم المزامنة عند توفر الاتصال.</p>
     </section>}
     {!activeModuleDef && <section className="erp-panel"><h2>ابدأ باختيار قسم</h2><p className="erp-muted">اختر أحد الأقسام بالأعلى لعرض السجلات وإضافة البيانات وتعديلها وحذفها.</p></section>}
