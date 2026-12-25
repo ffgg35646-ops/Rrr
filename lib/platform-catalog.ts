@@ -77,7 +77,6 @@ export const DEFAULT_PLATFORM_APPEARANCE: PlatformAppearance = {
 export const PAGE_GROUPS: Record<string, string[]> = {
   "المبيعات": ["المبيعات", "مرتجع مبيعات", "عروض الأسعار", "العملاء", "إضافة عملية دفع عميل", "نقاط البيع"],
   "الشحن": ["نظام إدارة الشحن"],
-  "إدارة المنيو الإلكتروني": ["المنيو الإلكتروني"],
   "المشتريات": ["المشتريات", "مرتجع مشتريات", "إضافة طلب شراء", "الموردون", "مدفوعات الموردين"],
   "المخزون والمنتجات": ["المخزون", "المنتجات", "تحويلات بين الفروع", "مخزون أول المدة", "الجرد", "تسوية سريعة", "التوالف والهالك", "ملصقات الباركود"],
   "الخزينة والمالية": ["المالية والمحاسبة", "الورديات", "الخزينة", "البنوك", "المحافظ", "المصروفات والإيرادات", "الحسابات", "كشف حساب تفصيلي", "الرصيد الافتتاحي", "الشيكات", "تقارير البنوك", "المطابقة البنكية", "التحويلات المالية", "الشركاء"],
@@ -92,7 +91,7 @@ const idForPage = (page: string) => "page:" + page;
 /** Unique page IDs from the common ERP groups (sales through system administration). */
 export const SHARED_BUSINESS_PAGE_IDS = [...new Set(
   Object.entries(PAGE_GROUPS)
-    .filter(([group]) => group !== "الأنظمة المتخصصة" && group !== "إدارة المنيو الإلكتروني")
+    .filter(([group]) => group !== "الأنظمة المتخصصة")
     .flatMap(([, groupPages]) => groupPages.map(idForPage))
 )];
 
@@ -112,8 +111,8 @@ const pageEntries: PlatformPage[] = Object.entries(PAGE_GROUPS).flatMap(([group,
 const common = ["المبيعات", "المخزون", "المنتجات", "العملاء", "الموردون", "مدفوعات الموردين", "مركز التقارير"];
 const systemDefinitions: Array<{ key: string; name: string; target: string; pages: string[] }> = [
   { key: "cashier", name: "نظام الكاشير", target: "نظام الكاشير", pages: ["نظام الكاشير", "نقاط البيع", "الورديات", "المخزون", "المنتجات", "المبيعات", "مركز التقارير"] },
-  { key: "restaurant", name: "نظام إدارة المطاعم", target: "نظام إدارة المطاعم", pages: ["نظام إدارة المطاعم", "المنيو الإلكتروني", "نقاط البيع", "الورديات", "المخزون", "المنتجات", "المشتريات", "العملاء", "الخزينة", "المصروفات والإيرادات", "مركز التقارير"] },
-  { key: "cafe", name: "مجال الكافيه", target: "نظام إدارة المطاعم", pages: ["نظام إدارة المطاعم", "المنيو الإلكتروني", "نقاط البيع", "الورديات", "المخزون", "المنتجات", "المشتريات", "العملاء", "الخزينة", "المصروفات والإيرادات", "مركز التقارير"] },
+  { key: "restaurant", name: "نظام إدارة المطاعم", target: "نظام إدارة المطاعم", pages: ["نظام إدارة المطاعم", "نقاط البيع", "الورديات", "المخزون", "المنتجات", "المشتريات", "العملاء", "الخزينة", "المصروفات والإيرادات", "مركز التقارير"] },
+  { key: "cafe", name: "مجال الكافيه", target: "نظام إدارة المطاعم", pages: ["نظام إدارة المطاعم", "نقاط البيع", "الورديات", "المخزون", "المنتجات", "المشتريات", "العملاء", "الخزينة", "المصروفات والإيرادات", "مركز التقارير"] },
   { key: "clothing-commerce", name: "نظام إدارة الملابس", target: "نظام إدارة الملابس", pages: ["نظام إدارة الملابس", ...common, "نقاط البيع", "المشتريات", "مرتجع مبيعات", "مرتجع مشتريات", "إضافة طلب شراء", "الموردون", "إضافة عملية دفع عميل", "كشف حساب تفصيلي", "المالية والمحاسبة", "مركز الاستعلامات"] },
   { key: "shipping", name: "نظام إدارة الشحن", target: "نظام إدارة الشحن", pages: ["نظام إدارة الشحن"] },
   { key: "clinic", name: "نظام إدارة العيادات", target: "نظام إدارة العيادات", pages: ["نظام إدارة العيادات", "الحجوزات", ...common, "نقاط البيع"] },
@@ -161,7 +160,7 @@ const specializedPageNames = new Set(PAGE_GROUPS["الأنظمة المتخصص�
 // Groups 1–7 are the shared ERP workspace. A domain receives only the
 // specialized pages already declared for that domain, never every specialty.
 for (const system of systemDefinitions) {
-  const relevantSpecializedPages = system.pages.filter((page) => specializedPageNames.has(page) || page === "المنيو الإلكتروني");
+  const relevantSpecializedPages = system.pages.filter((page) => specializedPageNames.has(page));
   system.pages = [...new Set([...relevantSpecializedPages, ...sharedBusinessPages])];
 }
 
@@ -195,7 +194,7 @@ export const DEFAULT_PLATFORM_CATALOG: PlatformCatalog = {
   customDomains: [],
   appearance: { ...DEFAULT_PLATFORM_APPEARANCE },
   groupOrder: Object.keys(PAGE_GROUPS),
-  groupIcons: { "المبيعات": "🛒", "إدارة المنيو الإلكتروني": "📱", "المشتريات": "📦", "المخزون والمنتجات": "📦", "الخزينة والمالية": "💰", "التقارير": "📊", "الموارد البشرية": "👥", "إدارة النظام": "⚙️", "الأنظمة المتخصصة": "🧩" }
+  groupIcons: { "المبيعات": "🛒", "المشتريات": "📦", "المخزون والمنتجات": "📦", "الخزينة والمالية": "💰", "التقارير": "📊", "الموارد البشرية": "👥", "إدارة النظام": "⚙️", "الأنظمة المتخصصة": "🧩" }
 };
 
 function normalisePageLabels(value: unknown, pageIds: string[], pages: PlatformPage[]): Record<string, string> {
@@ -215,7 +214,6 @@ function defaultBusinessIdentityLabels(systemKey: string) {
   const labels: Record<string, { name: string; specialization: string }> = {
     restaurant: { name: "اسم المطعم", specialization: "نوع المطعم" },
     cafe: { name: "اسم الكافيه", specialization: "نوع الكافيه" },
-    "digital-menu": { name: "اسم النشاط", specialization: "نوع المنيو أو النشاط" },
     "clothing-commerce": { name: "اسم المحل", specialization: "نوع الملابس" },
     clinic: { name: "اسم العيادة", specialization: "التخصص الطبي" },
     playgrounds: { name: "اسم المنشأة الرياضية", specialization: "نوع الملاعب أو النشاط الرياضي" },
@@ -280,11 +278,12 @@ export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
   const systems = defaults.systems.map((item) => {
     const saved = savedSystems.find((entry) => entry && typeof entry === "object" && String((entry as PlatformSystem).key) === item.key) as Partial<PlatformSystem> | undefined;
     const allowedSpecializedPageIds = item.pageIds.filter((id) => pages.some((page) => page.id === id && page.group === "الأنظمة المتخصصة"));
-    const pageIds = normaliseAssignedPageIds(Array.isArray(saved?.pageIds) ? saved.pageIds : item.pageIds, allowedSpecializedPageIds);
+    const requestedPageIds = Array.isArray(saved?.pageIds) ? saved.pageIds : item.pageIds;
+    const pageIds = normaliseAssignedPageIds(requestedPageIds.filter((id) => id !== "page:المنيو الإلكتروني"), allowedSpecializedPageIds);
     const identityLabels = defaultBusinessIdentityLabels(item.key);
     const pageLabels = { ...(item.pageLabels || {}), ...normalisePageLabels(saved?.pageLabels, pageIds, pages) };
     if (!saved) return { ...item, pageIds, businessNameLabel: identityLabels.name, businessSpecializationLabel: identityLabels.specialization, pageLabels };
-    return { ...item, ...saved, key: item.key, targetPage: item.targetPage, maintenanceMode: saved.maintenanceMode === true, maintenanceMessage: typeof saved.maintenanceMessage === "string" ? saved.maintenanceMessage : "", pageIds, businessNameLabel: String(saved.businessNameLabel || identityLabels.name).trim().slice(0, 60) || identityLabels.name, businessSpecializationLabel: String(saved.businessSpecializationLabel || identityLabels.specialization).trim().slice(0, 60) || identityLabels.specialization, pageLabels, dashboardCards: Array.isArray(saved.dashboardCards) ? saved.dashboardCards.filter((card) => card && typeof card.id === "string" && typeof card.label === "string" && typeof card.targetPage === "string").map((card) => ({ ...card, icon: String(card.icon || "▣"), enabled: card.enabled !== false })) : item.dashboardCards };
+    return { ...item, ...saved, key: item.key, targetPage: item.targetPage, maintenanceMode: saved.maintenanceMode === true, maintenanceMessage: typeof saved.maintenanceMessage === "string" ? saved.maintenanceMessage : "", pageIds, businessNameLabel: String(saved.businessNameLabel || identityLabels.name).trim().slice(0, 60) || identityLabels.name, businessSpecializationLabel: String(saved.businessSpecializationLabel || identityLabels.specialization).trim().slice(0, 60) || identityLabels.specialization, pageLabels, dashboardCards: Array.isArray(saved.dashboardCards) ? saved.dashboardCards.filter((card) => card && typeof card.id === "string" && typeof card.label === "string" && typeof card.targetPage === "string" && card.targetPage !== "المنيو الإلكتروني").map((card) => ({ ...card, icon: String(card.icon || "▣"), enabled: card.enabled !== false })) : item.dashboardCards };
   });
   for (const raw of savedSystems) {
     if (!raw || typeof raw !== "object") continue;
@@ -292,7 +291,7 @@ export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
     if (typeof item.key !== "string" || !item.key.startsWith("custom-") || !item.name?.trim()) continue;
     if (!systems.some((entry) => entry.key === item.key)) {
       const pageIds = normaliseCustomAssignedPageIds(item.pageIds);
-      systems.push({ ...item, name: item.name.trim(), targetPage: String(item.targetPage || ""), enabled: item.enabled !== false, pageIds, businessNameLabel: String(item.businessNameLabel || "اسم النشاط").trim().slice(0, 60) || "اسم النشاط", businessSpecializationLabel: String(item.businessSpecializationLabel || "التخصص").trim().slice(0, 60) || "التخصص", pageLabels: normalisePageLabels(item.pageLabels, pageIds, pages), dashboardCards: Array.isArray(item.dashboardCards) ? item.dashboardCards.filter((card) => card && typeof card.id === "string" && typeof card.label === "string" && typeof card.targetPage === "string").map((card) => ({ ...card, icon: String(card.icon || "▣"), enabled: card.enabled !== false })) : [] });
+      systems.push({ ...item, name: item.name.trim(), targetPage: String(item.targetPage || ""), enabled: item.enabled !== false, pageIds, businessNameLabel: String(item.businessNameLabel || "اسم النشاط").trim().slice(0, 60) || "اسم النشاط", businessSpecializationLabel: String(item.businessSpecializationLabel || "التخصص").trim().slice(0, 60) || "التخصص", pageLabels: normalisePageLabels(item.pageLabels, pageIds, pages), dashboardCards: Array.isArray(item.dashboardCards) ? item.dashboardCards.filter((card) => card && typeof card.id === "string" && typeof card.label === "string" && typeof card.targetPage === "string" && card.targetPage !== "المنيو الإلكتروني").map((card) => ({ ...card, icon: String(card.icon || "▣"), enabled: card.enabled !== false })) : [] });
     }
   }
   const seenCustomDomainNames = new Set<string>();

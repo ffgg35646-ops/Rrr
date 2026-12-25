@@ -5,7 +5,6 @@ import ErpModal from "@/components/erp-modal";
 import { getUserFacingError } from "@/lib/user-facing-error";
 import { getPrintProfile, printDocument, saveDocumentPdf, setPrintAuthToken } from "@/lib/desktop-print";
 import { parseScaleBarcode } from "@/lib/barcode";
-import DigitalCommerceScreen from "@/components/digital-commerce-screen";
 import CommerceOperationsScreen from "@/components/clothing-commerce-screen";
 import ManagementWorkspaces from "@/components/management-workspaces-screen";
 import ApprovalsScreen from "@/components/approvals-screen";
@@ -8236,7 +8235,6 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     if (HRMS_NAVIGATION_PAGE_TABS[page] || page === "نظام إدارة الموارد البشرية (HRMS)") return <HrmsScreen key={page} initialTab={getHRMSTabForNavigationPage(page === "نظام إدارة الموارد البشرية (HRMS)" ? "لوحة HRMS" : page)} snapshot={snapshot} onCommit={onCommit} userRole={userRole || ""} username={username || ""} authSession={authSession} />;
     if (page === "إدارة العملاء والصفقات" || page === "المشاريع والمهام") return <ManagementWorkspaces page={page} snapshot={snapshot} onCommit={onCommit} username={username || ""} />;
     if (page === "الموافقات") return <ApprovalsScreen snapshot={snapshot} onCommit={onCommit} username={username || ""} />;
-    if (page === "المنيو الإلكتروني") return <DigitalCommerceScreen snapshot={snapshot} authSession={authSession} />;
     if (page === "إدارة نشاط الملابس" || page === "نظام إدارة الملابس") return <CommerceOperationsScreen snapshot={snapshot} onCommit={onCommit} onNavigate={onNavigate || (() => undefined)} viewMode="management" sourceSystem="clothing-commerce" businessLabel="محل الملابس" />;
     if (page === "نظام الكاشير") return <Stable.PosScreen />;
     if (BUSINESS_SYSTEM_PAGES.includes(page)) return <BusinessSystemsScreen page={page} businessDomainKey={snapshot.businessDomainKey || ""} snapshot={snapshot} onCommit={onCommit} onNavigate={onNavigate || (() => undefined)} allowedSystemKeys={allowedSystemKeys} textOverrides={textOverrides} userRole={userRole || ""} username={username || ""} />;
