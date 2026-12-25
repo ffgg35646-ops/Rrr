@@ -33,7 +33,7 @@ test("share API authenticates, validates branch access, and stores customer name
   assert.match(createShareRoute, /SHARE_TTL_DAYS = 30/);
   assert.match(createShareRoute, /userBranchId !== branchId/);
   assert.match(createShareRoute, /body\.invoice\.partyName/);
-  assert.match(createShareRoute, /customer: String(body.invoice.partyName || party?.n || "عميل نقدي")/);
+  assert.match(createShareRoute, /customer: String\\(body\\.invoice\\.partyName \\|\\| party\\?\\.n \\|\\| "عميل نقدي"\\)/);
   assert.match(createShareRoute, /new URL\("\/invoice\/" \+ token/);
   assert.match(invoiceUi, /invoice: \{[\s\S]*?partyName: party\?\.n/);
 });
