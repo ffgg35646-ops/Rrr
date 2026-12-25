@@ -4009,3 +4009,197 @@ button.primary, button.secondary, .sync-button {
 .app-shell .primary:hover,
 .app-shell .gold-button:hover,
 .app-shell button[class*="primary"]:hover { background: #0EA5E9 !important; border-color: #0284C7 !important; color: #fff !important; }
+
+
+/* Shared invoice PDF: isolate the printable document from dashboard table defaults
+   and force predictable wrapping so Arabic descriptions never overlap columns. */
+.rrr-invoice-pdf-capture .rrr-invoice-print-document {
+  direction: rtl !important;
+  unicode-bidi: plaintext;
+  font-family: Tahoma, Arial, sans-serif !important;
+  font-size: 11px !important;
+  line-height: 1.8 !important;
+  letter-spacing: normal !important;
+  overflow: visible !important;
+  color: #112027 !important;
+  background: #fff !important;
+}
+.rrr-invoice-pdf-capture .rrr-invoice-print-document *,
+.rrr-invoice-pdf-capture .rrr-invoice-print-document *::before,
+.rrr-invoice-pdf-capture .rrr-invoice-print-document *::after {
+  box-sizing: border-box !important;
+  letter-spacing: normal !important;
+}
+.rrr-invoice-pdf-capture .rrr-invoice-paper-head {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: flex-start !important;
+  gap: 12px !important;
+}
+.rrr-invoice-pdf-capture .rrr-invoice-paper-company,
+.rrr-invoice-pdf-capture .rrr-invoice-paper-title,
+.rrr-invoice-pdf-capture .rrr-invoice-paper-business-identity {
+  min-width: 0 !important;
+  max-width: 100% !important;
+  overflow-wrap: anywhere !important;
+  word-break: normal !important;
+}
+.rrr-invoice-pdf-capture .rrr-invoice-paper-meta {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 14px !important;
+}
+.rrr-invoice-pdf-capture .rrr-invoice-paper-meta > div,
+.rrr-invoice-pdf-capture .rrr-invoice-paper-meta span,
+.rrr-invoice-pdf-capture .rrr-invoice-paper-notes,
+.rrr-invoice-pdf-capture .rrr-invoice-paper-foot,
+.rrr-invoice-pdf-capture .rrr-invoice-paper-custom-foot {
+  min-width: 0 !important;
+  overflow-wrap: anywhere !important;
+  word-break: normal !important;
+  white-space: normal !important;
+}
+.rrr-invoice-pdf-capture .rrr-invoice-paper-table {
+  width: 100% !important;
+  table-layout: fixed !important;
+  white-space: normal !important;
+  direction: rtl !important;
+}
+.rrr-invoice-pdf-capture .rrr-invoice-paper-table th,
+.rrr-invoice-pdf-capture .rrr-invoice-paper-table td {
+  min-width: 0 !important;
+  padding: 7px 5px !important;
+  white-space: normal !important;
+  overflow-wrap: anywhere !important;
+  word-break: normal !important;
+  vertical-align: top !important;
+  line-height: 1.7 !important;
+}
+.rrr-invoice-pdf-capture .rrr-invoice-paper-table th:first-child,
+.rrr-invoice-pdf-capture .rrr-invoice-paper-table td:first-child { width: 7% !important; }
+.rrr-invoice-pdf-capture .rrr-invoice-paper-table th:nth-child(2),
+.rrr-invoice-pdf-capture .rrr-invoice-paper-table td:nth-child(2) { width: 39% !important; }
+.rrr-invoice-pdf-capture .rrr-invoice-paper-table th:nth-child(3),
+.rrr-invoice-pdf-capture .rrr-invoice-paper-table td:nth-child(3) { width: 14% !important; }
+.rrr-invoice-pdf-capture .rrr-invoice-paper-table th:nth-child(4),
+.rrr-invoice-pdf-capture .rrr-invoice-paper-table td:nth-child(4),
+.rrr-invoice-pdf-capture .rrr-invoice-paper-table th:nth-child(5),
+.rrr-invoice-pdf-capture .rrr-invoice-paper-table td:nth-child(5) { width: 20% !important; }
+.rrr-invoice-pdf-capture .rrr-invoice-paper-totals {
+  width: min(290px, 100%) !important;
+  max-width: 100% !important;
+}
+.rrr-invoice-pdf-capture .rrr-invoice-paper-totals > div {
+  align-items: flex-start !important;
+  flex-wrap: wrap !important;
+  gap: 4px 12px !important;
+  white-space: normal !important;
+}
+.rrr-invoice-pdf-capture .rrr-invoice-paper-foot {
+  flex-wrap: wrap !important;
+  gap: 8px 14px !important;
+}
+
+
+/* Final sidebar color override: the entire rail must be sky blue, not petrol.
+   Keep selected/hover states subtly deeper blue without changing the rail itself. */
+.sidebar {
+  background: #38BDF8 !important;
+  background-image: none !important;
+  border-left-color: #0284C7 !important;
+  color: #083344 !important;
+}
+.sidebar .brand-copy strong,
+.sidebar .group-copy b,
+.sidebar .nav-home,
+.sidebar .nav-item,
+.sidebar .user-meta b { color: #083344 !important; }
+.sidebar .brand-copy small,
+.sidebar .group-copy small,
+.sidebar .chevron,
+.sidebar .sidebar-copyright,
+.sidebar .user-meta small { color: #164E63 !important; }
+.sidebar .brand-version,
+.sidebar .side-search,
+.sidebar .user-card {
+  background: rgba(255,255,255,.48) !important;
+  border-color: rgba(8,51,68,.18) !important;
+  color: #083344 !important;
+}
+.sidebar .side-search input { color: #083344 !important; }
+.sidebar .nav-group[open] > summary,
+.sidebar .nav-home.active,
+.sidebar .nav-item.active {
+  background: #0EA5E9 !important;
+  border-color: #0284C7 !important;
+  color: #fff !important;
+  box-shadow: inset -3px 0 #075985 !important;
+}
+.sidebar .nav-item:hover,
+.sidebar .nav-home:hover { background: rgba(255,255,255,.32) !important; color: #083344 !important; }
+.sidebar .group-icon,
+.sidebar .nav-home .nav-icon,
+.sidebar .user-help { color: #075985 !important; }
+.sidebar .user-avatar { background: #E0F2FE !important; color: #075985 !important; }
+.sidebar .logout-button { background: #fff !important; border-color: #bae6fd !important; color: #075985 !important; }
+.sidebar .sidebar-bottom { border-top-color: rgba(8,51,68,.2) !important; }
+
+
+/* Final login palette: remove the petrol surfaces and use the same sky-blue theme. */
+.system-login-page,
+.login-screen {
+  background: linear-gradient(135deg, #effaff 0%, #dff5ff 52%, #f7fcff 100%) !important;
+  color: #083344 !important;
+}
+.system-login-page::before,
+.login-screen::before { display: none !important; }
+.system-login-card,
+.login-card {
+  background: #ffffff !important;
+  border: 1px solid #bae6fd !important;
+  color: #083344 !important;
+  box-shadow: 0 20px 55px rgba(2, 132, 199, .14) !important;
+}
+.system-login-card h2,
+.system-login-card h1,
+.login-card h1,
+.login-brand strong { color: #083344 !important; }
+.system-login-card > p,
+.system-login-card .field,
+.login-brand small,
+.login-help,
+.login-foot,
+.system-login-new { color: #426778 !important; }
+.system-login-tabs { background: #e0f2fe !important; }
+.system-login-tabs button { color: #075985 !important; }
+.system-login-tabs button.active,
+.system-login-submit,
+.login-submit {
+  background: #38BDF8 !important;
+  border-color: #0284C7 !important;
+  color: #083344 !important;
+  box-shadow: 0 7px 18px rgba(2, 132, 199, .18) !important;
+}
+.system-login-card .login-input,
+.login-card .login-input {
+  background: #ffffff !important;
+  border: 1px solid #bae6fd !important;
+  color: #083344 !important;
+}
+.system-login-card .login-input::placeholder,
+.login-card .login-input::placeholder { color: #7b9aaa !important; }
+.system-login-forgot,
+.system-forgot-link,
+.auth-links a,
+.auth-button-link { color: #0284C7 !important; }
+.system-login-policies a { color: #426778 !important; }
+.system-login-intro h1 { color: #083344 !important; }
+.system-login-intro h1 span { color: #0284C7 !important; }
+.system-login-intro > p,
+.system-login-intro li { color: #426778 !important; }
+.system-login-intro li i,
+.login-mark {
+  background: #38BDF8 !important;
+  color: #083344 !important;
+  border-color: #7dd3fc !important;
+}
+.system-login-support { color: #0284C7 !important; }

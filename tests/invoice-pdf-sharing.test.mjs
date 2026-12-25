@@ -79,3 +79,31 @@ test("primary interface accent uses sky blue rather than the previous green acce
   assert.match(kpiTheme, /#38bdf8/i);
   assert.doesNotMatch(kpiTheme, /#34d399|#fb923c|#a7f3d0|#dcfce7/i);
 });
+
+test("shared invoice PDF print layout wraps Arabic content and fixes item table columns", () => {
+  const css = read("app/globals.css");
+  const sharedPdfLayout = css.slice(css.indexOf("/* Shared invoice PDF: isolate the printable document"));
+  assert.match(sharedPdfLayout, /\.rrr-invoice-pdf-capture \.rrr-invoice-paper-table\s*\{[^}]*table-layout:\s*fixed/s);
+  assert.match(sharedPdfLayout, /white-space:\s*normal\s*!important/);
+  assert.match(sharedPdfLayout, /overflow-wrap:\s*anywhere\s*!important/);
+  assert.match(sharedPdfLayout, /grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)/);
+  assert.match(sharedPdfLayout, /font-family:\s*Tahoma, Arial, sans-serif\s*!important/);
+});
+
+test("sidebar rail itself stays sky blue instead of petrol, with a separate selected state", () => {
+  const css = read("app/globals.css");
+  const sidebarOverride = css.slice(css.lastIndexOf("/* Final sidebar color override:"));
+  assert.match(sidebarOverride, /\.sidebar\s*\{[^}]*background:\s*#38BDF8\s*!important/s);
+  assert.match(sidebarOverride, /background-image:\s*none\s*!important/);
+  assert.match(sidebarOverride, /\.sidebar \.nav-home\.active[\s\S]*?background:\s*#0EA5E9\s*!important/);
+});
+
+
+test("login page uses the sky-blue palette instead of petrol backgrounds", () => {
+  const css = read("app/globals.css");
+  const loginTheme = css.slice(css.lastIndexOf("/* Final login palette:"));
+  assert.match(loginTheme, /\.system-login-page,[\s\S]*?background: linear-gradient\(135deg, #effaff 0%, #dff5ff 52%, #f7fcff 100%\) !important/);
+  assert.match(loginTheme, /\.system-login-card,[\s\S]*?background: #ffffff !important/);
+  assert.match(loginTheme, /\.system-login-submit,[\s\S]*?background: #38BDF8 !important/);
+  assert.doesNotMatch(loginTheme, /#071d26|#173846|#102c38|#0c242e/i);
+});
