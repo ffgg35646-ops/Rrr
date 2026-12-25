@@ -630,10 +630,16 @@ export default function HomePage() {
       setLicenseStatus(status);
       setLicenseTrialEndsAt(data.trialEndsAt || "");
       setLicenseLinkStatus(data.linkStatus || "");
-      if (platform === "windows" && session.localUser && session.deviceOwner &&
-          typeof data.deviceToken === "string" && data.deviceToken.length > 20 &&
-          session.deviceToken !== data.deviceToken) {
-        const updatedSession: AuthSession = { ...session, deviceToken: data.deviceToken, offline: false };
+      const savedDeviceAdminId = String((await db.kv.get("localDeviceAdminId"))?.value || "");
+      const isPairedDeviceOwner = platform === "windows" && session.localUser && !session.remoteStaff &&
+        (session.deviceOwner === true || (Boolean(savedDeviceAdminId) && savedDeviceAdminId === session.user.id));
+      if (isPairedDeviceOwner && typeof data.deviceToken === "string" && data.deviceToken.length > 20) {
+        const updatedSession: AuthSession = {
+          ...session,
+          deviceToken: data.deviceToken,
+          deviceOwner: true,
+          offline: false
+        };
         await db.kv.put({ key: "deviceToken", value: data.deviceToken });
         await db.kv.put({ key: "auth", value: updatedSession });
         setAuth(updatedSession);
