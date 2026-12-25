@@ -1397,23 +1397,37 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     } catch (error) { setMessage(getUserFacingError(error, "تعذر تسجيل تحصيل الحجز.")); }
     finally { setBusy(false); }
   };
-  const createBookingInvoice = (row: RecordRow) => {
-    if (busy || row.invoiceId) return;
-    const existing = snapshot.docs.find((doc) => doc.name === "المبيعات" && doc.status !== "cancelled" && doc.sourceSystem === activityScopeKey && String(doc.notes || "") === "حجز رقم " + String(row.bookingNo || ""));
+  const createBookingInvoice = async (row: RecordRow) => {
+    if (busy) return;
+    const existing = findBookingInvoice(row);
     if (existing) {
-      void onCommit("business.record.save", { systemKey: dataSystemKey, moduleKey: "module-06", record: {
+      const linkedRow = {
         ...row, branchId: bookingBranchId(row), invoiceId: existing.id, invoiceCode: existing.code,
         partyId: existing.partyId, invoiceTotal: existing.total, paid: bookingPaidAmount(existing),
-        remaining: Math.max(0, Number(existing.total || 0) - bookingPaidAmount(existing)), updatedAt: new Date().toISOString()
-      } }).then(() => setMessage("تم استعادة ربط فاتورة الحجز الموجودة بالفعل دون إنشاء فاتورة مكررة.")).catch((error) => setMessage(getUserFacingError(error, "تعذر استعادة ربط الفاتورة.")));
+        remaining: Math.max(0, Number(existing.total || 0) - bookingPaidAmount(existing))
+      };
+      if (String(row.invoiceId || "") !== existing.id) {
+        try {
+          await onCommit("business.record.save", { systemKey: dataSystemKey, moduleKey: "module-06", record: { ...linkedRow, updatedAt: new Date().toISOString() } });
+        } catch (error) {
+          setMessage(getUserFacingError(error, "الفاتورة موجودة لكن تعذر إعادة ربطها بالحجز."));
+          return;
+        }
+      }
+      setBookingInvoicePreview({ row: linkedRow, invoice: existing });
+      setMessage("الفاتورة موجودة بالفعل؛ تم فتح نفس المستند دون إنشاء فاتورة مكررة.");
       return;
     }
-    setBookingInvoiceTarget(row);
+    const service = (allData[dataSystemKey]?.["module-05"] || []).find((item) => String(item.name || "") === String(row.service || ""));
+    const savedPrice = Number(row.price || 0);
+    const configuredPrice = Number(service?.price || 0);
+    setBookingInvoicePrice(String(savedPrice > 0 ? savedPrice : configuredPrice > 0 ? configuredPrice : ""));
+    setBookingInvoiceTarget({ ...row, invoiceId: "", invoiceCode: "" });
     setBookingExtraLines([]);
     setBookingExtraItemId("");
     setBookingExtraQuantity("1");
   };
-  const addBookingInvoiceExtra = () => {
+    const addBookingInvoiceExtra = () => {
     const item = snapshot.items.find((entry) => entry.id === bookingExtraItemId && !entry.off);
     const quantity = Number(bookingExtraQuantity);
     if (!item || item.variants?.length || !Number.isFinite(quantity) || quantity <= 0) { setMessage("اختر صنفًا متاحًا وأدخل كمية صحيحة. الأصناف ذات المقاسات/المتغيرات تُضاف من شاشة الفاتورة الرئيسية."); return; }
@@ -1425,21 +1439,96 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
   };
   const submitBookingInvoice = async () => {
     const row = bookingInvoiceTarget;
+    const price = Math.round(Number(bookingInvoicePrice) * 100) / 100;
     if (!row || busy) return;
+    if (!Number.isFinite(price) || price <= 0) { setMessage("أدخل قيمة فاتورة أكبر من صفر."); return; }
     setBusy(true); setMessage("");
     try {
-      const saved = await issueBookingInvoice(row, false, bookingExtraLines);
-      await onCommit("business.record.save", { systemKey: dataSystemKey, moduleKey: "module-06", record: {
-        ...row, branchId: bookingBranchId(row), invoiceId: saved.invoiceId, invoiceCode: saved.invoiceCode, partyId: saved.partyId,
+      const invoiceRow = { ...row, price };
+      const saved = await issueBookingInvoice(invoiceRow, false, bookingExtraLines);
+      const linkedRow = {
+        ...invoiceRow, branchId: bookingBranchId(invoiceRow), invoiceId: saved.invoiceId,
+        invoiceCode: saved.invoiceCode, partyId: saved.partyId,
         invoiceTotal: saved.invoiceTotal, paid: 0, remaining: saved.invoiceTotal,
         updatedAt: new Date().toISOString()
-      } });
+      };
+      await onCommit("business.record.save", { systemKey: dataSystemKey, moduleKey: "module-06", record: linkedRow });
+      setBookingInvoicePreview({ row: linkedRow, invoice: saved.invoice });
       setBookingInvoiceTarget(null); setBookingExtraLines([]);
-      setMessage("تم إصدار فاتورة بيع فعلية للخدمة والأصناف الإضافية وربطها بالحجز وحساب العميل.");
+      setMessage("تم إصدار الفاتورة وربطها بالحجز وحساب العميل. يمكنك الآن تنزيلها أو حفظها PDF أو تصدير CSV أو طباعتها.");
     } catch (error) { setMessage(getUserFacingError(error, "تعذر إصدار فاتورة الحجز.")); }
     finally { setBusy(false); }
   };
-  const createBookingReturnInvoice = async (source: ShopSnapshot["docs"][number], row: RecordRow, reason: string, refundPercent: number) => {
+  const bookingInvoiceFileName = (invoice: ShopSnapshot["docs"][number]) =>
+    "فاتورة-" + String(invoice.code || invoice.id).replace(/[\\/:*?"<>|]/g, "-");
+  const downloadBookingInvoicePdf = async () => {
+    if (!bookingInvoicePreview) return;
+    const element = document.getElementById("booking-invoice-paper");
+    if (!element) { setMessage("تعذر تجهيز معاينة الفاتورة للتنزيل."); return; }
+    try {
+      const blob = await createInvoicePdf(element);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = bookingInvoiceFileName(bookingInvoicePreview.invoice) + ".pdf";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+      setMessage("تم تنزيل ملف الفاتورة PDF.");
+    } catch (error) {
+      setMessage(getUserFacingError(error, "تعذر إنشاء ملف PDF للفاتورة."));
+    }
+  };
+  const saveBookingInvoicePdf = async () => {
+    if (!bookingInvoicePreview) return;
+    try {
+      await saveDocumentPdf({ purpose: "a4", fileName: bookingInvoiceFileName(bookingInvoicePreview.invoice) + ".pdf" });
+    } catch (error) {
+      setMessage(getUserFacingError(error, "تعذر حفظ الفاتورة PDF."));
+    }
+  };
+  const printBookingInvoice = async () => {
+    if (!bookingInvoicePreview) return;
+    try {
+      const desktopBridge = (window as Window & { rrrDesktop?: { printCurrentPage?: unknown } }).rrrDesktop;
+      if (typeof desktopBridge?.printCurrentPage === "function") {
+        await printDocument("a4", { documentId: bookingInvoicePreview.invoice.id });
+      } else {
+        window.print();
+      }
+    } catch (error) {
+      setMessage(getUserFacingError(error, "تعذرت طباعة الفاتورة."));
+    }
+  };
+  const exportBookingInvoiceCsv = () => {
+    if (!bookingInvoicePreview) return;
+    const { row, invoice } = bookingInvoicePreview;
+    const party = snapshot.parties.find((entry) => entry.id === invoice.partyId);
+    const escapeCsv = (value: unknown) => "\"" + String(value ?? "").replace(/"/g, '""') + "\"";
+    const headers = ["رقم الفاتورة","رقم الحجز","التاريخ","العميل","الهاتف","الخدمة","مقدم الخدمة","البند","الكمية","سعر الوحدة","الإجمالي","العملة"];
+    const lines = invoice.cart.map((line) => {
+      const item = snapshot.items.find((entry) => entry.id === line.itemId);
+      return [
+        invoice.code || invoice.id, row.bookingNo || "", invoice.date, party?.n || row.customer || "",
+        row.phone || party?.phone || "", row.service || "", row.resource || "",
+        line.description || item?.n || "خدمة", line.q, line.p, Number(line.q || 0) * Number(line.p || 0), currencyCode
+      ];
+    });
+    const csv = "\uFEFF" + [headers, ...lines, ["الإجمالي","","","","","","","", "", "", invoice.total, currencyCode]]
+      .map((line) => line.map(escapeCsv).join(",")).join("\r\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = bookingInvoiceFileName(invoice) + ".csv";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+    setMessage("تم تصدير بيانات الفاتورة CSV.");
+  };
+    const createBookingReturnInvoice = async (source: ShopSnapshot["docs"][number], row: RecordRow, reason: string, refundPercent: number) => {
     const paid = Math.max(0, bookingPaidAmount(source));
     const due = Math.max(0, Number(source.total || 0) - paid);
     const refundAmount = Math.round(paid * Math.max(0, Math.min(100, refundPercent)) / 100 * 100) / 100;
