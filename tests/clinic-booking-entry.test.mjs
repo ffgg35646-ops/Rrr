@@ -49,3 +49,20 @@ test("booking navigation is available and clearly labeled for gyms and salons", 
   assert.ok(screen.includes('{isBookingSystem && activeModuleDef?.key === "module-01" && <section className="erp-panel">'));
   assert.ok(screen.includes('حجز جديد'));
 });
+
+test("clinic bookings and subscriptions reuse existing sales customers and supplier doctors", () => {
+  const screen = read("../components/business-systems-screen.tsx");
+  assert.match(screen, /const isClinicBooking = isBookingSystem && activeBookingDomain === "clinic"/);
+  assert.match(screen, /clinicPatientParties = isClinicBooking[\\s\\S]*snapshot\\.parties\\.filter\\(\\(party\\) => party\\.c === 1 && !party\\.off/);
+  assert.match(screen, /clinicDoctorDirectoryRows[\\s\\S]*snapshot\\.parties\\.filter\\(\\(party\\) => party\\.c === 0/);
+  assert.match(screen, /isClinicBooking && \\[\\"module-06\\",\\"module-08\\",\\"module-09\\",\\"module-11\\"\\]\\.includes\\(activeModuleDef\\.key\\) && field\\.key === \\"customer\\"/);
+  assert.match(screen, /value=\\{form\\.partyId \\|\\| \\"\\"\\}[\\s\\S]*clinicPatientParties\\.map\\(\\(patient\\) =>/);
+  assert.match(screen, /اختر المريض من العملاء المسجلين/);
+  assert.match(screen, /const clinicPatient = usesClinicPatient[\\s\\S]*party\\.id === String\\(form\\.partyId \\|\\| \\"\\"\\)/);
+  assert.match(screen, /baseRecord\\.partyId = clinicPatient\\.id/);
+  assert.match(screen, /if \\(isClinicBooking\\) \\{[\\s\\S]*party\\.c === 0 && party\\.n === name/);
+  assert.match(screen, /clinicSubscriptionPatient\\?\\.id \\|\\| await bookingParty/);
+  assert.match(screen, /subscriptionPartyId/);
+  assert.match(screen, /فتح سجل العملاء لإضافة المرضى/);
+  assert.match(screen, /فتح سجل الموردين لإضافة الأطباء/);
+});
