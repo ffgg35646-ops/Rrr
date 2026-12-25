@@ -96,7 +96,7 @@ test("domain-specific booking page labels resolve to the dedicated booking works
   assert.match(screen, /"حجوزات الطلاب":\s*"custom-bookings"/);
   assert.match(screen, /"حجوزات الملاعب":\s*"playgrounds"/);
   assert.match(screen, /"معاينات العملاء":\s*"custom-bookings"/);
-  assert.match(screen, /systems\.find\(\(system\) => system\.key === bookingSystemAliases\[page\]\)/);
+  assert.match(screen, /systems\.find\(\(system\) => system\.key === \(bookingSystemAliases\[page\] \|\| \(bookingNavigationModules\[page\]/);
 });
 
 
@@ -119,6 +119,9 @@ test("booking sidebar entries open dedicated pages instead of one crowded tab st
   assert.ok(screen.includes('{!isBookingSystem && <section className="erp-panel"><h2>أقسام النظام</h2>'));
   assert.ok(screen.includes('{isBookingSystem && activeModuleDef?.key === "module-01" && <section className="erp-panel">'));
   assert.ok(app.includes('"الحجوزات": ["الحجوزات", "مواعيد الحجوزات"'));
+  assert.ok(screen.includes('{isBookingSystem && bookingNavigationModules[page] && activeModuleDef ? bookingModuleLabel(activeModuleDef.key, activeModuleDef.label) : bookingPageTitle}'));
+  assert.ok(screen.includes('<h2>{isBookingSystem ? bookingModuleLabel(activeModuleDef.key, activeModuleDef.label) : activeModuleDef.label}</h2>'));
+  assert.ok(app.includes('if (BOOKING_NAVIGATION_PAGES.has(page) && typeof explicitUserPage === "boolean") return explicitUserPage;'));
   assert.ok(workspace.includes('"اشتراكات الحجوزات"'));
 });
 
