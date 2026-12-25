@@ -79,3 +79,13 @@ test("primary interface accent uses sky blue rather than the previous green acce
   assert.match(kpiTheme, /#38bdf8/i);
   assert.doesNotMatch(kpiTheme, /#34d399|#fb923c|#a7f3d0|#dcfce7/i);
 });
+
+test("shared invoice PDF print layout wraps Arabic content and fixes item table columns", () => {
+  const css = read("app/globals.css");
+  const sharedPdfLayout = css.slice(css.indexOf("/* Shared invoice PDF: isolate the printable document"));
+  assert.match(sharedPdfLayout, /\.rrr-invoice-pdf-capture \.rrr-invoice-paper-table\s*\{[^}]*table-layout:\s*fixed/s);
+  assert.match(sharedPdfLayout, /white-space:\s*normal\s*!important/);
+  assert.match(sharedPdfLayout, /overflow-wrap:\s*anywhere\s*!important/);
+  assert.match(sharedPdfLayout, /grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)/);
+  assert.match(sharedPdfLayout, /font-family:\s*Tahoma, Arial, sans-serif\s*!important/);
+});
