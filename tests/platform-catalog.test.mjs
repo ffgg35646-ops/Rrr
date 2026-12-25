@@ -13,7 +13,7 @@ test("the standalone systems guide is removed while specialized system pages rem
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_PLATFORM_CATALOG, SHARED_BUSINESS_PAGE_IDS, normalisePlatformCatalog, pageLabelForDomain, pagesForDomain, removeCustomSystem, removePageFromEverywhere, removePageFromSystem } from "../lib/platform-catalog.ts";
+import { BOOKING_PAGE_TARGETS, DEFAULT_PLATFORM_CATALOG, SHARED_BUSINESS_PAGE_IDS, normalisePlatformCatalog, pageLabelForDomain, pagesForDomain, removeCustomSystem, removePageFromEverywhere, removePageFromSystem } from "../lib/platform-catalog.ts";
 import { HRMS_NAVIGATION_PAGES } from "../lib/access-control.ts";
 
 test("shipping is available as a shared workspace across business domains", () => {
@@ -36,6 +36,17 @@ test("playgrounds is a built-in domain with all shared ERP pages and its own boo
   assert.equal(pagesForDomain(catalog, "playgrounds").has("page:نظام إدارة الملاعب"), true);
   assert.equal(pagesForDomain(catalog, "playgrounds").has("page:الحجوزات"), true, "playgrounds expose the shared bookings page alongside their dedicated sports workspace");
   assert.equal(pagesForDomain(catalog, "playgrounds").has("page:نظام إدارة العيادات"), false);
+});
+
+test("booking pages are grouped under one section and scoped to booking activities", () => {
+  const catalog = normalisePlatformCatalog({});
+  const clinic = catalog.systems.find((system) => system.key === "clinic");
+  const retail = catalog.systems.find((system) => system.key === "clothing-commerce");
+  assert.deepEqual(PAGE_GROUPS["الحجوزات"], BOOKING_PAGE_TARGETS);
+  assert.equal(SHARED_BUSINESS_PAGE_IDS.includes("page:مواعيد الحجوزات"), false);
+  assert.equal(BOOKING_PAGE_TARGETS.every((page) => clinic?.pageIds.includes("page:" + page)), true);
+  assert.equal(BOOKING_PAGE_TARGETS.some((page) => retail?.pageIds.includes("page:" + page)), false);
+  assert.equal(pagesForDomain(catalog, "clinic").has("page:مقدمو الخدمة"), true);
 });
 
 test("custom domains receive common ERP pages but only owner-selected specialized pages", () => {
@@ -96,14 +107,14 @@ test("duplicate custom-domain names keep the first owner's custom-page assignmen
   assert.equal(assigned.has("page:المشتريات"), true);
 });
 
-test("an unconfigured custom name receives only the built-in bookings page and no owner-assigned pages", () => {
+test("an unconfigured custom name receives the booking section pages and no owner-assigned pages", () => {
   const catalog = normalisePlatformCatalog({
     customDomains: [{ id: "domain-one", name: "مركز الصيانة", enabled: true, pageIds: ["page:المبيعات"] }]
   });
 
   const pages = pagesForDomain(catalog, "custom", "اسم غير معروف");
-  assert.equal(pages.size, 1);
-  assert.equal(pages.has("page:الحجوزات"), true);
+  assert.equal(pages.size, BOOKING_PAGE_TARGETS.length);
+  assert.equal(BOOKING_PAGE_TARGETS.every((page) => pages.has("page:" + page)), true);
   assert.equal(pages.has("page:المبيعات"), false);
 });
 
