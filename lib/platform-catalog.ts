@@ -88,6 +88,11 @@ export const BOOKING_PAGE_TARGETS = [
   "إعدادات الحجز"
 ] as const;
 
+export const BOOKING_ENABLED_SYSTEM_KEYS = [
+  "restaurant", "cafe", "clinic", "playgrounds", "teachers", "gym", "real-estate",
+  "law-office", "salon", "flight-booking", "driving-school"
+] as const;
+
 export const PAGE_GROUPS: Record<string, string[]> = {
   "المبيعات": ["المبيعات", "مرتجع مبيعات", "عروض الأسعار", "العملاء", "إضافة عملية دفع عميل", "نقاط البيع"],
   "الحجوزات": [...BOOKING_PAGE_TARGETS],
@@ -309,7 +314,7 @@ export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
     const saved = savedSystems.find((entry) => entry && typeof entry === "object" && String((entry as PlatformSystem).key) === item.key) as Partial<PlatformSystem> | undefined;
     const allowedSpecializedPageIds = item.pageIds.filter((id) => pages.some((page) => page.id === id && page.group === "الأنظمة المتخصصة"));
     const requestedPageIds = Array.isArray(saved?.pageIds) ? saved.pageIds : item.pageIds;
-    const bookingPageIds = requestedPageIds.includes("page:الحجوزات") || ["restaurant", "cafe"].includes(item.key) ? BOOKING_PAGE_TARGETS.map(idForPage) : [];
+    const bookingPageIds = requestedPageIds.includes("page:الحجوزات") || BOOKING_ENABLED_SYSTEM_KEYS.includes(item.key as (typeof BOOKING_ENABLED_SYSTEM_KEYS)[number]) ? BOOKING_PAGE_TARGETS.map(idForPage) : [];
     const pageIds = normaliseAssignedPageIds([...requestedPageIds.filter((id) => id !== "page:المنيو الإلكتروني"), ...bookingPageIds], allowedSpecializedPageIds);
     const identityLabels = defaultBusinessIdentityLabels(item.key);
     const pageLabels = { ...(item.pageLabels || {}), ...normalisePageLabels(saved?.pageLabels, pageIds, pages) };
