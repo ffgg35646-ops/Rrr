@@ -13,7 +13,7 @@ test("the standalone systems guide is removed while specialized system pages rem
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { BOOKING_PAGE_TARGETS, DEFAULT_PLATFORM_CATALOG, SHARED_BUSINESS_PAGE_IDS, normalisePlatformCatalog, pageLabelForDomain, pagesForDomain, removeCustomSystem, removePageFromEverywhere, removePageFromSystem } from "../lib/platform-catalog.ts";
+import { BOOKING_PAGE_TARGETS, DEFAULT_PLATFORM_CATALOG, PAGE_GROUPS, SHARED_BUSINESS_PAGE_IDS, normalisePlatformCatalog, pageLabelForDomain, pagesForDomain, removeCustomSystem, removePageFromEverywhere, removePageFromSystem } from "../lib/platform-catalog.ts";
 import { HRMS_NAVIGATION_PAGES } from "../lib/access-control.ts";
 
 test("shipping is available as a shared workspace across business domains", () => {
