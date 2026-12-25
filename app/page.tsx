@@ -2312,6 +2312,7 @@ export default function HomePage() {
     : activePage;
   const roleDefinition = pageRoleAccess ? snapshot.systemSettings.roles.find(role => role.name === pageRoleAccess.roleName) : undefined;
   const roleAllowsPage = (page: string) => {
+    if (isPrivilegedPageUser) return true;
     if (page === "سجل العمليات" && !isPrivilegedPageUser) return false;
     const hrmsTab = HRMS_NAVIGATION_PAGE_TABS[page];
     if (hrmsTab) {
