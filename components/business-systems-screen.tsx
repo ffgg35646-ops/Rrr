@@ -2241,8 +2241,9 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
           <article className="erp-summary"><small>رقم الحجز</small><strong>{String(bookingInvoiceTarget.bookingNo || "—")}</strong></article>
           <article className="erp-summary"><small>العميل</small><strong>{String(bookingInvoiceTarget.customer || "—")}</strong></article>
           <article className="erp-summary"><small>الخدمة الأساسية</small><strong>{String(bookingInvoiceTarget.service || "—")}</strong></article>
-          <article className="erp-summary"><small>قيمة الخدمة بعد الخصم</small><strong>{Math.max(0,Number(bookingInvoiceTarget.price || 0)-Number(bookingInvoiceTarget.discount || 0)).toLocaleString("ar-EG")} {currencyLabel}</strong></article>
+          <article className="erp-summary"><small>قيمة الخدمة بعد الخصم</small><strong>{Math.max(0,Number(bookingInvoicePrice || 0)-Number(bookingInvoiceTarget.discount || 0)).toLocaleString("ar-EG")} {currencyLabel}</strong></article>
         </div>
+        <label className="erp-field"><span>قيمة الخدمة في الفاتورة</span><input type="number" min="0.01" step="0.01" value={bookingInvoicePrice} onChange={(event) => setBookingInvoicePrice(event.target.value)} /></label>
         <h3>إضافة أصناف أو خدمات من الكتالوج</h3>
         <div className="erp-form-grid">
           <label className="erp-field"><span>الصنف / الخدمة</span><select value={bookingExtraItemId} onChange={(event) => setBookingExtraItemId(event.target.value)}><option value="">اختر من الكتالوج</option>{snapshot.items.filter((item) => !item.off && !item.variants?.length).map((item) => <option key={item.id} value={item.id}>{item.n} · {Number(item.price || 0).toLocaleString("ar-EG")} {currencyLabel} · {item.kind === "service" ? "خدمة" : "صنف مخزني"}</option>)}</select></label>
@@ -2253,9 +2254,52 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
           {bookingExtraLines.map((line) => { const item = snapshot.items.find((entry) => entry.id === line.itemId); return <tr key={line.itemId}><td>{item?.n || "صنف غير متاح"}</td><td>{line.quantity}</td><td>{Number(item?.price || 0).toLocaleString("ar-EG")}</td><td>{(line.quantity * Number(item?.price || 0)).toLocaleString("ar-EG")}</td><td><button type="button" className="erp-action danger" onClick={() => setBookingExtraLines((current) => current.filter((entry) => entry.itemId !== line.itemId))}>إزالة</button></td></tr>; })}
           {!bookingExtraLines.length && <tr><td colSpan={5} className="erp-empty">لا توجد إضافات؛ سيتم إصدار فاتورة الخدمة فقط.</td></tr>}
         </tbody></table></div>
-        <div className="erp-total-line"><span>إجمالي الفاتورة المتوقع</span><b>{(Math.max(0,Number(bookingInvoiceTarget.price || 0)-Number(bookingInvoiceTarget.discount || 0)) + bookingExtraLines.reduce((sum,line) => sum + line.quantity * Number(snapshot.items.find((item) => item.id === line.itemId)?.price || 0),0)).toLocaleString("ar-EG")} {currencyLabel}</b></div>
+        <div className="erp-total-line"><span>إجمالي الفاتورة المتوقع</span><b>(Math.max(0,Number(bookingInvoicePrice || 0)-Number(bookingInvoiceTarget.discount || 0)) + bookingExtraLines.reduce((sum,line) => sum + line.quantity * Number(snapshot.items.find((item) => item.id === line.itemId)?.price || 0),0)).toLocaleString("ar-EG") {currencyLabel}</b></div>
         <p className="erp-muted">الأصناف المخزنية تخضع لفحص الرصيد المتاح عند إصدار الفاتورة، وتُسجل على فرع الحجز. الأصناف ذات المقاسات أو المتغيرات تُضاف من شاشة الفاتورة الرئيسية.</p>
         <div className="erp-form-actions"><button type="button" className="erp-action secondary" disabled={busy} onClick={() => setBookingInvoiceTarget(null)}>إلغاء</button><button type="button" className="erp-action primary" disabled={busy} onClick={() => void submitBookingInvoice()}>إصدار الفاتورة</button></div>
+      </ErpModal>}
+      {bookingInvoicePreview && <ErpModal title={`فاتورة الحجز · ${bookingInvoicePreview.invoice.code || bookingInvoicePreview.invoice.id}`} description="المستند محفوظ في المبيعات ومربوط بسجل الحجز وحساب العميل." onClose={() => setBookingInvoicePreview(null)} wide>
+        <style>{`@page{size:A4;margin:12mm}@media print{body *{visibility:hidden!important}#booking-invoice-paper,#booking-invoice-paper *{visibility:visible!important}#booking-invoice-paper{position:absolute!important;inset:0 auto auto 0!important;width:190mm!important;margin:0!important;padding:0!important;border:0!important;box-shadow:none!important}.booking-invoice-preview-actions{display:none!important}.erp-modal-overlay,.erp-modal-backdrop{background:#fff!important;padding:0!important}}`}</style>
+        <article id="booking-invoice-paper" dir="rtl" style={{background:"#fff",color:"#1f2937",padding:"24px",border:"1px solid #e5e7eb",borderRadius:"12px",fontFamily:"Arial,sans-serif"}}>
+          <header style={{display:"flex",justifyContent:"space-between",gap:"20px",alignItems:"flex-start",borderBottom:"2px solid #593ba6",paddingBottom:"16px",marginBottom:"18px"}}>
+            <div><h2 style={{margin:"0 0 8px",fontSize:"24px",color:"#49338f"}}>{snapshot.businessStoreName || snapshot.name || "فاتورة مبيعات"}</h2><div>فاتورة بيع خدمة حجز</div><div style={{marginTop:"6px",fontSize:"13px",color:"#6b7280"}}>{String(bookingInvoicePreview.invoice.date || "")}</div></div>
+            <div style={{textAlign:"left",fontSize:"13px"}}><b>رقم الفاتورة</b><div style={{fontSize:"18px",marginTop:"6px"}}>{bookingInvoicePreview.invoice.code || bookingInvoicePreview.invoice.id}</div><div style={{marginTop:"8px"}}>رقم الحجز: {String(bookingInvoicePreview.row.bookingNo || bookingInvoicePreview.row.id || "—")}</div></div>
+          </header>
+          <section style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"10px",background:"#f8f7fc",padding:"14px",borderRadius:"8px",marginBottom:"18px"}}>
+            <div><b>{bookingProfile.customerLabel}</b><div>{snapshot.parties.find((party) => party.id === bookingInvoicePreview.invoice.partyId)?.n || bookingInvoicePreview.row.customer || "—"}</div></div>
+            <div><b>الهاتف</b><div>{String(bookingInvoicePreview.row.phone || snapshot.parties.find((party) => party.id === bookingInvoicePreview.invoice.partyId)?.phone || "—")}</div></div>
+            <div><b>{bookingProfile.serviceLabel}</b><div>{String(bookingInvoicePreview.row.service || "—")}</div></div>
+            <div><b>{bookingProfile.resourceLabel}</b><div>{String(bookingInvoicePreview.row.resource || "—")}</div></div>
+            <div><b>تاريخ ووقت الموعد</b><div>{String(bookingInvoicePreview.row.date || "—")} · {String(bookingInvoicePreview.row.time || "—")}</div></div>
+            <div><b>الفرع</b><div>{snapshot.branches.find((branch) => branch.id === bookingInvoicePreview.invoice.branchId)?.name || "—"}</div></div>
+          </section>
+          <table style={{width:"100%",borderCollapse:"collapse",fontSize:"13px"}}>
+            <thead><tr style={{background:"#f0edf8"}}>{["م","البيان","الكمية","سعر الوحدة","الإجمالي"].map((label) => <th key={label} style={{padding:"10px",border:"1px solid #ddd",textAlign:"right"}}>{label}</th>)}</tr></thead>
+            <tbody>{bookingInvoicePreview.invoice.cart.map((line,index) => {
+              const item = snapshot.items.find((entry) => entry.id === line.itemId);
+              return <tr key={line.itemId + "-" + index}>
+                <td style={{padding:"10px",border:"1px solid #ddd"}}>{index + 1}</td>
+                <td style={{padding:"10px",border:"1px solid #ddd"}}>{line.description || item?.n || "خدمة"}</td>
+                <td style={{padding:"10px",border:"1px solid #ddd"}}>{Number(line.q || 0).toLocaleString("ar-EG")} {line.unit || ""}</td>
+                <td style={{padding:"10px",border:"1px solid #ddd"}}>{Number(line.p || 0).toLocaleString("ar-EG")}</td>
+                <td style={{padding:"10px",border:"1px solid #ddd"}}>{(Number(line.q || 0) * Number(line.p || 0)).toLocaleString("ar-EG")}</td>
+              </tr>;
+            })}</tbody>
+          </table>
+          <section style={{marginTop:"18px",marginRight:"auto",maxWidth:"320px",fontSize:"14px"}}>
+            <div style={{display:"flex",justifyContent:"space-between",padding:"7px 0"}}><span>الإجمالي</span><b>{Number(bookingInvoicePreview.invoice.total || 0).toLocaleString("ar-EG")} {currencyLabel}</b></div>
+            <div style={{display:"flex",justifyContent:"space-between",padding:"7px 0"}}><span>المدفوع</span><b>{bookingPaidAmount(bookingInvoicePreview.invoice).toLocaleString("ar-EG")} {currencyLabel}</b></div>
+            <div style={{display:"flex",justifyContent:"space-between",padding:"9px 0",borderTop:"1px solid #593ba6",fontSize:"17px"}}><b>المتبقي</b><b>{Math.max(0,Number(bookingInvoicePreview.invoice.total || 0)-bookingPaidAmount(bookingInvoicePreview.invoice)).toLocaleString("ar-EG")} {currencyLabel}</b></div>
+          </section>
+          <footer style={{marginTop:"28px",borderTop:"1px solid #e5e7eb",paddingTop:"12px",textAlign:"center",fontSize:"12px",color:"#6b7280"}}>شكرًا لتعاملكم معنا</footer>
+        </article>
+        <div className="booking-invoice-preview-actions erp-form-actions">
+          <button type="button" className="erp-action primary" onClick={() => void downloadBookingInvoicePdf()}>تنزيل PDF</button>
+          <button type="button" className="erp-action secondary" onClick={() => void saveBookingInvoicePdf()}>حفظ PDF</button>
+          <button type="button" className="erp-action secondary" onClick={exportBookingInvoiceCsv}>تصدير CSV</button>
+          <button type="button" className="erp-action secondary" onClick={() => void printBookingInvoice()}>طباعة</button>
+          <button type="button" className="erp-action secondary" onClick={() => setBookingInvoicePreview(null)}>إغلاق</button>
+        </div>
       </ErpModal>}
       {bookingPaymentTarget && <ErpModal title="تسجيل عربون / دفعة حجز" description="سيتم إنشاء سند قبض فعلي وتوزيعه على فاتورة الحجز وتحديث حساب العميل والخزينة." onClose={() => { if (!busy) setBookingPaymentTarget(null); }} wide>
         <div className="erp-form-grid">
