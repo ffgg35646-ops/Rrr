@@ -351,7 +351,11 @@ export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
     successMessage: validColor(rawAppearance.successMessage, DEFAULT_PLATFORM_APPEARANCE.successMessage)
   };
   const groupOrder = Array.isArray(source.groupOrder) ? [...new Set(source.groupOrder.filter((group): group is string => typeof group === "string" && [...Object.keys(PAGE_GROUPS), ...pages.map(page => page.group)].includes(group)))] : [...defaults.groupOrder];
-  for (const group of [...Object.keys(PAGE_GROUPS), ...pages.map(page => page.group)]) if (!groupOrder.includes(group)) groupOrder.push(group);
+  for (const group of [...Object.keys(PAGE_GROUPS), ...pages.map(page => page.group)]) {
+    if (groupOrder.includes(group)) continue;
+    if (group === "الحجوزات" && groupOrder.includes("المبيعات")) groupOrder.splice(groupOrder.indexOf("المبيعات") + 1, 0, group);
+    else groupOrder.push(group);
+  }
   const rawGroupIcons = source.groupIcons && typeof source.groupIcons === "object" ? source.groupIcons as Record<string, unknown> : {};
   const groupIcons = Object.fromEntries(groupOrder.map(group => [group, typeof rawGroupIcons[group] === "string" ? String(rawGroupIcons[group]).slice(0, 8) : defaults.groupIcons[group] || "📁"]));
   return { pages: pages.map((page, index) => ({ ...page, sortOrder: Number.isFinite(Number(page.sortOrder)) ? Number(page.sortOrder) : index })), systems, customDomains, appearance, groupOrder, groupIcons };
