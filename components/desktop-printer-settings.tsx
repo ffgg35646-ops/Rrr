@@ -91,7 +91,7 @@ function QzTrayWebSettings() {
   }
   return <section dir="rtl" style={{display:"grid",gap:14,color:"#273449"}}>
     <div style={{display:"flex",justifyContent:"space-between",gap:10,flexWrap:"wrap",alignItems:"center"}}>
-      <div><b>الطباعة المباشرة من الويب</b><div style={{fontSize:12,color:"#667085",marginTop:4}}>تتطلب تثبيت QZ Tray على جهاز Windows وشهادة توقيع موثوقة على الخادم.</div></div>
+      <div><b>الطباعة المباشرة من الويب</b><div style={{fontSize:12,color:"#667085",marginTop:4}}>على الويب يمكنك تشغيل الطباعة من الويندوز عبر QZ Tray.</div></div>
       <span style={{padding:"6px 10px",borderRadius:18,background:connected?"#eaf7ef":"#fff4e5",color:connected?"#176b3a":"#8a4b08",fontSize:12}}>{connected?"متصل بـ QZ Tray":"غير متصل"}</span>
     </div>
     <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>

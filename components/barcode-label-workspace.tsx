@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
-import { getPrintProfile, printDocument, saveDocumentPdf, type PrintProfile } from "@/lib/desktop-print";
+import { getPrintProfile, saveDocumentPdf, type PrintProfile } from "@/lib/desktop-print";
 import { formatMoney as formatMoneyBase, type ItemUnit, type ItemVariant, type ShopItem, type ShopSnapshot } from "@/lib/shop-data";
 
 type BarcodeTarget = {
@@ -274,15 +274,8 @@ export default function BarcodeLabelWorkspace({ snapshot, items, onCreateBarcode
     setMessage("لم يتم العثور على باركود مطابق. يمكنك البحث باسم الصنف أو كوده من القائمة.");
   }
 
-  const dispatchPrint = useCallback(async () => {
-    const bridge = (window as Window & { rrrDesktop?: { printCurrentPage?: unknown } }).rrrDesktop;
-    if (typeof bridge?.printCurrentPage === "function") {
-      await printDocument("label");
-      return;
-    }
-    const { printWebDocument } = await import("@/lib/qz-web-print");
-    const result = await printWebDocument("label", getPrintProfile());
-    if (result === "not-configured") await printDocument("label");
+  const dispatchPrint = useCallback(async (fileName?: string) => {
+    await saveDocumentPdf({ purpose: "label", fileName });
   }, []);
 
   useEffect(() => {
@@ -297,8 +290,8 @@ export default function BarcodeLabelWorkspace({ snapshot, items, onCreateBarcode
       const run = async () => {
         try {
           if (pendingAction.action === "print") {
-            await dispatchPrint();
-            setMessage("تم إرسال ملصق " + target.labelName + " للطباعة.");
+            await dispatchPrint("Barcode-" + target.barcode + ".pdf");
+            setMessage("تم تجهيز ملف PDF للباركود " + target.barcode + ".");
           } else {
             await saveDocumentPdf({ purpose: "label", fileName: "Barcode-" + target.barcode + ".pdf" });
             setMessage("تم تجهيز ملف PDF مستقل للباركود " + target.barcode + ".");
@@ -317,8 +310,8 @@ export default function BarcodeLabelWorkspace({ snapshot, items, onCreateBarcode
     const timer = window.setTimeout(() => {
       const run = async () => {
         try {
-          await dispatchPrint();
-          setMessage("تم إرسال سلة الباركود للطباعة (" + totalLabels + " ملصق).");
+          await dispatchPrint("Barcode-labels.pdf");
+          setMessage("تم تجهيز ملف PDF لسلة الباركود (" + totalLabels + " ملصق).");
         } finally {
           setPrintAllCart(false);
           setBatchPrintRequested(false);
@@ -368,8 +361,8 @@ export default function BarcodeLabelWorkspace({ snapshot, items, onCreateBarcode
   const onPrintCurrent = async () => {
     if (!currentTarget?.barcode) return;
     setPrintAllCart(false);
-    await dispatchPrint();
-    setMessage("تم إرسال ملصق " + currentTarget.labelName + " للطباعة.");
+    await dispatchPrint("Barcode-" + currentTarget.barcode + ".pdf");
+    setMessage("تم تجهيز ملف PDF للباركود " + currentTarget.barcode + ".");
   };
 
   const onSaveCurrentPdf = async () => {
@@ -390,7 +383,7 @@ export default function BarcodeLabelWorkspace({ snapshot, items, onCreateBarcode
     }
   };
 
-  const browserPrintCss = "@media print{@page{size:" + labelWidth + "mm " + labelHeight + "mm;margin:0}body *{visibility:hidden!important}.erp-labels,.erp-labels *{visibility:visible!important}.erp-labels{display:grid!important;grid-template-columns:1fr!important;gap:0!important;position:absolute!important;left:0!important;top:0!important;width:" + labelWidth + "mm!important;margin:0!important;padding:0!important}.barcode-print-label{box-sizing:border-box!important;width:" + labelWidth + "mm!important;height:" + labelHeight + "mm!important;min-height:" + labelHeight + "mm!important;max-height:" + labelHeight + "mm!important;margin:0!important;padding:1mm!important;overflow:hidden!important;break-after:page!important;page-break-after:always!important}.barcode-print-label:last-child{break-after:auto!important;page-break-after:auto!important}}";
+  const browserPrintCss = "@media print{@page{size:" + labelWidth + "mm " + labelHeight + "mm;margin:0}body *{visibility:hidden!important}.erp-labels,.erp-labels *{visibility:visible!important}.erp-labels{display:grid!important;grid-template-columns:1fr!important;gap:0!important;position:absolute!important;left:0!important;top:0!important;width:" + labelWidth + "mm!important;margin:0!important;padding:0!important}.barcode-print-label{box-sizing:border-box!important;width:" + labelWidth + "mm!important;height:" + labelHeight + "mm!important;min-height:" + labelHeight + "mm!important;max-height:" + labelHeight + "mm!important;margin:0!important;padding:1mm!important;overflow:hidden!important;break-after:page!important}.barcode-print-label:last-child{break-after:auto!important}}";
 
   return <section className="barcode-label-workspace" dir="rtl">
     <style>{browserPrintCss}</style>

@@ -20,7 +20,10 @@ test("barcode workspace supports item, variant and unit labels with print and PD
   assert.ok(barcodeWorkspace.includes("طباعة هذا الباركود"));
   assert.ok(barcodeWorkspace.includes("حفظ PDF مستقل"));
   assert.ok(barcodeWorkspace.includes('saveDocumentPdf({ purpose: "label", fileName: "Barcode-" + target.barcode + ".pdf" })'));
-  assert.ok(barcodeWorkspace.includes('printWebDocument("label", getPrintProfile())'));
+  assert.ok(barcodeWorkspace.includes('const dispatchPrint = useCallback(async (fileName?: string) => {'));
+  assert.ok(barcodeWorkspace.includes('await saveDocumentPdf({ purpose: "label", fileName });'));
+  assert.ok(!barcodeWorkspace.includes("printWebDocument"));
+  assert.ok(!barcodeWorkspace.includes("page-break-after:"));
   assert.ok(barcodeWorkspace.includes("onCreateBarcode(selectedItem)"));
 });
 

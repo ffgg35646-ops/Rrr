@@ -1046,8 +1046,7 @@ export default function InvoiceManagementScreen(props: Props) {
     const frame = window.requestAnimationFrame(() => {
       void (async () => {
         try {
-          if (printAction === "pdf") await saveDocumentPdf({ purpose: "a4", fileName: "فاتورة-" + printDocId + ".pdf" });
-          else window.print();
+          await saveDocumentPdf({ purpose: "a4", fileName: "فاتورة-" + printDocId + ".pdf" });
         } catch (error) {
           window.dispatchEvent(new CustomEvent("ree:feedback", {
             detail: { text: getUserFacingError(error, "تعذرت طباعة الفاتورة أو حفظها PDF."), tone: "error" }

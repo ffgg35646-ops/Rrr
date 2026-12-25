@@ -9,6 +9,8 @@ const printClient = readFileSync(new URL("../lib/desktop-print.ts", import.meta.
 const qzClient = readFileSync(new URL("../lib/qz-web-print.ts", import.meta.url), "utf8");
 const qzSign = readFileSync(new URL("../app/api/printing/qz/sign/route.ts", import.meta.url), "utf8");
 const printSettings = readFileSync(new URL("../components/desktop-printer-settings.tsx", import.meta.url), "utf8");
+const erpWorkspace = readFileSync(new URL("../components/erp-workspace.tsx", import.meta.url), "utf8");
+const invoiceScreen = readFileSync(new URL("../components/invoice-management-screen.tsx", import.meta.url), "utf8");
 
 test("Electron printing stores queued files in user data and retries only the named printer", () => {
   assert.match(printer, /path\.join\(app\.getPath\("userData"\), "print-spool"\)/);
@@ -18,6 +20,13 @@ test("Electron printing stores queued files in user data and retries only the na
   assert.match(printer, /دون تحويلها لطابعة أخرى/);
   assert.match(printer, /find\(\(item\) => item\.name === printerName\)/);
   assert.doesNotMatch(printer, /getQueuePrinter[\s\S]{0,700}printers\[0\]/);
+});
+
+test("visible print buttons export PDF while automatic receipt printing remains unchanged", () => {
+  assert.doesNotMatch(erpWorkspace, /onClick=\{\(\) => void printDocument/);
+  assert.match(erpWorkspace, /onClick=\{\(\) => void saveDocumentPdf\(\)\}>طباعة/);
+  assert.match(erpWorkspace, /printDocument\("receipt", \{ documentId: receipt\.id \}\)/);
+  assert.match(invoiceScreen, /await saveDocumentPdf\(\{ purpose: "a4", fileName: "فاتورة-" \+ printDocId \+ "\.pdf" \}\)/);
 });
 
 test("Electron queue starts with the app and exposes list, retry and remove controls", () => {
@@ -31,8 +40,11 @@ test("Electron queue starts with the app and exposes list, retry and remove cont
   assert.match(printer, /rrr:print:queue:remove/);
 });
 
-test("printing profile drives each printer type and subsequent invoice prints are copy-labeled", () => {
+test("visible print buttons export PDFs while automatic Windows printing stays queued", () => {
   assert.match(printClient, /getSavedPrinterName\(purpose\)/);
+  assert.match(printClient, /bridge\.printCurrentPage\(/);
+  assert.match(printClient, /saveCurrentPagePdf\(\{ purpose, settings, fileName: options\.fileName \}\)/);
+  assert.match(printClient, /window\.print\(\)/);
   assert.match(printClient, /PRINTED_DOCUMENTS_KEY/);
   assert.match(printClient, /isCopy = previousPrintCount > 0/);
   assert.match(printer, /settings\.isCopy \? "نسخة"/);
@@ -66,6 +78,8 @@ test("print queues are bounded and preserve user-selected copies, margins and la
   assert.match(printer, /state\.pending\.length >= 100/);
   assert.match(printer, /200 \* 1024 \* 1024/);
   assert.match(printer, /copies: settings\.purpose === "label" \? 1 : settings\.copies/);
+  assert.doesNotMatch(printer, /page-break-after:/);
+  assert.doesNotMatch(qzClient, /page-break-after:/);
   assert.match(printer, /settings\.marginTop/);
   assert.match(printSettings, /scaleBarcodeEnabled/);
 });
