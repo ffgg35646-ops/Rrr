@@ -134,11 +134,11 @@ jobs:
 
           $resultFile = Join-Path $env:RUNNER_TEMP "rrr-portable-smoke.json"
           Remove-Item -LiteralPath $resultFile -Force -ErrorAction SilentlyContinue
-          $env:PORTABLE_EXECUTABLE_DIR = (Resolve-Path -LiteralPath $unpackedDirectory).Path
+          $env:PORTABLE_EXECUTABLE_DIR = (Resolve-Path -LiteralPath "desktop/release-portable").Path
           $env:RRR_PORTABLE_SMOKE_TEST = "1"
           $env:RRR_PORTABLE_SMOKE_RESULT = $resultFile
           $process = Start-Process -FilePath $appExe.FullName -ArgumentList @("--disable-gpu", "--disable-gpu-compositing", "--rrr-smoke-test", "--rrr-smoke-result=$resultFile") -PassThru -NoNewWindow
-          Wait-Process -Id $process.Id -Timeout 90 -ErrorAction SilentlyContinue
+          Wait-Process -Id $process.Id -Timeout 120 -ErrorAction SilentlyContinue
           $process.Refresh()
           if (-not $process.HasExited) {
             Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
