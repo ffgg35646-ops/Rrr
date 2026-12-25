@@ -1075,7 +1075,11 @@ export default function InvoiceManagementScreen(props: Props) {
     void (async () => {
       try {
         const party = partyOf(sharePdfDoc);
-        const response = await fetch("/api/invoice/share", {
+        const apiPath = "/api/invoice/share";
+        const apiUrl = window.location.protocol === "http:" || window.location.protocol === "https:"
+          ? apiPath
+          : LICENSE_SERVER_BASE_URL + apiPath;
+        const response = await fetch(apiUrl, {
           method: "POST",
           headers: { "Content-Type": "application/json", Authorization: "Bearer " + accessToken },
           body: JSON.stringify({
