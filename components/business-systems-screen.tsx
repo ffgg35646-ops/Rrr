@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { getUserFacingError } from "@/lib/user-facing-error";
 import { printDocument, saveDocumentPdf } from "@/lib/desktop-print";
+import { createInvoicePdf } from "@/lib/invoice-pdf";
 import { formatMoney, isPartyAvailableInBranch, type Party, type ShopSnapshot } from "@/lib/shop-data";
 import { buildBusinessSystemReport } from "@/lib/business-system-reports";
 import { buildBookingCalendarWeek, buildRecurringBookingDates, calculateBookingOccupancy, findBookingSlotIssue, type BookingOccupancyResource, type BookingScheduleDefinition, type BookingScheduleRecord, type BookingScheduleSettings } from "@/lib/booking-workflow";
@@ -389,6 +390,8 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
   const [reportTo, setReportTo] = useState("");
   const [reportSection, setReportSection] = useState("all");
   const [bookingInvoiceTarget, setBookingInvoiceTarget] = useState<RecordRow | null>(null);
+  const [bookingInvoicePrice, setBookingInvoicePrice] = useState("");
+  const [bookingInvoicePreview, setBookingInvoicePreview] = useState<{ row: RecordRow; invoice: ShopSnapshot["docs"][number] } | null>(null);
   const [bookingExtraItemId, setBookingExtraItemId] = useState("");
   const [bookingExtraQuantity, setBookingExtraQuantity] = useState("1");
   const [bookingExtraLines, setBookingExtraLines] = useState<Array<{ itemId: string; quantity: number }>>([]);
@@ -1279,8 +1282,10 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     return itemId;
   };
   const issueBookingInvoice = async (row: RecordRow, packageMode = false, extraLines: Array<{ itemId: string; quantity: number }> = []) => {
-    const amount = packageMode ? Number(row.price || 0) : Math.max(0, Number(row.price || 0) - Number(row.discount || 0));
-    if (!Number.isFinite(amount) || amount <= 0) throw new Error("قيمة الحجز أو الباقة يجب أن تكون أكبر من صفر.");
+    const selectedBookingService = packageMode ? undefined : (allData[dataSystemKey]?.["module-05"] || []).find((item) => String(item.name || "") === String(row.service || ""));
+    const configuredPrice = Number(row.price || selectedBookingService?.price || 0);
+    const amount = packageMode ? Number(row.price || 0) : Math.max(0, configuredPrice - Number(row.discount || 0));
+    if (!Number.isFinite(amount) || amount <= 0) throw new Error("أدخل قيمة صحيحة أكبر من صفر للفاتورة.");
     const branchId = bookingBranchId(row);
     const clinicInvoicePatient = isPartyDirectoryBooking
       ? snapshot.parties.find((party) => party.id === String(row.partyId || "") && party.c === 1 && !party.off && isPartyAvailableInBranch(snapshot, party as Party, branchId))
@@ -1289,7 +1294,9 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     if (isPartyDirectoryBooking && !clinicInvoicePatient) throw new Error(`لا يمكن إصدار الفاتورة؛ اربط الحجز بـ${bookingProfile.customerLabel} مسجل في العملاء أولًا.`);
     const partyId = isPartyDirectoryBooking ? clinicInvoicePatient!.id : String(row.partyId || await bookingParty(String(row.customer || ""), String(row.phone || ""), branchId));
     const itemId = await bookingServiceItem(row, amount, branchId, packageMode);
-    const resource = packageMode ? undefined : (allData[dataSystemKey]?.["module-04"] || []).find((item) => String(item.name || "") === String(row.resource || ""));
+    const resource = packageMode ? undefined : (allData[dataSystemKey]?.["module-04"] || []).find((item) =>
+      String(item.id || "") === String(row.resourcePartyId || "") || String(item.name || "") === String(row.resource || "")
+    );
     const seller = resource?.seller ? snapshot.sellers.find((entry) => !entry.off && entry.n === String(resource.seller) && (!entry.branchId || String(entry.branchId) === branchId)) : undefined;
     const invoiceId = makeId();
     const invoiceCode = (packageMode ? "SUB-" : "BK-") + String(packageMode ? row.subscriptionNo || row.id : row.bookingNo || row.id).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32);
@@ -1310,15 +1317,31 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
       bookingId: String(row.id || "")
     };
     await onCommit("invoice.create", { invoice, autoCode: true });
-    return { invoiceId, invoiceCode, partyId, invoiceTotal };
+    return { invoiceId, invoiceCode, partyId, invoiceTotal, invoice: invoice as ShopSnapshot["docs"][number] };
   };
   const serviceNameForInvoice = (row: RecordRow, packageMode: boolean) => {
     if (packageMode) return "باقة " + String(row.name || "");
     return String(row.service || "خدمة حجز") + " · " + String(row.date || "") + " " + String(row.time || "");
   };
+  const findBookingInvoice = (row: RecordRow) => {
+    const isAvailableSale = (doc: ShopSnapshot["docs"][number]) => doc.name === "المبيعات" &&
+      doc.status !== "cancelled" && !doc.deletedAt && !doc.cancelledAt;
+    const directlyLinked = snapshot.docs.find((doc) => doc.id === String(row.invoiceId || "") && isAvailableSale(doc));
+    if (directlyLinked) return directlyLinked;
+    return snapshot.docs.find((doc) => isAvailableSale(doc) && doc.sourceSystem === activityScopeKey && (
+      String((doc as ShopSnapshot["docs"][number] & { bookingId?: string }).bookingId || "") === String(row.id || "") ||
+      String(doc.notes || "") === "حجز رقم " + String(row.bookingNo || "")
+    ));
+  };
   const openBookingPayment = (row: RecordRow, moduleKey = "module-06") => {
-    const invoice = snapshot.docs.find((doc) => doc.id === String(row.invoiceId || ""));
-    if (!invoice || invoice.name !== "المبيعات" || invoice.status === "cancelled") { setMessage("أصدر فاتورة الحجز أولًا قبل تسجيل العربون أو التحصيل."); return; }
+    const invoice = findBookingInvoice(row);
+    if (!invoice) { setMessage("لم يتم العثور على فاتورة نشطة مرتبطة بالحجز. أصدر الفاتورة أولًا ثم سجّل التحصيل."); return; }
+    if (String(row.invoiceId || "") !== invoice.id) {
+      void onCommit("business.record.save", { systemKey: dataSystemKey, moduleKey: "module-06", record: {
+        ...row, invoiceId: invoice.id, invoiceCode: invoice.code, partyId: invoice.partyId,
+        invoiceTotal: invoice.total, paid: bookingPaidAmount(invoice), remaining: Math.max(0, Number(invoice.total || 0) - bookingPaidAmount(invoice))
+      } }).catch((error) => setMessage(getUserFacingError(error, "تعذر استعادة ربط فاتورة الحجز.")));
+    }
     const due = Math.max(0, Number(invoice.total || 0) - bookingPaidAmount(invoice));
     if (due <= 0.009) { setMessage("الفاتورة مسددة بالكامل."); return; }
     const treasury = snapshot.treasuries.find((entry) => entry.active && entry.receive && entry.branchId === String(invoice.branchId || bookingBranchId(row)));
