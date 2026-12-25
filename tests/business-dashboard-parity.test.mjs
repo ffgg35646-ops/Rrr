@@ -106,3 +106,10 @@ test("product description stays compact despite shared multiline textarea rules"
   assert.match(productForm, /className="erp-product-description"[^>]*rows=\{1\}/);
   assert.match(layoutFixes, /\.erp-workspace \.erp-product-primary-fields \.erp-product-description[\s\S]*min-height:42px !important/);
 });
+
+
+test("sidebar and primary action buttons use the requested sky-blue theme", () => {
+  assert.match(globalStyles, /\.app-shell \.sidebar \{[\s\S]*?background: #38BDF8 !important/);
+  assert.match(globalStyles, /\.app-shell \.erp-action--primary,[\s\S]*?background: #38BDF8 !important/);
+  assert.match(globalStyles, /\.app-shell \.sidebar \.nav-home\.active[\s\S]*?background: #0EA5E9 !important/);
+});
