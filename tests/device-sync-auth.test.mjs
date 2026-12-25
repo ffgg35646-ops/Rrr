@@ -8,6 +8,6 @@ const source = readFileSync(path.resolve(import.meta.dirname, "../lib/device-syn
 test("Windows device sync accepts a standard Bearer authorization header", () => {
   assert.match(source, /replace\(\/\^Bearer\\s\+\/i, ""\)/);
   const header = "Bearer windows-device-secret";
-  assert.equal(header.replace(/^Bearer\\s+/i, ""), "windows-device-secret");
-  assert.equal("bearer windows-device-secret".replace(/^Bearer\\s+/i, ""), "windows-device-secret");
+  assert.equal(header.replace(/^Bearer\s+/i, ""), "windows-device-secret");
+  assert.equal("bearer windows-device-secret".replace(/^Bearer\s+/i, ""), "windows-device-secret");
 });
