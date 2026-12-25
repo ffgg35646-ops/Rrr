@@ -3958,3 +3958,54 @@ button.primary, button.secondary, .sync-button {
 }
 .app-shell .slider-track { width: min(100%, 620px) !important; }
 .app-shell input[type="range"] { width: min(100%, 620px); min-width: 280px; accent-color: var(--gold); }
+
+
+/* Enforce the requested sky-blue sidebar and primary action buttons across every ERP screen. */
+.app-shell .sidebar {
+  background: #38BDF8 !important;
+  border-left-color: #0EA5E9 !important;
+  color: #083344 !important;
+  box-shadow: 0 0 22px rgba(2,132,199,.16) !important;
+}
+.app-shell .sidebar .brand { border-bottom-color: rgba(8,51,68,.18) !important; }
+.app-shell .sidebar .brand-copy strong,
+.app-shell .sidebar .group-copy b,
+.app-shell .sidebar .nav-home,
+.app-shell .sidebar .nav-item,
+.app-shell .sidebar .user-meta b { color: #083344 !important; }
+.app-shell .sidebar .brand-copy small,
+.app-shell .sidebar .group-copy small,
+.app-shell .sidebar .chevron,
+.app-shell .sidebar .sidebar-copyright,
+.app-shell .sidebar .user-meta small { color: #164e63 !important; }
+.app-shell .sidebar .brand-version,
+.app-shell .sidebar .side-search,
+.app-shell .sidebar .user-card { background: rgba(255,255,255,.48) !important; border-color: rgba(8,51,68,.18) !important; color: #083344 !important; }
+.app-shell .sidebar .side-search input { color: #083344 !important; }
+.app-shell .sidebar .nav-group[open] > summary,
+.app-shell .sidebar .nav-home.active,
+.app-shell .sidebar .nav-item.active { background: #0EA5E9 !important; border-color: #0284C7 !important; color: #fff !important; box-shadow: inset -3px 0 #075985 !important; }
+.app-shell .sidebar .nav-item:hover,
+.app-shell .sidebar .nav-home:hover { background: rgba(255,255,255,.32) !important; color: #083344 !important; }
+.app-shell .sidebar .group-icon,
+.app-shell .sidebar .nav-home .nav-icon,
+.app-shell .sidebar .user-help { color: #075985 !important; }
+.app-shell .sidebar .user-avatar { background: #E0F2FE !important; color: #075985 !important; }
+.app-shell .sidebar .logout-button { background: #fff !important; border-color: #bae6fd !important; color: #075985 !important; }
+.app-shell .erp-action--primary,
+.app-shell .erp-action.primary,
+.app-shell button.primary,
+.app-shell .primary,
+.app-shell .gold-button,
+.app-shell button[class*="primary"] {
+  background: #38BDF8 !important;
+  border-color: #0284C7 !important;
+  color: #083344 !important;
+  box-shadow: 0 3px 10px rgba(2,132,199,.14) !important;
+}
+.app-shell .erp-action--primary:hover,
+.app-shell .erp-action.primary:hover,
+.app-shell button.primary:hover,
+.app-shell .primary:hover,
+.app-shell .gold-button:hover,
+.app-shell button[class*="primary"]:hover { background: #0EA5E9 !important; border-color: #0284C7 !important; color: #fff !important; }
