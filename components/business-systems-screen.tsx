@@ -2362,7 +2362,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
         <div className="erp-form-actions"><button type="button" className="erp-action secondary" disabled={busy} onClick={() => setBookingPaymentTarget(null)}>إلغاء</button><button type="button" className="erp-action primary" disabled={busy || !bookingPaymentTreasuries.length} onClick={() => void submitBookingPayment()}>تسجيل سند القبض</button></div>
       </ErpModal>}
 
-      {subscriptionPackageTarget && <ErpModal title="بيع باقة وإنشاء اشتراك" description={isPartyDirectoryBooking ? "اختر مريضًا مسجلًا في صفحة العملاء لربط الاشتراك والفاتورة بحسابه الحالي." : "يُنشأ حساب عميل وفاتورة بيع واشتراك بعدد الجلسات المحدد في تعريف الباقة."} onClose={() => { if (!busy) setSubscriptionPackageTarget(null); }} wide>
+      {subscriptionPackageTarget && <ErpModal title="بيع باقة وإنشاء اشتراك" description={isBookingSystem ? "اختر العميل أو الفريق من قائمة العملاء المشتركة، أو أضف حسابًا جديدًا بزر + لربط الاشتراك والفاتورة به." : "يُنشأ حساب عميل وفاتورة بيع واشتراك بعدد الجلسات المحدد في تعريف الباقة."} onClose={() => { if (!busy) setSubscriptionPackageTarget(null); }} wide>
         <div className="erp-form-grid">
           <label className="erp-field"><span>الباقة</span><input value={String(subscriptionPackageTarget.name || "")} readOnly /></label>
           <label className="erp-field"><span>السعر</span><input value={String(subscriptionPackageTarget.price || 0)} readOnly /></label>
