@@ -100,6 +100,17 @@ test("domain-specific booking page labels resolve to the dedicated booking works
 });
 
 
+test("booking provider dropdown includes saved supplier accounts and permits no provider", () => {
+  const screen = readFileSync(new URL("../components/business-systems-screen.tsx", import.meta.url), "utf8");
+  const app = readFileSync(new URL("../app/page.tsx", import.meta.url), "utf8");
+  assert.match(screen, /bookingSupplierParties = isBookingSystem[\\s\\S]*snapshot\\.parties\\.filter\\(\\(party\\) => party\\.c === 0 && !party\\.off && isPartyAvailableInBranch/);
+  assert.match(screen, /\\[\\.\\.\\.moduleOptions, \\\.\\.\\.bookingSupplierParties\\.map/);
+  assert.match(screen, /const findBookingResource = \\(resourceName: unknown[\\s\\S]*snapshot\\.parties\\.find/);
+  assert.match(screen, /if \\(String\\(form\\.resource \\|\\| ""\\)\\.trim\\(\\) && !resource\\)/);
+  assert.match(screen, /const recurringResource = findBookingResource\\(values\\.resource/);
+  assert.match(app, /pageTarget === "الموردون"/);
+});
+
 test("booking service and provider must be selected from predefined active records", () => {
   const screen = readFileSync(new URL("../components/business-systems-screen.tsx", import.meta.url), "utf8");
   assert.match(screen, /requiredBookingChoice = isBookingSystem && activeModuleDef\.key === "module-06" && field\.key === "service"/);
