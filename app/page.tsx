@@ -256,8 +256,8 @@ export default function HomePage() {
     return date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0") + "-" + String(date.getDate()).padStart(2, "0");
   })();
   const homeBookings = Object.entries(snapshot.businessSystems || {}).flatMap(([systemKey, modules]) => {
-    const records = (modules as Record<string, Array<Record<string, unknown>>>)?.["module-06"] || [];
-    return records.map((record) => ({ ...record, __systemKey: systemKey }));
+    const records = ((modules as Record<string, unknown>)?.["module-06"] || []) as Array<Record<string, unknown>>;
+    return records.map((record): Record<string, unknown> & { __systemKey: string } => ({ ...record, __systemKey: systemKey }));
   }).map((record) => ({
     ...record,
     __date: String(record.date || record.appointmentDate || record.visitDate || "").slice(0, 10),
