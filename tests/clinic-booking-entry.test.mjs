@@ -30,3 +30,18 @@ test("clinic booking uses saved patient, doctor, and medical-service records", (
   assert.match(screen, /اختر خدمة وموردًا\/مقدم خدمة معرفين مسبقًا/);
   assert.match(screen, /findBookingSlotIssue\(/);
 });
+
+test("booking navigation is available and clearly labeled for gyms and salons", () => {
+  const catalog = read("../lib/platform-catalog.ts");
+  const screen = read("../components/business-systems-screen.tsx");
+  assert.match(catalog, /key: "gym"[\\s\\S]*?pages: \\[.*?"الحجوزات"/);
+  assert.match(catalog, /key: "salon"[\\s\\S]*?pages: \\[.*?"الحجوزات"/);
+  assert.match(catalog, /systemKey === "gym"\\) return \\{ "page:الحجوزات": "حجوزات الأعضاء" \\}/);
+  assert.match(catalog, /systemKey === "salon"\\) return \\{ "page:الحجوزات": "حجوزات العملاء" \\}/);
+  assert.match(screen, /"حجوزات الأعضاء": "custom-bookings"/);
+  assert.match(screen, /"حجوزات العملاء": "custom-bookings"/);
+  assert.match(screen, /gym: \\{ title: "حجوزات الأعضاء والحصص"/);
+  assert.match(screen, /salon: \\{ title: "حجوزات العملاء والخدمات"/);
+  assert.match(screen, /\\{isBookingSystem && <section className="erp-panel">/);
+  assert.match(screen, /حجز جديد/);
+});
