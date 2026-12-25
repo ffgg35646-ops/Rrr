@@ -72,11 +72,12 @@ test("home KPI cards include readable typography and a data-derived comparison b
   assert.match(globalStyles, /dashboard-top-metrics \.metric-value[\s\S]*font-size:clamp\(21px/);
 });
 
-test("home activity KPI cards use soft blended green, blue and orange accents", () => {
+test("home activity KPI cards use a consistent sky-blue accent", () => {
   assert.ok(globalStyles.includes(".app-shell .dashboard-top-metrics .metric-card {"));
-  assert.ok(globalStyles.includes("rgba(167,243,208,.34)"));
-  assert.ok(globalStyles.includes("#a7f3d0 0%,#93c5fd 50%,#fdba74 100%"));
-  assert.ok(globalStyles.includes("#d1fae5 0%,#dbeafe 52%,#ffedd5 100%"));
+  assert.ok(globalStyles.includes("rgba(56,189,248,.16)"));
+  assert.ok(globalStyles.includes("#f0f9ff 58%,#e0f2fe 100%"));
+  assert.ok(globalStyles.includes("linear-gradient(90deg,#7dd3fc 0%,#38bdf8 52%,#0284c7 100%)"));
+  assert.doesNotMatch(globalStyles, /#a7f3d0|#fdba74|#d1fae5/);
 });
 
 test("home topbar hides connection and manual-update labels while preserving an accessible sync icon", () => {
