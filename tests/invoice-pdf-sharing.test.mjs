@@ -38,7 +38,7 @@ test("share API authenticates, validates branch access, and stores customer name
   assert.match(invoiceUi, /invoice: \{[\s\S]*?partyName: party\?\.n/);
 });
 
-test("shared invoice URL serves the stored bytes as a PDF and hides them from the JSON route", () => {
+test("shared invoice URL serves invoice data without exposing storage internals", () => {
   assert.match(pdfRoute, /Content-Type": "application\/pdf"/);
   assert.match(pdfRoute, /Content-Disposition": "inline; filename=/);
   assert.match(pdfRoute, /expiresAt: \{ \$gt: new Date\(\) \}/);
@@ -130,11 +130,9 @@ test("shared invoice PDF totals keep Arabic labels and currency values aligned w
   assert.match(totalsLayout, /unicode-bidi: isolate !important/);
 });
 
-test("invoice sharing captures the exact selected invoice instead of the first mounted invoice screen", () => {
-  assert.match(invoiceUi, /querySelectorAll<HTMLElement>\("\.rrr-invoice-pdf-capture"\)/);
-  assert.match(invoiceUi, /node\.dataset\.invoiceId === sharePdfDoc\.id && node\.dataset\.invoiceName === sharePdfDoc\.name/);
-  assert.match(invoiceUi, /data-invoice-id=\{sharePdfDoc\.id\} data-invoice-name=\{sharePdfDoc\.name\}/);
-  assert.doesNotMatch(invoiceUi, /document\.querySelector\("\.rrr-invoice-pdf-capture \.rrr-invoice-print-document"\)/);
+test("invoice sharing no longer depends on a hidden canvas capture", () => {
+  assert.doesNotMatch(invoiceUi, /rrr-invoice-pdf-capture|createInvoicePdf|pdfBase64/);
+  assert.match(invoiceUi, /const apiPath = "\/api\/invoice\/share"/);
 });
 
 test("sales invoices always use the generic customer label regardless of business specialization overrides", () => {
