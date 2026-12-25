@@ -137,3 +137,8 @@ test("invoice sharing captures the exact selected invoice instead of the first m
   assert.match(invoiceUi, /data-invoice-id=\{sharePdfDoc\.id\} data-invoice-name=\{sharePdfDoc\.name\}/);
   assert.doesNotMatch(invoiceUi, /document\.querySelector\("\.rrr-invoice-pdf-capture \.rrr-invoice-print-document"\)/);
 });
+
+test("sales invoices always use the generic customer label regardless of business specialization overrides", () => {
+  assert.match(invoiceUi, /const counterpartyLabel = isSale \? "العميل" : \(textOverrides\["المورد"\] \|\| "المورد"\);/);
+  assert.match(invoiceUi, /<div><b>\{counterpartyLabel\}<\/b><span>\{party\?\.n \|\| "—"\}<\/span>/);
+});
