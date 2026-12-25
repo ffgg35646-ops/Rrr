@@ -29,7 +29,7 @@ export type BookingSlotInput = {
   date: string;
   time: string;
   duration: number;
-  resource: BookingScheduleDefinition;
+  resource?: BookingScheduleDefinition;
   service: BookingScheduleDefinition;
   settings?: BookingScheduleSettings;
   bookings?: BookingScheduleRecord[];
@@ -52,38 +52,38 @@ export function findBookingSlotIssue(input: BookingSlotInput): string | null {
   const start = minutes(input.time);
   if (start === null) return "أدخل وقتًا صحيحًا للحجز.";
   if (!Number.isFinite(input.duration) || input.duration <= 0) return "مدة الحجز يجب أن تكون أكبر من صفر.";
-  if (String(input.resource.status || "نشط") !== "نشط") return "المورد/مقدم الخدمة موقوف.";
+  if (input.resource && String(input.resource.status || "نشط") !== "نشط") return "مقدم الخدمة المحدد موقوف.";
   if (String(input.service.status || "متاحة") !== "متاحة") return "الخدمة موقوفة.";
   const end = start + input.duration;
   const businessStart = minutes(String(settingsWorkStart(input.settings) || "00:00"));
   const businessEnd = minutes(String(settingsWorkEnd(input.settings) || "23:59"));
   if (businessStart === null || businessEnd === null || start < businessStart || end > businessEnd) return "الموعد خارج ساعات عمل النشاط المحددة في الإعدادات.";
-  if (input.service.resourceKind && input.resource.kind && !["أي","أي مورد","الكل","عام"].includes(String(input.service.resourceKind)) && String(input.service.resourceKind) !== String(input.resource.kind)) return "نوع المورد المحدد لا يناسب الخدمة المختارة.";
-  const resourceStart = minutes(String(input.resource.workStart || "00:00"));
-  const resourceEnd = minutes(String(input.resource.workEnd || "23:59"));
-  if (resourceStart === null || resourceEnd === null || start < resourceStart || end > resourceEnd) return "الموعد خارج ساعات عمل المورد/مقدم الخدمة.";
+  if (input.resource && input.service.resourceKind && input.resource.kind && !["أي","أي مورد","الكل","عام"].includes(String(input.service.resourceKind)) && String(input.service.resourceKind) !== String(input.resource.kind)) return "نوع مقدم الخدمة المحدد لا يناسب الخدمة المختارة.";
+  const resourceStart = input.resource ? minutes(String(input.resource.workStart || "00:00")) : businessStart;
+  const resourceEnd = input.resource ? minutes(String(input.resource.workEnd || "23:59")) : businessEnd;
+  if (resourceStart === null || resourceEnd === null || start < resourceStart || end > resourceEnd) return "الموعد خارج ساعات عمل مقدم الخدمة المحدد.";
   const settings = input.settings || {};
   if (list(settings.holidays).includes(input.date)) return "هذا التاريخ محدد كإجازة أو يوم مغلق في إعدادات الحجز.";
   const weekday = dayNames[new Date(input.date + "T12:00:00").getDay()];
-  const configuredDays = list(input.resource.workingDays || settings.workingDays);
-  if (configuredDays.length && !configuredDays.includes(weekday) && !configuredDays.includes(String(new Date(input.date + "T12:00:00").getDay()))) return "المورد/مقدم الخدمة لا يعمل في هذا اليوم.";
-  const breaks = String(input.resource.breaks || "").split(/[،,\n]+/).map((part) => part.trim()).filter(Boolean);
+  const configuredDays = list(input.resource?.workingDays || settings.workingDays);
+  if (configuredDays.length && !configuredDays.includes(weekday) && !configuredDays.includes(String(new Date(input.date + "T12:00:00").getDay()))) return "مقدم الخدمة المحدد لا يعمل في هذا اليوم.";
+  const breaks = String(input.resource?.breaks || "").split(/[،,\n]+/).map((part) => part.trim()).filter(Boolean);
   if (breaks.some((period) => {
     const [from, to] = period.split("-").map((part) => minutes(part.trim()));
     return from !== undefined && to !== undefined && from !== null && to !== null && start < to && end > from;
   })) return "الموعد يتعارض مع فترة راحة المورد/مقدم الخدمة.";
   const buffer = Math.max(0, Number(settings.slotBuffer || 0));
   const overlaps = (input.bookings || []).filter((booking) => {
-    if (booking.id === input.ignoreBookingId || booking.date !== input.date || booking.resource !== input.resource.name ||
+    if (booking.id === input.ignoreBookingId || booking.date !== input.date || (input.resource ? booking.resource !== input.resource.name : booking.service !== input.service.name) ||
       ["ملغي","لم يحضر","مرفوض"].includes(String(booking.status || ""))) return false;
     const otherStart = minutes(String(booking.time || ""));
     if (otherStart === null) return false;
     const otherEnd = otherStart + Math.max(1, Number(booking.duration || 30)) + buffer;
     return start < otherEnd && otherStart < end + buffer;
   });
-  const resourceCapacity = Math.max(1, Number(input.resource.capacity || 1));
-  const serviceCapacity = Math.max(1, Number(input.service.capacity || resourceCapacity));
-  if (overlaps.length >= Math.min(resourceCapacity, serviceCapacity)) return "السعة المتاحة لهذا المورد ممتلئة في الفترة المحددة.";
+  const serviceCapacity = Math.max(1, Number(input.service.capacity || 1));
+  const resourceCapacity = input.resource ? Math.max(1, Number(input.resource.capacity || 1)) : serviceCapacity;
+  if (overlaps.length >= Math.min(resourceCapacity, serviceCapacity)) return input.resource ? "السعة المتاحة لمقدم الخدمة ممتلئة في الفترة المحددة." : "السعة المتاحة للخدمة ممتلئة في الفترة المحددة.";
   return null;
 }
 function formatDate(date: Date): string {
