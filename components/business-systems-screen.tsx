@@ -1742,9 +1742,9 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
   if (!selected) return <div className="erp-workspace"><section className="erp-panel"><h2>النظام المطلوب غير متاح</h2><p className="erp-muted">اختر أحد الأنظمة المتاحة من القائمة الجانبية.</p><button type="button" className="erp-action secondary" onClick={() => onNavigate("الرئيسية")}>العودة للرئيسية</button></section></div>;
 
   return <div className="erp-workspace">
-    <section className="erp-panel"><div className="erp-page-title"><div><span>{selected.english}</span><h1>{bookingPageTitle}</h1></div></div><p className="erp-muted">{bookingPageDescription}</p>{selected.note && <p className="erp-message">{selected.note}</p>}</section>
-    <section className="erp-panel"><h2>أقسام النظام</h2><div className="erp-tabs">{(isRealEstateViewing ? shippingAllowedModules.filter((item) => ["module-01","module-02","module-03","module-04","module-05","module-06"].includes(item.key)) : shippingAllowedModules).map((item) => <button type="button" key={item.key} className={"erp-tab " + (activeModule === item.key ? "active" : "")} onClick={() => { setActiveModule(item.key); setEditing(null); setForm({}); setOrderLines([]); setDraftItemCode(""); setCertificateToPrint(null); setOrderToPrint(null); setKitchenToPrint(null); setQuery(""); setMessage(""); }}>{isBookingSystem ? bookingModuleLabel(item.key, item.label) : item.label} <small>({(allData[dataSystemKey]?.[item.key] || []).length})</small></button>)}</div></section>
-    {isBookingSystem && <section className="erp-panel">
+    <section className="erp-panel"><div className="erp-page-title"><div><span>{selected.english}</span><h1>{bookingPageTitle}</h1></div></div><p className="erp-muted">{bookingPageDescription}</p>{isBookingSystem && activeModuleDef && <p className="erp-muted">الصفحة الحالية: <strong>{bookingModuleLabel(activeModuleDef.key, activeModuleDef.label)}</strong></p>}{selected.note && <p className="erp-message">{selected.note}</p>}</section>
+    {!isBookingSystem && <section className="erp-panel"><h2>أقسام النظام</h2><div className="erp-tabs">{(isRealEstateViewing ? shippingAllowedModules.filter((item) => ["module-01","module-02","module-03","module-04","module-05","module-06"].includes(item.key)) : shippingAllowedModules).map((item) => <button type="button" key={item.key} className={"erp-tab " + (activeModule === item.key ? "active" : "")} onClick={() => { setActiveModule(item.key); setEditing(null); setForm({}); setOrderLines([]); setDraftItemCode(""); setCertificateToPrint(null); setOrderToPrint(null); setKitchenToPrint(null); setQuery(""); setMessage(""); }}>{item.label} <small>({(allData[dataSystemKey]?.[item.key] || []).length})</small></button>)}</div></section>}
+    {isBookingSystem && activeModuleDef?.key === "module-01" && <section className="erp-panel">
       <div className="erp-page-title"><div><h2>{bookingProfile.title}</h2><p className="erp-muted">{bookingProfile.description} ابدأ بتسجيل بيانات الأطراف والخدمات، ثم أنشئ الموعد من هنا. تسجيل موعد مستقل وربطه بالعميل والخدمة ومقدم الخدمة.</p></div>
         <button type="button" className="erp-action primary" onClick={() => {
           setActiveModule("module-06");
@@ -1761,10 +1761,10 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
         }}>حجز جديد</button>
       </div>
       <div className="erp-form-actions">
-        <button type="button" className="erp-action secondary" onClick={() => { setActiveModule("module-03"); setRecordFormOpen(false); setEditing(null); setForm({}); }}>١. إضافة {bookingProfile.customerLabel} ({(allData[dataSystemKey]?.["module-03"] || []).length})</button>
-        <button type="button" className="erp-action secondary" onClick={() => { setActiveModule("module-04"); setRecordFormOpen(false); setEditing(null); setForm({}); }}>٢. إضافة {bookingProfile.resourceLabel} ({(allData[dataSystemKey]?.["module-04"] || []).length})</button>
-        <button type="button" className="erp-action secondary" onClick={() => { setActiveModule("module-05"); setRecordFormOpen(false); setEditing(null); setForm({}); }}>٣. إضافة {bookingProfile.serviceLabel} ({(allData[dataSystemKey]?.["module-05"] || []).length})</button>
-        <button type="button" className="erp-action secondary" onClick={() => { setActiveModule("module-06"); setRecordFormOpen(false); setEditing(null); setForm({}); }}>٤. عرض جدول المواعيد ({(allData[dataSystemKey]?.["module-06"] || []).length})</button>
+        <button type="button" className="erp-action secondary" onClick={() => onNavigate("عملاء الحجوزات")}>١. إضافة {bookingProfile.customerLabel} ({(allData[dataSystemKey]?.["module-03"] || []).length})</button>
+        <button type="button" className="erp-action secondary" onClick={() => onNavigate("مقدمو الخدمة")}>٢. إضافة {bookingProfile.resourceLabel} ({(allData[dataSystemKey]?.["module-04"] || []).length})</button>
+        <button type="button" className="erp-action secondary" onClick={() => onNavigate("خدمات الحجوزات")}>٣. إضافة {bookingProfile.serviceLabel} ({(allData[dataSystemKey]?.["module-05"] || []).length})</button>
+        <button type="button" className="erp-action secondary" onClick={() => onNavigate("مواعيد الحجوزات")}>٤. عرض جدول المواعيد ({(allData[dataSystemKey]?.["module-06"] || []).length})</button>
       </div>
     </section>}
     {activeModuleDef?.key === "module-01" && <section className="erp-panel">
