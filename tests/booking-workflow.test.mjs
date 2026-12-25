@@ -55,6 +55,13 @@ test("booking slot applies configured buffer time", () => {
   assert.match(findBookingSlotIssue({ ...base, time: "10:05", settings: { slotBuffer: 10 }, bookings: existing }) || "", /السعة/);
 });
 
+
+test("booking slot can be created without assigning a provider and still respects service capacity", () => {
+  assert.equal(findBookingSlotIssue({ ...base, resource: undefined, bookings: [] }), null);
+  const existing = [{ id: "old", date: base.date, time: "10:00", duration: 60, service: service.name, resource: "", status: "مؤكد" }];
+  assert.match(findBookingSlotIssue({ ...base, resource: undefined, bookings: existing }) || "", /السعة المتاحة للخدمة/);
+});
+
 test("weekly and monthly recurrence generate stable calendar dates", () => {
   assert.deepEqual(buildRecurringBookingDates("2026-12-28", "أسبوعي", 3), ["2026-12-28","2027-01-04","2027-01-11"]);
   assert.deepEqual(buildRecurringBookingDates("2027-01-31", "شهري", 3), ["2027-01-31","2027-02-28","2027-03-31"]);
@@ -95,9 +102,9 @@ test("domain-specific booking page labels resolve to the dedicated booking works
 
 test("booking service and provider must be selected from predefined active records", () => {
   const screen = readFileSync(new URL("../components/business-systems-screen.tsx", import.meta.url), "utf8");
-  assert.match(screen, /requiredBookingChoice = isBookingSystem && activeModuleDef\.key === "module-06" && \["service","resource"\]\.includes\(field\.key\)/);
+  assert.match(screen, /requiredBookingChoice = isBookingSystem && activeModuleDef\.key === "module-06" && field\.key === "service"/);
   assert.match(screen, /requiredBookingChoice \? \{ options: \[\.\.\.new Set\(options\)\] \}/);
   assert.match(screen, /field\.key === "service" && field\.options \? <select required disabled=\{!field\.options\.length\}/);
-  assert.match(screen, /field\.key === "resource" \? \(field\.options\.length \? "اختر المورد \/ مقدم الخدمة" : "لا يوجد مقدمو خدمة معرفون مسبقًا"\)/);
-  assert.match(screen, /field\.key === "resource" && !field\.options\.length/);
+  assert.match(screen, /بدون تحديد/);
+  assert.match(screen, /predefinedResourceChoice = isBookingSystem && activeModuleDef\.key === "module-06" && field\.key === "resource"/);
 });
