@@ -126,6 +126,7 @@ const DOMAIN_PAGE_LABELS_BY_DOMAIN: Record<string, DomainPageLabels> = {
 const DOMAIN_PROVIDER_NAVIGATION_LABELS: Record<string, string> = {
   clinic: "الأطباء",
   restaurant: "الشيفات",
+  cafe: "الشيفات",
   gym: "المدربون",
   teachers: "المدرسون",
   salon: "الحلاقون",
