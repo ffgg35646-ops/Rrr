@@ -302,6 +302,19 @@ type Props = { page: string; businessDomainKey?: string; snapshot: ShopSnapshot;
 export default function BusinessSystemsScreen({ page, businessDomainKey = "", snapshot, onCommit, onNavigate, allowedSystemKeys, textOverrides = {}, userRole = "", username = "" }: Props) {
   const currencyCode = String(snapshot.systemSettings.preferences?.baseCurrency || "EGP");
   const currencyLabel = formatMoney(0, currencyCode).replace(/^0\s*/, "");
+  const bookingNavigationModules: Record<string, string> = {
+    "الحجوزات": "module-01",
+    "مواعيد الحجوزات": "module-06",
+    "عملاء الحجوزات": "module-03",
+    "مقدمو الخدمة": "module-04",
+    "خدمات الحجوزات": "module-05",
+    "باقات الحجوزات": "module-07",
+    "اشتراكات الحجوزات": "module-11",
+    "مدفوعات الحجوزات": "module-08",
+    "إلغاء واسترداد الحجوزات": "module-09",
+    "تقارير الحجوزات": "module-10",
+    "إعدادات الحجز": "module-02"
+  };
   const bookingSystemAliases: Record<string, string> = {
     "حجوزات المرضى": "custom-bookings",
     "حجوزات الأعضاء": "custom-bookings",
@@ -313,10 +326,11 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     "دروس القيادة": "custom-bookings",
     "معاينات العملاء": "custom-bookings"
   };
-  const selected = systems.find((system) => system.name === page)
-    || systems.find((system) => system.key === bookingSystemAliases[page]);
-  const selectedSystemKey = selected?.key || "";
   const activeBookingDomain = String(businessDomainKey || snapshot.businessDomainKey || "custom");
+  const bookingNavigationSystemKey = activeBookingDomain === "playgrounds" ? "playgrounds" : "custom-bookings";
+  const selected = systems.find((system) => system.name === page)
+    || systems.find((system) => system.key === (bookingSystemAliases[page] || (bookingNavigationModules[page] ? bookingNavigationSystemKey : "")));
+  const selectedSystemKey = selected?.key || "";
   const isBookingSystem = selectedSystemKey === "custom-bookings" || selectedSystemKey === "playgrounds";
   const isRealEstateViewing = isBookingSystem && activeBookingDomain === "real-estate";
   const bookingDomainProfile: Record<string, { title: string; description: string; customerLabel: string; resourceLabel: string; serviceLabel: string }> = {
@@ -394,9 +408,9 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
   const [cashierDiscountLimit, setCashierDiscountLimit] = useState(String(snapshot.systemSettings.preferences?.cashierDiscountLimitPercent ?? 10));
   const [adminCommerceTab, setAdminCommerceTab] = useState<"shipping" | "offers">("offers");
   useEffect(() => {
-    setActiveModule(selectedSystemKey ? "module-01" : "");
+    setActiveModule(selectedSystemKey ? (bookingNavigationModules[page] || "module-01") : "");
     setEditing(null); setForm({}); setRecordFormOpen(false); setQuery(""); setOrderLines([]); setAdminCommerceTab("offers");
-  }, [selectedSystemKey, activeBookingDomain]);
+  }, [selectedSystemKey, activeBookingDomain, page]);
   const allData = snapshot.businessSystems && typeof snapshot.businessSystems === "object"
     ? snapshot.businessSystems as Record<string, Record<string, RecordRow[]>>
     : {};
