@@ -11,11 +11,11 @@ const pdfRoute = read("app/api/invoice/[token]/pdf/route.ts");
 const publicJsonRoute = read("app/api/invoice/[token]/route.ts");
 
 test("invoice sharing sends invoice data directly and shares a printable invoice page", () => {
-  assert.doesNotMatch(invoiceUi, /import \{ createInvoicePdf \} from "@\/lib\/invoice-pdf";/);
+  assert.ok(invoiceUi.includes('import { createInvoicePdf } from "@/lib/invoice-pdf";'));
   assert.match(invoiceUi, /partyName: party\?\.n \|\| "عميل نقدي"/);
   assert.match(invoiceUi, /navigator\.share\(\{ title: "فاتورة " \+ \(sharePdfDoc\.code \|\| sharePdfDoc\.id\), url: result\.url \}\)/);
   assert.match(invoiceUi, /"مشاركة الفاتورة"/);
-  assert.match(invoiceUi, /createInvoicePdf\\(pdfElement\\)/);
+  assert.ok(invoiceUi.includes("createInvoicePdf(pdfElement)"));
   assert.match(invoiceUi, /pdfBase64/);
   assert.match(invoiceUi, /rrr-invoice-share-pdf-host/);
   assert.match(invoiceUi.slice(invoiceUi.indexOf("const shareInvoice"), invoiceUi.indexOf("const recordReceipt")), /createInvoicePdf\\(pdfElement\\)/);
@@ -37,10 +37,10 @@ test("share API authenticates, validates branch access, and stores customer name
   assert.match(createShareRoute, /userBranchId !== branchId/);
   assert.match(createShareRoute, /body\.invoice\.partyName/);
   assert.match(createShareRoute, /customer: String/);
-  assert.match(createShareRoute, /new Binary\\(pdfBytes\\)/);
-  assert.match(createShareRoute, /MAX_SHARED_PDF_BYTES = 12 \\* 1024 \\* 1024/);
-  assert.match(createShareRoute, /pdfBytes\\.subarray\\(0, 5\\)\\.toString\\("ascii"\\) !== "%PDF-"/);
-  assert.match(createShareRoute, /new URL\("\/api\/invoice\/" \+ token \+ "\/pdf"/);
+  assert.ok(createShareRoute.includes("pdf: new Binary(pdfBytes)"));
+  assert.ok(createShareRoute.includes("const MAX_SHARED_PDF_BYTES = 12 * 1024 * 1024;"));
+  assert.ok(createShareRoute.includes('pdfBytes.subarray(0, 5).toString("ascii") !== "%PDF-"'));
+  assert.ok(createShareRoute.includes('new URL("/api/invoice/" + token + "/pdf", request.url)'));
   assert.match(invoiceUi, /invoice: \{[\s\S]*?partyName: party\?\.n/);
 });
 
@@ -138,14 +138,14 @@ test("shared invoice PDF totals keep Arabic labels and currency values aligned w
 
 test("invoice sharing no longer depends on a hidden canvas capture", () => {
   assert.doesNotMatch(invoiceUi, /rrr-invoice-pdf-capture/);
-  assert.match(invoiceUi, /createInvoicePdf/);
+  assert.ok(invoiceUi.includes("createInvoicePdf(pdfElement)"));
   assert.match(invoiceUi, /pdfBase64/);
   assert.match(invoiceUi, /const apiPath = "\/api\/invoice\/share"/);
 });
 
 test("sales invoices always use the generic customer label regardless of business specialization overrides", () => {
   assert.match(invoiceUi, /const counterpartyLabel = isSale \? "العميل" : \(textOverrides\["المورد"\] \|\| "المورد"\);/);
-  assert.match(invoiceUi, /<div><b>\{counterpartyLabel\}<\/b><span>\{party\?\.n \|\| "—"\}<\/span>/);
+  assert.ok(invoiceUi.includes("<div><b>{counterpartyLabel}</b><span>{partyName}</span>"));
 });
 
 test("invoice print button opens the browser print dialog instead of requiring the desktop bridge", () => {
