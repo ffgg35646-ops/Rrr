@@ -2269,12 +2269,12 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
             <div style={{textAlign:"left",fontSize:"13px"}}><b>رقم الفاتورة</b><div style={{fontSize:"18px",marginTop:"6px"}}>{bookingInvoicePreview.invoice.code || bookingInvoicePreview.invoice.id}</div><div style={{marginTop:"8px"}}>رقم الحجز: {String(bookingInvoicePreview.row.bookingNo || bookingInvoicePreview.row.id || "—")}</div></div>
           </header>
           <section style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"10px",background:"#f8f7fc",padding:"14px",borderRadius:"8px",marginBottom:"18px"}}>
-            <div><b>{bookingProfile.customerLabel}</b><div>{snapshot.parties.find((party) => party.id === bookingInvoicePreview.invoice.partyId)?.n || bookingInvoicePreview.row.customer || "—"}</div></div>
+            <div><b>{bookingProfile.customerLabel}</b><div>{String(snapshot.parties.find((party) => party.id === bookingInvoicePreview.invoice.partyId)?.n || bookingInvoicePreview.row.customer || "—")}</div></div>
             <div><b>الهاتف</b><div>{String(bookingInvoicePreview.row.phone || snapshot.parties.find((party) => party.id === bookingInvoicePreview.invoice.partyId)?.phone || "—")}</div></div>
             <div><b>{bookingProfile.serviceLabel}</b><div>{String(bookingInvoicePreview.row.service || "—")}</div></div>
             <div><b>{bookingProfile.resourceLabel}</b><div>{String(bookingInvoicePreview.row.resource || "—")}</div></div>
             <div><b>تاريخ ووقت الموعد</b><div>{String(bookingInvoicePreview.row.date || "—")} · {String(bookingInvoicePreview.row.time || "—")}</div></div>
-            <div><b>الفرع</b><div>{snapshot.branches.find((branch) => branch.id === bookingInvoicePreview.invoice.branchId)?.name || "—"}</div></div>
+            <div><b>الفرع</b><div>{snapshot.branches.find((branch) => branch.id === bookingInvoicePreview.invoice.branchId)?.n || "—"}</div></div>
           </section>
           <table style={{width:"100%",borderCollapse:"collapse",fontSize:"13px"}}>
             <thead><tr style={{background:"#f0edf8"}}>{["م","البيان","الكمية","سعر الوحدة","الإجمالي"].map((label) => <th key={label} style={{padding:"10px",border:"1px solid #ddd",textAlign:"right"}}>{label}</th>)}</tr></thead>
