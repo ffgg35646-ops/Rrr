@@ -316,6 +316,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
   const selectedSystemKey = selected?.key || "";
   const activeBookingDomain = String(businessDomainKey || snapshot.businessDomainKey || "custom");
   const isBookingSystem = selectedSystemKey === "custom-bookings" || selectedSystemKey === "playgrounds";
+  const isClinicBookingSystem = isBookingSystem && activeBookingDomain === "clinic";
   const isRealEstateViewing = isBookingSystem && activeBookingDomain === "real-estate";
   const bookingDomainProfile: Record<string, { title: string; description: string; customerLabel: string; resourceLabel: string; serviceLabel: string }> = {
     clinic: { title: "حجوزات العيادة", description: "إدارة المرضى والأطباء والخدمات الطبية ومواعيد الكشف والتحصيل.", customerLabel: "المريض", resourceLabel: "الطبيب", serviceLabel: "الكشف / الخدمة" },
@@ -1680,6 +1681,29 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
   return <div className="erp-workspace">
     <section className="erp-panel"><div className="erp-page-title"><div><span>{selected.english}</span><h1>{bookingPageTitle}</h1></div></div><p className="erp-muted">{bookingPageDescription}</p>{selected.note && <p className="erp-message">{selected.note}</p>}</section>
     <section className="erp-panel"><h2>أقسام النظام</h2><div className="erp-tabs">{(isRealEstateViewing ? shippingAllowedModules.filter((item) => ["module-01","module-02","module-03","module-04","module-05","module-06"].includes(item.key)) : shippingAllowedModules).map((item) => <button type="button" key={item.key} className={"erp-tab " + (activeModule === item.key ? "active" : "")} onClick={() => { setActiveModule(item.key); setEditing(null); setForm({}); setOrderLines([]); setDraftItemCode(""); setCertificateToPrint(null); setOrderToPrint(null); setKitchenToPrint(null); setQuery(""); setMessage(""); }}>{isBookingSystem ? bookingModuleLabel(item.key, item.label) : item.label} <small>({(allData[dataSystemKey]?.[item.key] || []).length})</small></button>)}</div></section>
+    {isClinicBookingSystem && <section className="erp-panel">
+      <div className="erp-page-title"><div><h2>حجز كشف لمريض</h2><p className="erp-muted">ابدأ بتسجيل المريض والطبيب والخدمة الطبية، ثم اختر موعد الكشف وسجّله.</p></div>
+        <button type="button" className="erp-action primary" onClick={() => {
+          setActiveModule("module-06");
+          setEditing(null);
+          setOrderLines([]);
+          setForm({
+            branchId: snapshot.branches.find((branch) => !branch.off)?.id || "",
+            bookingNo: "BK-" + String(Date.now()).slice(-8),
+            date: today(), time: "", duration: "30", price: "0", discount: "0",
+            paid: "0", depositRequired: "0", repeatPattern: "مرة واحدة", repeatCount: "1", status: "مبدئي"
+          });
+          setRecordFormOpen(true);
+          setMessage("");
+        }}>حجز كشف جديد</button>
+      </div>
+      <div className="erp-form-actions">
+        <button type="button" className="erp-action secondary" onClick={() => { setActiveModule("module-03"); setRecordFormOpen(false); setEditing(null); setForm({}); }}>١. إضافة مريض ({(allData[dataSystemKey]?.["module-03"] || []).length})</button>
+        <button type="button" className="erp-action secondary" onClick={() => { setActiveModule("module-04"); setRecordFormOpen(false); setEditing(null); setForm({}); }}>٢. إضافة طبيب ({(allData[dataSystemKey]?.["module-04"] || []).length})</button>
+        <button type="button" className="erp-action secondary" onClick={() => { setActiveModule("module-05"); setRecordFormOpen(false); setEditing(null); setForm({}); }}>٣. إضافة كشف / خدمة طبية ({(allData[dataSystemKey]?.["module-05"] || []).length})</button>
+        <button type="button" className="erp-action secondary" onClick={() => { setActiveModule("module-06"); setRecordFormOpen(false); setEditing(null); setForm({}); }}>٤. جدول مواعيد المرضى ({(allData[dataSystemKey]?.["module-06"] || []).length})</button>
+      </div>
+    </section>}
     {activeModuleDef?.key === "module-01" && <section className="erp-panel">
       <h2>ملخص النشاط</h2>
       {selectedSystemKey === "shipping" && (() => {
@@ -2013,7 +2037,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
         </div>
         <div className="erp-form-actions"><button type="button" className="erp-action secondary" disabled={busy} onClick={() => setSubscriptionPackageTarget(null)}>إلغاء</button><button type="button" className="erp-action primary" disabled={busy} onClick={() => void sellBookingPackage()}>إنشاء الاشتراك والفاتورة</button></div>
       </ErpModal>}
-      {recordFormOpen && <ErpModal title={isBookingSystem && activeModuleDef.key === "module-06" ? (editing ? "تعديل الحجز" : "إضافة حجز جديد") : editing ? "تعديل السجل" : "إضافة سجل جديد"} description={isBookingSystem && activeModuleDef.key === "module-06" ? "تسجيل موعد مستقل وربطه بالعميل والخدمة ومقدم الخدمة؛ لا يتم إنشاء فاتورة أو حركة مالية تلقائيًا." : activeModuleDef.label + " · يتم حفظ البيانات في سجلات النشاط الفعلية."} onClose={() => { if (!busy) { setRecordFormOpen(false); setEditing(null); setForm({}); } }} wide><form className="erp-form-grid" onSubmit={save}>
+      {recordFormOpen && <ErpModal title={isBookingSystem && activeModuleDef.key === "module-06" ? (editing ? "تعديل الحجز" : "إضافة حجز جديد") : editing ? "تعديل السجل" : "إضافة سجل جديد"} description={isClinicBookingSystem && activeModuleDef.key === "module-06" ? "سجّل موعد الكشف بربطه بالمريض والطبيب والخدمة الطبية. بعد الحفظ يمكنك إصدار فاتورة الحجز وتحصيل المبلغ من إجراءات الموعد." : isBookingSystem && activeModuleDef.key === "module-06" ? "تسجيل موعد مستقل وربطه بالعميل والخدمة ومقدم الخدمة؛ لا يتم إنشاء فاتورة أو حركة مالية تلقائيًا." : activeModuleDef.label + " · يتم حفظ البيانات في سجلات النشاط الفعلية."} onClose={() => { if (!busy) { setRecordFormOpen(false); setEditing(null); setForm({}); } }} wide><form className="erp-form-grid" onSubmit={save}>
         {isRestaurantOrder && <section className="erp-panel restaurant-order-lines">
           <div className="erp-panel-heading"><h3>أصناف الطلب</h3><small>{orderLines.length} أصناف</small></div>
           <div className="erp-form-grid">
