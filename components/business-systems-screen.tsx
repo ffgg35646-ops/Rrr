@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { getUserFacingError } from "@/lib/user-facing-error";
 import { printDocument, saveDocumentPdf } from "@/lib/desktop-print";
-import { formatMoney, type ShopSnapshot } from "@/lib/shop-data";
+import { formatMoney, isPartyAvailableInBranch, type Party, type ShopSnapshot } from "@/lib/shop-data";
 import { buildBusinessSystemReport } from "@/lib/business-system-reports";
 import { buildBookingCalendarWeek, buildRecurringBookingDates, calculateBookingOccupancy, findBookingSlotIssue, type BookingOccupancyResource, type BookingScheduleDefinition, type BookingScheduleRecord, type BookingScheduleSettings } from "@/lib/booking-workflow";
 import { getSpecializedWorkflowActions, getSpecializedWorkflowNextStep, type WorkflowAction } from "@/lib/business-workflow-actions";
@@ -497,6 +497,10 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     resourceLabel: bookingProfile.resourceLabel,
     serviceLabel: storedBookingSettings.serviceLabel || bookingProfile.serviceLabel
   } : storedBookingSettings;
+  const selectedBookingBranchId = String(form.branchId || snapshot.branches.find((branch) => branch.primary && !branch.off)?.id || snapshot.branches.find((branch) => !branch.off)?.id || "");
+  const bookingSupplierParties = isBookingSystem
+    ? snapshot.parties.filter((party) => party.c === 0 && !party.off && isPartyAvailableInBranch(snapshot, party as Party, selectedBookingBranchId))
+    : [];
   const baseActiveFields = selected && moduleIndex >= 0 ? (moduleFields[dataSystemKey]?.[moduleIndex] || selected.fields) : [];
   const activeFields = selected && activeModuleDef ? baseActiveFields.map((field) => {
     const reference = dynamicFieldRefs[selected.key]?.[activeModuleDef.key]?.[field.key];
@@ -522,7 +526,10 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
           : isBookingSystem && activeModuleDef.key === "module-06" && field.key === "resource"
             ? branchRows.filter((row) => String(row.status || "نشط") === "نشط" && (!selectedBookingService?.resourceKind || ["أي","أي مورد","الكل","عام"].includes(String(selectedBookingService.resourceKind)) || !row.kind || String(row.kind) === String(selectedBookingService.resourceKind)))
             : branchRows;
-    const options = eligibleRows.map((row) => String(row[reference[1]] || "").trim()).filter(Boolean);
+    const moduleOptions = eligibleRows.map((row) => String(row[reference[1]] || "").trim()).filter(Boolean);
+    const options = isBookingSystem && activeModuleDef.key === "module-06" && field.key === "resource"
+      ? [...moduleOptions, ...bookingSupplierParties.map((party) => String(party.n || "").trim()).filter(Boolean)]
+      : moduleOptions;
     const customLabel = isBookingSystem
       ? ((activeModuleDef.key === "module-03" && field.key === "name") || (activeModuleDef.key === "module-06" && field.key === "customer")
         ? String(bookingSettings.customerLabel || "")
