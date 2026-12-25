@@ -3,6 +3,7 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode, type ButtonHTMLAttributes } from "react";
 import { formatMoney, getItemStock, getBranchProductList, getBranchPartnerList, isItemAvailableInBranch, isPartyAvailableInBranch, type InvoiceDoc, type InvoiceDraft, type InvoiceLine, type PaymentPart, type ShopItem, type ShopSnapshot, type CostCenterAllocation } from "@/lib/shop-data";
 import { getPrintProfile, saveDocumentPdf } from "@/lib/desktop-print";
+import { createInvoicePdf } from "@/lib/invoice-pdf";
 import { getUserFacingError } from "@/lib/user-facing-error";
 import { parseScaleBarcode } from "@/lib/barcode";
 import CustomFieldsEditor from "@/components/custom-fields-editor";
@@ -1075,6 +1076,15 @@ export default function InvoiceManagementScreen(props: Props) {
     void (async () => {
       try {
         const party = partyOf(sharePdfDoc);
+        const pdfElement = document.querySelector<HTMLElement>(".rrr-invoice-share-pdf-host .rrr-invoice-print-document");
+        if (!pdfElement) throw new Error("تعذر تجهيز قالب الفاتورة للمشاركة.");
+        const pdfBlob = await createInvoicePdf(pdfElement);
+        const pdfBytes = new Uint8Array(await pdfBlob.arrayBuffer());
+        let binary = "";
+        for (let offset = 0; offset < pdfBytes.length; offset += 0x8000) {
+          binary += String.fromCharCode(...pdfBytes.subarray(offset, offset + 0x8000));
+        }
+        const pdfBase64 = btoa(binary);
         const apiPath = "/api/invoice/share";
         const apiUrl = window.location.protocol === "http:" || window.location.protocol === "https:"
           ? apiPath
@@ -1084,10 +1094,12 @@ export default function InvoiceManagementScreen(props: Props) {
           headers: { "Content-Type": "application/json", Authorization: "Bearer " + accessToken },
           body: JSON.stringify({
             invoiceId: sharePdfDoc.id,
+            pdfBase64,
+            fileName: "فاتورة-" + (sharePdfDoc.code || sharePdfDoc.id) + ".pdf",
             invoice: {
               id: sharePdfDoc.id, name: sharePdfDoc.name, code: sharePdfDoc.code,
               date: sharePdfDoc.date, total: sharePdfDoc.total, disc: sharePdfDoc.disc,
-              partyId: sharePdfDoc.partyId, partyName: party?.n || "عميل نقدي",
+              partyId: sharePdfDoc.partyId, partyName: party?.n || String((sharePdfDoc as InvoiceDoc & { partyName?: string }).partyName || "").trim() || "عميل نقدي",
               storeName: String(generalSettings.companyName || snapshot.businessStoreName || "فاتورة"),
               currencyCode,
               branchId: sharePdfDoc.branchId, deletedAt: sharePdfDoc.deletedAt || null,
@@ -1316,6 +1328,7 @@ export default function InvoiceManagementScreen(props: Props) {
     const isThermal = String(selectedTemplate?.paperSize || rawPrinter.paperSize || "").includes("80") ||
       String(selectedTemplate?.base || "").includes("حراري");
     const party = partyOf(doc);
+    const partyName = party?.n || String((doc as InvoiceDoc & { partyName?: string }).partyName || "").trim() || "—";
     const branch = branchOf(doc.branchId);
     const totals = totalsForDocument(doc);
     const paid = paidFor(doc);
@@ -1355,7 +1368,7 @@ export default function InvoiceManagementScreen(props: Props) {
         <div className="rrr-invoice-paper-title"><b>رقم الفاتورة: {doc.code || doc.id}</b><span>التاريخ: {dateLabel(doc.date)}</span></div>
       </header>
       <div className="rrr-invoice-paper-meta">
-        <div><b>{counterpartyLabel}</b><span>{party?.n || "—"}</span><span>{party?.phone || ""}</span><span>{party?.address1 || ""}</span>{showTaxNumbers && party?.taxNumber && <span>الرقم الضريبي: {party.taxNumber}</span>}</div>
+        <div><b>{counterpartyLabel}</b><span>{partyName}</span><span>{party?.phone || ""}</span><span>{party?.address1 || ""}</span>{showTaxNumbers && party?.taxNumber && <span>الرقم الضريبي: {party.taxNumber}</span>}</div>
         <div><b>بيانات المستند</b><span>تاريخ الاستحقاق: {dateLabel(doc.dueDate)}</span><span>الفرع: {branch?.n || "—"}</span><span>المستخدم: {doc.createdBy || "غير مسجل"}</span></div>
       </div>
       {printedFields("beforeLines").length > 0 && <div className="rrr-invoice-paper-notes">{printedFields("beforeLines")}</div>}
@@ -1679,6 +1692,7 @@ export default function InvoiceManagementScreen(props: Props) {
     </Modal>}
 
     {printDoc && <div className="rrr-invoice-print-host">{renderPrintDocument(printDoc)}</div>}
+    {sharePdfDoc && <div className="rrr-invoice-share-pdf-host" aria-hidden="true" data-share-invoice-id={sharePdfDoc.id}>{renderPrintDocument(sharePdfDoc, true)}</div>}
 
   </div>;
 }
