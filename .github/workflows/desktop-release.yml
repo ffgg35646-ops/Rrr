@@ -169,7 +169,7 @@ jobs:
           Remove-Item Env:RRR_PORTABLE_SMOKE_TEST -ErrorAction SilentlyContinue
           Remove-Item Env:RRR_PORTABLE_SMOKE_RESULT -ErrorAction SilentlyContinue
 
-      - name: Exercise portable update replacement and data-safe rollback path
+      - name: Exercise portable update replacement
         shell: pwsh
         run: |
           $testDir = Join-Path $env:RUNNER_TEMP "rrr-portable-update-integration"
