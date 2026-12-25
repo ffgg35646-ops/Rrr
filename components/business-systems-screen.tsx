@@ -1270,7 +1270,12 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     const amount = packageMode ? Number(row.price || 0) : Math.max(0, Number(row.price || 0) - Number(row.discount || 0));
     if (!Number.isFinite(amount) || amount <= 0) throw new Error("قيمة الحجز أو الباقة يجب أن تكون أكبر من صفر.");
     const branchId = bookingBranchId(row);
-    const partyId = String(row.partyId || await bookingParty(String(row.customer || ""), String(row.phone || ""), branchId));
+    const clinicInvoicePatient = isClinicBooking
+      ? snapshot.parties.find((party) => party.id === String(row.partyId || "") && party.c === 1 && !party.off && isPartyAvailableInBranch(snapshot, party as Party, branchId))
+        || snapshot.parties.find((party) => party.c === 1 && !party.off && isPartyAvailableInBranch(snapshot, party as Party, branchId) && (row.phone ? String(party.phone || "").trim() === String(row.phone || "").trim() : String(party.n || "").trim() === String(row.customer || "").trim()))
+      : undefined;
+    if (isClinicBooking && !clinicInvoicePatient) throw new Error("لا يمكن إصدار الفاتورة؛ اربط الحجز بمريض مسجل في العملاء أولًا.");
+    const partyId = isClinicBooking ? clinicInvoicePatient!.id : String(row.partyId || await bookingParty(String(row.customer || ""), String(row.phone || ""), branchId));
     const itemId = await bookingServiceItem(row, amount, branchId, packageMode);
     const resource = packageMode ? undefined : (allData[dataSystemKey]?.["module-04"] || []).find((item) => String(item.name || "") === String(row.resource || ""));
     const seller = resource?.seller ? snapshot.sellers.find((entry) => !entry.off && entry.n === String(resource.seller) && (!entry.branchId || String(entry.branchId) === branchId)) : undefined;
@@ -1592,8 +1597,8 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     if (!Number.isFinite(price) || price <= 0 || sessions <= 0) { setMessage("تأكد من سعر الباقة وعدد جلساتها."); return; }
     setBusy(true); setMessage("");
     try {
-      const branchId = String(snapshot.branches.find((branch) => branch.primary && !branch.off)?.id || snapshot.branches.find((branch) => !branch.off)?.id || "");
-      const clinicSubscriptionPatient = isClinicBooking ? clinicPatientParties.find((party) => party.id === subscriptionPartyId) : undefined;
+      const branchId = isClinicBooking ? selectedBookingBranchId : String(snapshot.branches.find((branch) => branch.primary && !branch.off)?.id || snapshot.branches.find((branch) => !branch.off)?.id || "");
+      const clinicSubscriptionPatient = isClinicBooking ? clinicPatientParties.find((party) => party.id === subscriptionPartyId && isPartyAvailableInBranch(snapshot, party as Party, branchId)) : undefined;
       if (isClinicBooking && !clinicSubscriptionPatient) throw new Error("اختر مريضًا مسجلًا من صفحة العملاء أولًا.");
       const customerName = clinicSubscriptionPatient?.n || customer;
       const customerPhone = clinicSubscriptionPatient?.phone || phone;
