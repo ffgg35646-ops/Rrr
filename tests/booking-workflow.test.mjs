@@ -91,3 +91,13 @@ test("domain-specific booking page labels resolve to the dedicated booking works
   assert.match(screen, /"معاينات العملاء":\s*"custom-bookings"/);
   assert.match(screen, /systems\.find\(\(system\) => system\.key === bookingSystemAliases\[page\]\)/);
 });
+
+
+test("booking service and provider must be selected from predefined active records", () => {
+  const screen = readFileSync(new URL("../components/business-systems-screen.tsx", import.meta.url), "utf8");
+  assert.match(screen, /requiredBookingChoice = isBookingSystem && activeModuleDef\.key === "module-06" && \["service","resource"\]\.includes\(field\.key\)/);
+  assert.match(screen, /requiredBookingChoice \? \{ options: \[\.\.\.new Set\(options\)\] \}/);
+  assert.match(screen, /field\.key === "service" && field\.options \? <select required disabled=\{!field\.options\.length\}/);
+  assert.match(screen, /field\.key === "resource" \? \(field\.options\.length \? "اختر المورد \/ مقدم الخدمة" : "لا يوجد مقدمو خدمة معرفون مسبقًا"\)/);
+  assert.match(screen, /field\.key === "resource" && !field\.options\.length/);
+});
