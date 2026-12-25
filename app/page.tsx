@@ -1899,10 +1899,27 @@ export default function HomePage() {
     }
     if (!auth || manualSyncBusy) return;
     let syncSession = auth;
-    if (syncSession.localUser && syncSession.deviceOwner && !syncSession.deviceToken && navigator.onLine) {
-      await refreshLicense(syncSession);
-      const refreshed = (await localDb().kv.get("auth"))?.value as AuthSession | undefined;
-      if (refreshed?.deviceToken) syncSession = refreshed;
+    if (syncSession.localUser && !syncSession.remoteStaff && navigator.onLine) {
+      const db = localDb();
+      const savedDeviceAdminId = String((await db.kv.get("localDeviceAdminId"))?.value || "");
+      const savedDeviceToken = String((await db.kv.get("deviceToken"))?.value || "");
+      const isSavedDeviceOwner = Boolean(savedDeviceAdminId && savedDeviceAdminId === syncSession.user.id);
+      // Recover the device-owner flag from the persisted local owner identity before
+      // deciding whether this session may use the paired Windows sync bearer.
+      if (isSavedDeviceOwner && (!syncSession.deviceOwner || (!syncSession.deviceToken && savedDeviceToken))) {
+        syncSession = {
+          ...syncSession,
+          deviceOwner: true,
+          deviceToken: syncSession.deviceToken || savedDeviceToken || undefined
+        };
+        await db.kv.put({ key: "auth", value: syncSession });
+        setAuth(syncSession);
+      }
+      if (syncSession.deviceOwner && !syncSession.deviceToken) {
+        await refreshLicense(syncSession);
+        const refreshed = (await db.kv.get("auth"))?.value as AuthSession | undefined;
+        if (refreshed?.deviceOwner && refreshed.deviceToken) syncSession = refreshed;
+      }
     }
     if (syncMode !== "manual") {
       setSyncMessage(syncMode === "auto-web"
