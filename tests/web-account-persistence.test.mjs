@@ -30,7 +30,7 @@ test("legacy browser data is initialized only into an empty tenant and cannot re
 
 test("web browsers refresh the same account snapshot without automatically requesting a Windows transfer", () => {
   assert.match(page, /refreshWebAccountSnapshot\(auth\)/);
-  assert.match(page, /window\.setInterval\(refreshAccount, 15000\)/);
+  assert.match(page, /if \(platform === "web" && \(status === "trial" \|\| status === "active"\)\) \{\s*await refreshWebAccountSnapshot\(session\);/);
   assert.match(page, /Persist browser operations to the account cloud without triggering a/);
   assert.match(page, /requestCounterpartTransfer\(auth\)/);
 });
