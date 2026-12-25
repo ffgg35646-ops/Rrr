@@ -122,6 +122,10 @@ test("booking sidebar entries open dedicated pages instead of one crowded tab st
   assert.ok(screen.includes('{isBookingSystem && bookingNavigationModules[page] && activeModuleDef ? bookingModuleLabel(activeModuleDef.key, activeModuleDef.label) : bookingPageTitle}'));
   assert.ok(screen.includes('<h2>{isBookingSystem ? bookingModuleLabel(activeModuleDef.key, activeModuleDef.label) : activeModuleDef.label}</h2>'));
   assert.ok(app.includes('if (BOOKING_NAVIGATION_PAGES.has(page) && typeof explicitUserPage === "boolean") return explicitUserPage;'));
+  assert.ok(app.includes('"عملاء الحجوزات":"عملاء الحجوزات"'));
+  assert.ok(app.includes('"مقدمو الخدمة":"موارد الحجوزات"'));
+  assert.ok(app.includes('"خدمات الحجوزات":"خدمات الحجوزات"'));
+  assert.ok(app.includes('"إعدادات الحجز":"إعدادات الحجوزات"'));
   assert.ok(workspace.includes('"اشتراكات الحجوزات"'));
 });
 
