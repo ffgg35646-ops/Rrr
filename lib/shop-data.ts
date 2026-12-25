@@ -57,6 +57,7 @@ export type InvoiceDoc = {
   date: string; hour: number; createdAt: string;
   paymentParts?: PaymentPart[];
   sourceSystem?: string;
+  bookingId?: string;
   marketerId?: string | null;
   marketerName?: string | null;
   deliveryOrderId?: string;
