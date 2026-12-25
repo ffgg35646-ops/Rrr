@@ -301,13 +301,14 @@ export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
     const cleanedIds = legacyExpandedCatalogue
       ? rawIds.filter((id) => !specializedPageIds.includes(id))
       : rawIds;
-    return normaliseAssignedPageIds([...cleanedIds, "page:الحجوزات"]);
+    return normaliseAssignedPageIds([...cleanedIds, ...BOOKING_PAGE_TARGETS.map(idForPage)]);
   };
   const systems = defaults.systems.map((item) => {
     const saved = savedSystems.find((entry) => entry && typeof entry === "object" && String((entry as PlatformSystem).key) === item.key) as Partial<PlatformSystem> | undefined;
     const allowedSpecializedPageIds = item.pageIds.filter((id) => pages.some((page) => page.id === id && page.group === "الأنظمة المتخصصة"));
     const requestedPageIds = Array.isArray(saved?.pageIds) ? saved.pageIds : item.pageIds;
-    const pageIds = normaliseAssignedPageIds(requestedPageIds.filter((id) => id !== "page:المنيو الإلكتروني"), allowedSpecializedPageIds);
+    const bookingPageIds = requestedPageIds.includes("page:الحجوزات") ? BOOKING_PAGE_TARGETS.map(idForPage) : [];
+    const pageIds = normaliseAssignedPageIds([...requestedPageIds.filter((id) => id !== "page:المنيو الإلكتروني"), ...bookingPageIds], allowedSpecializedPageIds);
     const identityLabels = defaultBusinessIdentityLabels(item.key);
     const pageLabels = { ...(item.pageLabels || {}), ...normalisePageLabels(saved?.pageLabels, pageIds, pages) };
     if (!saved) return { ...item, pageIds, businessNameLabel: identityLabels.name, businessSpecializationLabel: identityLabels.specialization, pageLabels };
