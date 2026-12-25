@@ -309,6 +309,11 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
   const invoiceLogoDataUrl = String(invoiceGeneralSettings.logoDataUrl || "").startsWith("data:image/")
     ? String(invoiceGeneralSettings.logoDataUrl)
     : "";
+  const invoiceCompanyName = String(invoiceGeneralSettings.companyName || snapshot.businessStoreName || snapshot.name || "فاتورة مبيعات");
+  const invoiceCompanyAddress = String(invoiceGeneralSettings.address || "").trim();
+  const invoiceCompanyPhone = String(invoiceGeneralSettings.phone || "").trim();
+  const invoiceCompanyTaxNumber = String(invoiceGeneralSettings.taxNumber || "").trim();
+  const invoiceCompanyRegistration = String(invoiceGeneralSettings.businessRegistrationNumber || "").trim();
   const bookingNavigationModules: Record<string, string> = {
     "الحجوزات": "module-01",
     "مواعيد الحجوزات": "module-06",
@@ -2274,10 +2279,10 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
             <div style={{display:"flex",alignItems:"flex-start",gap:"12px"}}>
               {invoiceLogoDataUrl && <img src={invoiceLogoDataUrl} alt="شعار المنشأة" style={{maxWidth:"76px",maxHeight:"76px",objectFit:"contain"}} />}
               <div>
-                <h2 style={{margin:"0 0 8px",fontSize:"24px",color:"#49338f"}}>{String(invoiceGeneralSettings.companyName || snapshot.businessStoreName || snapshot.name || "فاتورة مبيعات")}</h2>
+                <h2 style={{margin:"0 0 8px",fontSize:"24px",color:"#49338f"}}>{invoiceCompanyName}</h2>
                 <div>فاتورة بيع خدمة حجز</div>
-                {(invoiceGeneralSettings.address || invoiceGeneralSettings.phone) && <div style={{marginTop:"6px",fontSize:"12px",color:"#6b7280"}}>{[invoiceGeneralSettings.address,invoiceGeneralSettings.phone].filter(Boolean).map(String).join(" · ")}</div>}
-                {(invoiceGeneralSettings.taxNumber || invoiceGeneralSettings.businessRegistrationNumber) && <div style={{marginTop:"4px",fontSize:"12px",color:"#6b7280"}}>{invoiceGeneralSettings.taxNumber ? "الرقم الضريبي: " + String(invoiceGeneralSettings.taxNumber) : ""}{invoiceGeneralSettings.taxNumber && invoiceGeneralSettings.businessRegistrationNumber ? " · " : ""}{invoiceGeneralSettings.businessRegistrationNumber ? "السجل التجاري: " + String(invoiceGeneralSettings.businessRegistrationNumber) : ""}</div>}
+                {(invoiceCompanyAddress || invoiceCompanyPhone) && <div style={{marginTop:"6px",fontSize:"12px",color:"#6b7280"}}>{[invoiceCompanyAddress,invoiceCompanyPhone].filter(Boolean).join(" · ")}</div>}
+                {(invoiceCompanyTaxNumber || invoiceCompanyRegistration) && <div style={{marginTop:"4px",fontSize:"12px",color:"#6b7280"}}>{invoiceCompanyTaxNumber ? "الرقم الضريبي: " + invoiceCompanyTaxNumber : ""}{invoiceCompanyTaxNumber && invoiceCompanyRegistration ? " · " : ""}{invoiceCompanyRegistration ? "السجل التجاري: " + invoiceCompanyRegistration : ""}</div>}
                 <div style={{marginTop:"6px",fontSize:"13px",color:"#6b7280"}}>{String(bookingInvoicePreview.invoice.date || "")}</div>
               </div>
             </div>
