@@ -89,7 +89,7 @@ test("base currency setting changes ERP and invoice currency labels", async () =
   assert.match(settings, /supportedValuesOf\?\.\("currency"\)/);
   assert.ok(settings.includes('type:"currency"'));
   for (const code of ["SAR", "JOD", "AED", "KWD", "DZD", "MAD", "IQD"]) assert.match(settings, new RegExp(`code:"${code}"`));
-  assert.match(settings, /التغيير يبدّل اسم ورمز العملة المعروضين فقط/);
+  assert.doesNotMatch(settings, /التغيير يبدّل اسم ورمز العملة المعروضين فقط/);
   assert.match(settings, /tab==="finance"&&<section/);
   assert.match(settings, /العملة الافتراضية للنظام/);
   assert.doesNotMatch(settings, /financeSubTab|currencyModalOpen|إضافة عملة|إعدادات المالية العامة/);
@@ -116,7 +116,7 @@ test("all financial screens and shared invoices use the selected currency label"
 test("unsupported locale controls are not presented as working settings", () => {
   assert.doesNotMatch(settings, /updateObject\("general",general,"timezone"/);
   assert.doesNotMatch(settings, /updateObject\("general",general,"language"/);
-  assert.match(settings, /التواريخ والأوقات تتبع توقيت الجهاز المحلي/);
+  assert.doesNotMatch(settings, /التواريخ والأوقات تتبع توقيت الجهاز المحلي/);
 });
 
 test("currency changes only replace the displayed label and never convert the amount", () => {
@@ -265,5 +265,5 @@ test("general company name defaults to the manager-entered business name and rep
   assert.ok(settings.includes('const businessStoreName=String(snapshot.businessStoreName||"").trim()'));
   assert.match(settings, /legacyCompanyNames\.has\(savedCompanyName\)/);
   assert.match(settings, /companyName:useBusinessStoreName\?businessStoreName/);
-  assert.match(settings, /يُملأ تلقائيًا باسم المجال الذي أدخله المدير/);
+  assert.doesNotMatch(settings, /يُملأ تلقائيًا باسم المجال الذي أدخله المدير/);
 });
