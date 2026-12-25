@@ -169,6 +169,50 @@ jobs:
           Remove-Item Env:RRR_PORTABLE_SMOKE_TEST -ErrorAction SilentlyContinue
           Remove-Item Env:RRR_PORTABLE_SMOKE_RESULT -ErrorAction SilentlyContinue
 
+      - name: Exercise portable update replacement
+        shell: pwsh
+        run: |
+          $testDir = Join-Path $env:RUNNER_TEMP "rrr-portable-update-integration"
+          if (Test-Path $testDir) { Remove-Item -LiteralPath $testDir -Recurse -Force }
+          New-Item -ItemType Directory -Path $testDir | Out-Null
+          $marker = Join-Path $testDir "updated-started.txt"
+          $staged = Join-Path $testDir "portable-update.exe"
+          $target = Join-Path $testDir "RRR-Windows-Portable.exe"
+          Set-Content -LiteralPath $target -Value "old-portable-binary" -NoNewline
+          $escapedMarker = $marker.Replace('\', '\\').Replace('"', '\"')
+          $source = @"
+          using System;
+          using System.IO;
+          using System.Threading;
+          public static class PortableUpdateSmoke {
+            public static void Main() {
+              File.WriteAllText("$escapedMarker", System.Diagnostics.Process.GetCurrentProcess().Id.ToString());
+              Thread.Sleep(30000);
+            }
+          }
+          "@
+          Add-Type -TypeDefinition $source -OutputAssembly $staged -OutputType ConsoleApplication
+          $expectedHash = (Get-FileHash -LiteralPath $staged -Algorithm SHA256).Hash
+          $env:RRR_TEST_STAGED = $staged
+          $env:RRR_TEST_TARGET = $target
+          node -e "require('./desktop/updater.cjs').schedulePortableReplacement(process.env.RRR_TEST_STAGED, process.env.RRR_TEST_TARGET, { processId: 2147483000, parentProcessId: 2147483000 })"
+          if ($LASTEXITCODE -ne 0) { throw "Could not launch the portable replacement helper." }
+          $deadline = (Get-Date).AddSeconds(40)
+          while (-not (Test-Path -LiteralPath $marker) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 250 }
+          if (-not (Test-Path -LiteralPath $marker)) { throw "The replacement executable did not start." }
+          $newProcessId = [int](Get-Content -LiteralPath $marker -Raw)
+          $backup = $target + ".rrr-backup"
+          $deadline = (Get-Date).AddSeconds(20)
+          while ((Test-Path -LiteralPath $backup) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 250 }
+          if (Test-Path -LiteralPath $backup) { throw "The old executable backup was not cleaned after successful startup." }
+          $actualHash = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash
+          if ($actualHash -ne $expectedHash) { throw "The portable target does not contain the verified staged executable." }
+          if (-not (Test-Path -LiteralPath $marker)) { throw "The updated executable startup marker disappeared." }
+          Stop-Process -Id $newProcessId -Force -ErrorAction SilentlyContinue
+          Write-Host "Portable updater integration passed: old target replaced, new executable launched, and backup cleanup completed."
+          Remove-Item Env:RRR_TEST_STAGED -ErrorAction SilentlyContinue
+          Remove-Item Env:RRR_TEST_TARGET -ErrorAction SilentlyContinue
+
       - name: Upload standalone Windows portable executable
         uses: actions/upload-artifact@v4
         with:

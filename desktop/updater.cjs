@@ -62,21 +62,21 @@ function quotePowerShell(value) {
   return "'" + String(value).replace(/'/g, "''") + "'";
 }
 
-function schedulePortableReplacement(stagedExe, targetExe) {
+function schedulePortableReplacement(stagedExe, targetExe, processIds = {}) {
   const replacement = targetExe + ".rrr-new";
   const backup = targetExe + ".rrr-backup";
   const scriptPath = path.join(path.dirname(stagedExe), "apply-portable-update.ps1");
   fs.copyFileSync(stagedExe, replacement);
   const script = [
     "$ErrorActionPreference = 'Stop'",
-    "$rrrProcessId = " + process.pid,
-    "$rrrParentProcessId = " + process.ppid,
+    "$rrrProcessId = " + (Number.isInteger(processIds.processId) ? processIds.processId : process.pid),
+    "$rrrParentProcessId = " + (Number.isInteger(processIds.parentProcessId) ? processIds.parentProcessId : process.ppid),
     "$target = " + quotePowerShell(targetExe),
     "$replacement = " + quotePowerShell(replacement),
     "$backup = " + quotePowerShell(backup),
     "$deadline = (Get-Date).AddMinutes(3)",
     "while ((Get-Process -Id $rrrProcessId -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }",
-    "$parent = Get-WmiObject Win32_Process -Filter ('ProcessId=' + $rrrParentProcessId) -ErrorAction SilentlyContinue",
+    "$parent = Get-CimInstance Win32_Process -Filter ('ProcessId=' + $rrrParentProcessId) -ErrorAction SilentlyContinue",
     "if ($parent -and $parent.ExecutablePath -and ([IO.Path]::GetFullPath($parent.ExecutablePath) -ieq [IO.Path]::GetFullPath($target))) { Wait-Process -Id $rrrParentProcessId -ErrorAction SilentlyContinue }",
     "if (-not (Test-Path -LiteralPath $replacement)) { exit 21 }",
     "if (Test-Path -LiteralPath $backup) { Remove-Item -LiteralPath $backup -Force }",
@@ -123,7 +123,7 @@ function scheduleInstalledSetupUpdate(installerPath, executablePath) {
     "$installDir = " + quotePowerShell(path.dirname(executablePath)),
     "$deadline = (Get-Date).AddMinutes(3)",
     "while ((Get-Process -Id $rrrProcessId -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }",
-    "$parent = Get-WmiObject Win32_Process -Filter ('ProcessId=' + $rrrParentProcessId) -ErrorAction SilentlyContinue",
+    "$parent = Get-CimInstance Win32_Process -Filter ('ProcessId=' + $rrrParentProcessId) -ErrorAction SilentlyContinue",
     "if ($parent -and $parent.ExecutablePath -and ([IO.Path]::GetFullPath($parent.ExecutablePath) -ieq [IO.Path]::GetFullPath($target))) { Wait-Process -Id $rrrParentProcessId -ErrorAction SilentlyContinue }",
     "$process = Start-Process -FilePath $installer -ArgumentList @('/S', ('/D=\"' + $installDir + '\"')) -Wait -PassThru",
     "if ($process.ExitCode -ne 0) { exit $process.ExitCode }",
@@ -234,4 +234,4 @@ async function checkForWindowsUpdate(options = {}) {
   return { supported: true, updateAvailable: true, downloaded: true, restarting: true, isPortable };
 }
 
-module.exports = { checkForWindowsUpdate, parseChecksum, sha256 };
+module.exports = { checkForWindowsUpdate, parseChecksum, sha256, schedulePortableReplacement };
