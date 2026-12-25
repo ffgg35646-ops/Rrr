@@ -119,3 +119,14 @@ test("final loaded stylesheet keeps the complete sidebar rail sky blue", () => {
   assert.match(finalSidebar, /\.app-shell \.sidebar \.nav-item\.active[\s\S]*?background:\s*#0EA5E9\s*!important/);
   assert.doesNotMatch(finalSidebar, /#173441|#112832|#1b4354/i);
 });
+
+test("shared invoice PDF totals keep Arabic labels and currency values aligned without wrapping", () => {
+  const css = read("app/globals.css");
+  const totalsLayout = css.slice(css.lastIndexOf("/* Shared invoice PDF totals:"));
+  assert.match(totalsLayout, /\.rrr-invoice-pdf-capture \.rrr-invoice-paper-totals > div\s*\{[^}]*display: grid !important/s);
+  assert.match(totalsLayout, /grid-template-columns: minmax\(0, 1fr\) auto !important/);
+  assert.match(totalsLayout, /white-space: nowrap !important/);
+  assert.match(totalsLayout, /direction: ltr !important/);
+  assert.match(totalsLayout, /font-variant-numeric: tabular-nums !important/);
+  assert.match(totalsLayout, /unicode-bidi: isolate !important/);
+});
