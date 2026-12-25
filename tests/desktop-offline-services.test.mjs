@@ -103,6 +103,9 @@ test("portable Windows EXE supports both Windows architectures and stores its lo
   assert.match(portableConfig, /target: portable/);
   assert.match(portableConfig, /ia32/);
   assert.match(portableConfig, /RRR-Windows-Portable/);
+  assert.match(portableConfig, /scale-service\\.cjs/);
+  assert.match(portableConfig, /from: scale-serial\\.ps1/);
+  assert.match(main, /require\("\.\/scale-service\.cjs"\)/);
   assert.match(main, /PORTABLE_EXECUTABLE_DIR/);
   assert.match(main, /app\.setPath\("userData", portableUserData\)/);
   assert.match(main, /app\.setPath\("sessionData", portableSessionData\)/);
@@ -111,6 +114,14 @@ test("portable Windows EXE supports both Windows architectures and stores its lo
   assert.match(workflow, /RRR-Windows-Portable/);
   assert.match(workflow, /PORTABLE_EXECUTABLE_DIR/);
   assert.match(workflow, /Portable data-folder configuration verified/);
+  assert.match(workflow, /Launch portable Windows executable and smoke-test its real startup/);
+  assert.match(workflow, /RRR_PORTABLE_SMOKE_RESULT/);
+  assert.match(workflow, /smoke\.ok/);
+});
+
+test("web download button always targets the latest published portable Windows release", () => {
+  const page = read("app/page.tsx");
+  assert.match(page, /releases\/latest\/download\/RRR-Windows-Portable\.exe/);
 });
 
 test("the refreshed system mark and installed app icon share the same identity", () => {
