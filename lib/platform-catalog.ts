@@ -167,7 +167,7 @@ const systemDefinitions: Array<{ key: string; name: string; target: string; page
 
 const sharedBusinessPages = [...new Set(
   Object.entries(PAGE_GROUPS)
-    .filter(([group]) => group !== "الأنظمة المتخصصة")
+    .filter(([group]) => group !== "الأنظمة المتخصصة" && group !== "الحجوزات")
     .flatMap(([, groupPages]) => groupPages)
 )];
 const specializedPageNames = new Set(PAGE_GROUPS["الأنظمة المتخصصة"]);
