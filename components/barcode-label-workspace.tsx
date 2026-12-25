@@ -394,157 +394,187 @@ export default function BarcodeLabelWorkspace({ snapshot, items, onCreateBarcode
 
   return <section className="barcode-label-workspace" dir="rtl">
     <style>{browserPrintCss}</style>
-    <div className="barcode-label-layout">
-      <div className="barcode-label-column">
-        <section className="barcode-card">
-          <header className="barcode-card-heading">
-            <div><h3>البحث وإضافة الأصناف</h3><small>ابحث بالاسم أو الكود أو امسح الباركود بالقارئ</small></div>
-          </header>
-          <div className="barcode-search-fields">
-            <label>بحث أو مسح باركود
-              <input value={search} onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); handleScannerEnter(); } }} placeholder="اكتب اسم الصنف أو امسح الباركود ثم Enter..." />
-            </label>
-            <label>التصنيف
-              <select value={category} onChange={(event) => setCategory(event.target.value)}>
-                <option value="">كل التصنيفات</option>
-                {categories.map((name) => <option key={name} value={name}>{name}</option>)}
-              </select>
-            </label>
-          </div>
-          <p className="barcode-info-note">المسح المباشر يضيف الباركود المطابق إلى السلة بملصق واحد. ويمكنك تعديل الكمية لكل باركود من السلة.</p>
-          <div className="barcode-products-list">
-            {filteredItems.map((item) => {
-              const targets = targetIndex.filter((entry) => entry.itemId === item.id);
-              return <article className="barcode-product-card" key={item.id}>
-                <div className="barcode-product-heading">
-                  <div><b>{item.n}</b><small>{item.code} · {item.cat || "بدون تصنيف"}</small></div>
-                  <strong>{formatAmount(Number(item.price || 0))}</strong>
-                </div>
-                <div className="barcode-target-list">
-                  {targets.map((target) => <div className="barcode-target-row" key={target.key}>
-                    <div><b>{target.kind === "item" ? "الباركود الأساسي" : target.kind === "variant" ? target.labelName.replace(item.n, "متغير") : "وحدة: " + target.unitName}</b><small dir="ltr">{target.barcode || "لا يوجد باركود محفوظ"}</small></div>
-                    <button type="button" className="barcode-small-action" onClick={() => target.barcode ? addToCart(target, 1) : (selectTarget(target), setMessage("اختر إنشاء باركود لهذا الاختيار من منطقة المعاينة."))}>{target.barcode ? "＋ إضافة" : "اختيار"}</button>
-                  </div>)}
-                </div>
-              </article>;
-            })}
-            {!filteredItems.length && <p className="barcode-empty">لا توجد أصناف مطابقة لبحثك.</p>}
-          </div>
-        </section>
+    <header className="barcode-page-header">
+      <div className="barcode-page-title">
+        <span className="barcode-eyebrow">إدارة وتجهيز الطباعة</span>
+        <h2>ملصقات الباركود</h2>
+        <p>اختَر الأصناف، اضبط شكل الملصق، وراجع النتيجة قبل الطباعة.</p>
+      </div>
+      <div className="barcode-page-stats">
+        <div><span>الأصناف المتاحة</span><b>{filteredItems.length}</b></div>
+        <div><span>أنواع الملصقات</span><b>{cartRows.length}</b></div>
+        <div><span>إجمالي النسخ</span><b>{totalLabels}</b></div>
+      </div>
+    </header>
 
-        <section className="barcode-card">
-          <header className="barcode-card-heading">
-            <div><h3>سلة الطباعة</h3><small>{cartRows.length} باركود مختلف</small></div>
+    <div className="barcode-workspace-grid">
+      <section className="barcode-card barcode-products-panel">
+        <header className="barcode-card-heading">
+          <div><span className="barcode-step">01</span><div><h3>اختيار الأصناف</h3><small>ابحث بالاسم أو الكود أو استخدم قارئ الباركود</small></div></div>
+          <span className="barcode-count-pill">{filteredItems.length} صنف</span>
+        </header>
+        <div className="barcode-search-fields">
+          <label className="barcode-search-input">بحث أو مسح باركود
+            <input value={search} onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); handleScannerEnter(); } }} placeholder="امسح الباركود أو اكتب اسم الصنف..." />
+          </label>
+          <label>التصنيف
+            <select value={category} onChange={(event) => setCategory(event.target.value)}>
+              <option value="">كل التصنيفات</option>
+              {categories.map((name) => <option key={name} value={name}>{name}</option>)}
+            </select>
+          </label>
+        </div>
+        <div className="barcode-scan-hint"><span className="barcode-hint-dot" /> المسح بالقارئ يضيف الملصق المطابق للسلة مباشرة.</div>
+        <div className="barcode-products-list">
+          {filteredItems.map((item) => {
+            const targets = targetIndex.filter((entry) => entry.itemId === item.id);
+            return <article className={item.id === selectedItemId ? "barcode-product-card selected" : "barcode-product-card"} key={item.id}>
+              <button type="button" className="barcode-product-select" onClick={() => {
+                setSelectedItemId(item.id);
+                const first = targets.find((target) => target.target === selectedTarget) || targets[0];
+                if (first) selectTarget(first);
+              }}>
+                <span className="barcode-product-mark">▦</span>
+                <span className="barcode-product-main"><b>{item.n}</b><small>{item.code} <i>•</i> {item.cat || "بدون تصنيف"}</small></span>
+                <strong>{formatAmount(Number(item.price || 0))}</strong>
+              </button>
+              <div className="barcode-target-list">
+                {targets.map((target) => <div className={target.itemId === selectedItemId && target.target === selectedTarget ? "barcode-target-row active" : "barcode-target-row"} key={target.key}>
+                  <button type="button" className="barcode-target-details" onClick={() => selectTarget(target)}>
+                    <b>{target.kind === "item" ? "الباركود الأساسي" : target.kind === "variant" ? target.labelName.replace(item.n, "متغير") : "وحدة: " + target.unitName}</b>
+                    <small dir="ltr">{target.barcode || "لا يوجد باركود محفوظ"}</small>
+                  </button>
+                  <button type="button" className="barcode-small-action" onClick={() => target.barcode ? addToCart(target, 1) : (selectTarget(target), setMessage("اختر إنشاء باركود لهذا الاختيار من منطقة المعاينة."))}>{target.barcode ? "＋ أضف" : "اختيار"}</button>
+                </div>)}
+              </div>
+            </article>;
+          })}
+          {!filteredItems.length && <div className="barcode-empty"><b>لا توجد نتائج</b><span>جرّب تغيير عبارة البحث أو التصنيف.</span></div>}
+        </div>
+      </section>
+
+      <section className="barcode-card barcode-preview-card">
+        <header className="barcode-card-heading">
+          <div><span className="barcode-step">02</span><div><h3>معاينة الملصق</h3><small>شكل الملصق الفعلي قبل إرساله للطابعة</small></div></div>
+          <span className={currentTarget?.barcode ? "barcode-preview-status ready" : "barcode-preview-status"}>{currentTarget?.barcode ? "جاهز للطباعة" : "بانتظار اختيار"}</span>
+        </header>
+        <div className="barcode-preview-stage">
+          {currentTarget?.barcode ? <div className="barcode-preview-label" style={{ width: previewWidth, minHeight: previewHeight }}>
+            {design.fields.company.visible && <div style={labelFieldStyle("company")}>{String(profile.shopName || snapshot.name || "")}</div>}
+            {design.fields.name.visible && <div style={labelFieldStyle("name")}>{currentTarget.labelName}</div>}
+            {design.fields.unit.visible && <div style={labelFieldStyle("unit")}>{currentTarget.unitName}</div>}
+            {design.fields.price.visible && <div style={labelFieldStyle("price")}>{formatAmount(Number(currentTarget.price || 0))}</div>}
+            {design.fields.barcode.visible && <BarcodePattern value={currentTarget.barcode} height={Math.max(28, design.barcodeHeight * previewWidth / labelWidth)} />}
+            {design.fields.barcodeText.visible && <small style={labelFieldStyle("barcodeText")} dir="ltr">{currentTarget.barcode}</small>}
+            {design.fields.itemCode.visible && <small style={labelFieldStyle("itemCode")} dir="ltr">{currentTarget.itemCode}</small>}
+            {design.fields.expiry.visible && includeExpiry && <small style={labelFieldStyle("expiry")}>الصلاحية: {expiryDate || "—"}</small>}
+          </div> : <div className="barcode-preview-placeholder">
+            <span className="barcode-placeholder-icon">▦</span><b>معاينة ملصق الباركود</b>
+            <span>اختَر صنفًا أو متغيرًا أو وحدة بيع من القائمة.</span>
+            {selectedItem && <button type="button" className="barcode-secondary-button" disabled={creating || Boolean(currentTarget?.barcode)} onClick={() => void createCurrentBarcode()}>{creating ? "جارٍ إنشاء الباركود..." : "إنشاء باركود لهذا الاختيار"}</button>}
+          </div>}
+        </div>
+        <div className="barcode-preview-meta">
+          <span><small>المقاس</small><b>{labelWidth} × {labelHeight} مم</b></span>
+          <span><small>رقم الباركود</small><b dir="ltr">{currentTarget?.barcode || "—"}</b></span>
+          <span><small>العملة</small><b>{currencyCode}</b></span>
+        </div>
+        <div className="barcode-toolbar">
+          <label>عدد النسخ<input type="number" min="1" max="100" value={copies} onChange={(event) => setCopies(String(Math.max(1, Math.min(100, Math.floor(Number(event.target.value) || 1)))))} /></label>
+          <label className="barcode-expiry-input">تاريخ الصلاحية<input type="date" value={expiryDate} onChange={(event) => { setExpiryDate(event.target.value); updateLabelProfile("labelExpiryDate", event.target.value); }} /></label>
+          <label className="barcode-inline-check"><input type="checkbox" checked={includeExpiry} onChange={(event) => { setIncludeExpiry(event.target.checked); updateLabelProfile("labelExpiry", event.target.checked); }} /> تضمين الصلاحية</label>
+        </div>
+        {currentTarget && !currentTarget.barcode && <div className="barcode-warning">لا يوجد باركود لهذا الاختيار. أنشئه أولًا ليظهر في المعاينة والطباعة.</div>}
+        <div className="barcode-preview-actions">
+          {selectedItem && currentTarget && !currentTarget.barcode && <button type="button" className="barcode-secondary-button" disabled={creating} onClick={() => void createCurrentBarcode()}>{creating ? "جارٍ إنشاء الباركود..." : "إنشاء باركود لهذا الاختيار"}</button>}
+          <button type="button" className="barcode-primary-button" disabled={!currentTarget?.barcode} onClick={() => void onPrintCurrent()}>طباعة الملصق</button>
+          <button type="button" className="barcode-secondary-button" disabled={!currentTarget?.barcode} onClick={() => void onSaveCurrentPdf()}>حفظ PDF</button>
+          <button type="button" className="barcode-light-button" disabled={!currentTarget?.barcode} onClick={() => currentTarget && addToCart(currentTarget)}>إضافة للسلة</button>
+        </div>
+      </section>
+
+      <aside className="barcode-card barcode-designer-card">
+        <header className="barcode-card-heading">
+          <div><span className="barcode-step">03</span><div><h3>إعدادات التصميم</h3><small>تحكم في المقاس والعناصر الظاهرة</small></div></div>
+        </header>
+        <div className="barcode-designer-section">
+          <b className="barcode-section-title">مقاس الملصق</b>
+          <label>المقاس الجاهز
+            <select value={String(profile.labelSize || "40x25")} onChange={(event) => {
+              const value = event.target.value as PrintProfile["labelSize"];
+              const next = { ...getPrintProfile(), labelSize: value };
+              if (value === "38x25") { next.labelWidth = "38"; next.labelHeight = "25"; }
+              if (value === "40x25") { next.labelWidth = "40"; next.labelHeight = "25"; }
+              if (value === "50x25") { next.labelWidth = "50"; next.labelHeight = "25"; }
+              saveProfile(next);
+            }}>
+              <option value="38x25">38 × 25 مم</option><option value="40x25">40 × 25 مم</option><option value="50x25">50 × 25 مم</option><option value="custom">مقاس مخصص</option>
+            </select>
+          </label>
+          {profile.labelSize === "custom" && <div className="barcode-size-grid">
+            <label>العرض (مم)<input type="number" min="10" max="200" value={String(profile.labelWidth || "40")} onChange={(event) => updateLabelProfile("labelWidth", event.target.value)} /></label>
+            <label>الارتفاع (مم)<input type="number" min="10" max="200" value={String(profile.labelHeight || "25")} onChange={(event) => updateLabelProfile("labelHeight", event.target.value)} /></label>
+          </div>}
+          <label>ارتفاع الباركود<input type="number" min="16" max="90" value={design.barcodeHeight} onChange={(event) => updateDesign({ ...design, barcodeHeight: Math.max(16, Math.min(90, Number(event.target.value) || 16)) })} /></label>
+        </div>
+        <div className="barcode-designer-section">
+          <b className="barcode-section-title">محتويات الملصق</b>
+          <p className="barcode-designer-hint">فعّل البيانات التي تريد ظهورها، ثم اضبط حجم الخط والمحاذاة.</p>
+          {FIELD_ROWS.map(({ key, label }) => <div className="barcode-field-row" key={key}>
+            <label className="barcode-field-toggle"><input type="checkbox" checked={design.fields[key].visible} onChange={(event) => updateField(key, { visible: event.target.checked })} />{label}</label>
+            <input aria-label={"حجم خط " + label} type="number" min="6" max="32" value={design.fields[key].fontSize} onChange={(event) => updateField(key, { fontSize: Math.max(6, Math.min(32, Number(event.target.value) || 6)) })} />
+            <select aria-label={"محاذاة " + label} value={design.fields[key].align} onChange={(event) => updateField(key, { align: event.target.value as FieldConfig["align"] })}>
+              <option value="right">يمين</option><option value="center">وسط</option><option value="left">يسار</option>
+            </select>
+            <button type="button" className={design.fields[key].bold ? "barcode-bold-toggle active" : "barcode-bold-toggle"} aria-pressed={design.fields[key].bold} onClick={() => updateField(key, { bold: !design.fields[key].bold })}>B</button>
+          </div>)}
+        </div>
+        <div className="barcode-designer-actions">
+          <button type="button" className="barcode-light-button" onClick={() => {
+            const next = { ...getPrintProfile(), labelDesign: DEFAULT_DESIGN } as PrintProfile;
+            setDesign(DEFAULT_DESIGN);
+            saveProfile(next);
+            setMessage("تمت استعادة تصميم الملصق الافتراضي.");
+          }}>استعادة الافتراضي</button>
+          <span>يُحفظ التصميم تلقائيًا على هذا الجهاز.</span>
+        </div>
+      </aside>
+
+      <section className="barcode-card barcode-cart-panel">
+        <header className="barcode-card-heading">
+          <div><span className="barcode-step">04</span><div><h3>سلة الطباعة</h3><small>راجع الكميات قبل طباعة الدفعة</small></div></div>
+          <div className="barcode-cart-heading-actions">
+            <span className="barcode-count-pill">{totalLabels} ملصق</span>
             <button type="button" className="barcode-light-button" onClick={() => setCart([])} disabled={!cart.length}>إفراغ السلة</button>
-          </header>
+          </div>
+        </header>
+        {cartRows.length ? <div className="barcode-cart-table-wrap">
+          <div className="barcode-cart-table-head"><span>الصنف / المتغير</span><span>الباركود</span><span>السعر</span><span>عدد النسخ</span><span>الإجراءات</span></div>
           <div className="barcode-cart-list">
             {cartRows.map(({ cart: entry, target }) => <article className="barcode-cart-row" key={entry.key}>
-              <div className="barcode-cart-info"><b>{target.labelName}</b><small dir="ltr">{target.barcode}</small><span>{formatAmount(Number(target.price || 0))}</span></div>
+              <div className="barcode-cart-info"><b>{target.labelName}</b><small>{target.unitName || "الصنف الأساسي"}</small></div>
+              <span className="barcode-cart-code" dir="ltr">{target.barcode}</span>
+              <strong className="barcode-cart-price">{formatAmount(Number(target.price || 0))}</strong>
+              <label className="barcode-cart-quantity"><span>النسخ</span><input type="number" min="1" max="100" value={entry.quantity} onChange={(event) => {
+                const quantity = Math.max(1, Math.min(100, Math.floor(Number(event.target.value) || 1)));
+                setCart((current) => current.map((row) => row.key === entry.key ? { ...row, quantity } : row));
+              }} /></label>
               <div className="barcode-cart-controls">
-                <label>النسخ<input type="number" min="1" max="100" value={entry.quantity} onChange={(event) => {
-                  const quantity = Math.max(1, Math.min(100, Math.floor(Number(event.target.value) || 1)));
-                  setCart((current) => current.map((row) => row.key === entry.key ? { ...row, quantity } : row));
-                }} /></label>
                 <button type="button" title="طباعة هذا الباركود" onClick={() => startCartAction(entry, "print")}>طباعة</button>
                 <button type="button" title="حفظ PDF مستقل لهذا الباركود" onClick={() => startCartAction(entry, "pdf")}>PDF</button>
                 <button type="button" className="barcode-remove-button" title="حذف من السلة" onClick={() => setCart((current) => current.filter((row) => row.key !== entry.key))}>×</button>
               </div>
             </article>)}
-            {!cartRows.length && <p className="barcode-empty">لم تضف أي ملصقات بعد. أضف باركودًا من قائمة الأصناف.</p>}
           </div>
-          <div className="barcode-cart-summary"><span>إجمالي الملصقات <b>{totalLabels}</b></span><span>باركودات مختلفة <b>{cartRows.length}</b></span></div>
-          <button type="button" className="barcode-primary-button barcode-full-button" disabled={!cartRows.length || batchPrintRequested} onClick={() => { setPrintAllCart(true); setBatchPrintRequested(true); }}>طباعة كل السلة</button>
-        </section>
-      </div>
-
-      <div className="barcode-label-column">
-        <section className="barcode-card barcode-preview-card">
-          <header className="barcode-card-heading">
-            <div><h3>المعاينة الحية</h3><small>تتحدث مع كل تغيير في التصميم أو الاختيار</small></div>
-            <span className="barcode-preview-status">{currentTarget?.barcode ? "باركود جاهز" : "اختر باركودًا"}</span>
-          </header>
-          <div className="barcode-preview-stage">
-            {currentTarget?.barcode ? <div className="barcode-preview-label" style={{ width: previewWidth, minHeight: previewHeight }}>
-              {design.fields.company.visible && <div style={labelFieldStyle("company")}>{String(profile.shopName || snapshot.name || "")}</div>}
-              {design.fields.name.visible && <div style={labelFieldStyle("name")}>{currentTarget.labelName}</div>}
-              {design.fields.unit.visible && <div style={labelFieldStyle("unit")}>{currentTarget.unitName}</div>}
-              {design.fields.price.visible && <div style={labelFieldStyle("price")}>{formatAmount(Number(currentTarget.price || 0))}</div>}
-              {design.fields.barcode.visible && <BarcodePattern value={currentTarget.barcode} height={Math.max(28, design.barcodeHeight * previewWidth / labelWidth)} />}
-              {design.fields.barcodeText.visible && <small style={labelFieldStyle("barcodeText")} dir="ltr">{currentTarget.barcode}</small>}
-              {design.fields.itemCode.visible && <small style={labelFieldStyle("itemCode")} dir="ltr">{currentTarget.itemCode}</small>}
-              {design.fields.expiry.visible && includeExpiry && <small style={labelFieldStyle("expiry")}>الصلاحية: {expiryDate || "—"}</small>}
-            </div> : <div className="barcode-preview-placeholder"><b>معاينة ملصق الباركود</b><span>اختر صنفًا أو متغيرًا أو وحدة بيع من القائمة.</span>{selectedItem && !currentTarget?.barcode && <button type="button" className="barcode-secondary-button" disabled={creating} onClick={() => void createCurrentBarcode()}>{creating ? "جارٍ إنشاء الباركود..." : "إنشاء باركود لهذا الاختيار"}</button>}</div>}
-          </div>
-          <div className="barcode-preview-meta">
-            <span>المقاس: {labelWidth} × {labelHeight} مم</span>
-            <span>الباركود: <b dir="ltr">{currentTarget?.barcode || "—"}</b></span>
-            <span>العملة: {currencyCode}</span>
-          </div>
-          <div className="barcode-toolbar">
-            <label>عدد النسخ<input type="number" min="1" max="100" value={copies} onChange={(event) => setCopies(String(Math.max(1, Math.min(100, Math.floor(Number(event.target.value) || 1)))))} /></label>
-            <label className="barcode-expiry-input">تاريخ الصلاحية<input type="date" value={expiryDate} onChange={(event) => { setExpiryDate(event.target.value); updateLabelProfile("labelExpiryDate", event.target.value); }} /></label>
-            <label className="barcode-inline-check"><input type="checkbox" checked={includeExpiry} onChange={(event) => { setIncludeExpiry(event.target.checked); updateLabelProfile("labelExpiry", event.target.checked); }} /> تضمين الصلاحية</label>
-          </div>
-          {currentTarget && !currentTarget.barcode && <div className="barcode-warning">لا يوجد باركود لهذا الاختيار. أنشئه أولًا ليظهر في المعاينة والطباعة.</div>}
-          <div className="barcode-preview-actions">
-            {selectedItem && currentTarget && !currentTarget.barcode && <button type="button" className="barcode-secondary-button" disabled={creating} onClick={() => void createCurrentBarcode()}>{creating ? "جارٍ إنشاء الباركود..." : "إنشاء باركود لهذا الاختيار"}</button>}
-            <button type="button" className="barcode-primary-button" disabled={!currentTarget?.barcode} onClick={() => void onPrintCurrent()}>طباعة هذا الباركود</button>
-            <button type="button" className="barcode-secondary-button" disabled={!currentTarget?.barcode} onClick={() => void onSaveCurrentPdf()}>حفظ PDF مستقل</button>
-            <button type="button" className="barcode-light-button" disabled={!currentTarget?.barcode} onClick={() => currentTarget && addToCart(currentTarget)}>إضافة للسلة</button>
-          </div>
-        </section>
-      </div>
-
-      <aside className="barcode-label-column">
-        <section className="barcode-card barcode-designer-card">
-          <header className="barcode-card-heading"><div><h3>مصمم الملصق</h3><small>تحكم في العناصر ومظهر كل ملصق</small></div></header>
-          <div className="barcode-designer-section">
-            <b>مقاس الملصق</b>
-            <label>المقاس
-              <select value={String(profile.labelSize || "40x25")} onChange={(event) => {
-                const value = event.target.value as PrintProfile["labelSize"];
-                const next = { ...getPrintProfile(), labelSize: value };
-                if (value === "38x25") { next.labelWidth = "38"; next.labelHeight = "25"; }
-                if (value === "40x25") { next.labelWidth = "40"; next.labelHeight = "25"; }
-                if (value === "50x25") { next.labelWidth = "50"; next.labelHeight = "25"; }
-                saveProfile(next);
-              }}>
-                <option value="38x25">38 × 25 مم</option><option value="40x25">40 × 25 مم</option><option value="50x25">50 × 25 مم</option><option value="custom">مقاس مخصص</option>
-              </select>
-            </label>
-            {profile.labelSize === "custom" && <div className="barcode-size-grid">
-              <label>العرض (مم)<input type="number" min="10" max="200" value={String(profile.labelWidth || "40")} onChange={(event) => updateLabelProfile("labelWidth", event.target.value)} /></label>
-              <label>الارتفاع (مم)<input type="number" min="10" max="200" value={String(profile.labelHeight || "25")} onChange={(event) => updateLabelProfile("labelHeight", event.target.value)} /></label>
-            </div>}
-            <label>ارتفاع خطوط الباركود<input type="number" min="16" max="90" value={design.barcodeHeight} onChange={(event) => updateDesign({ ...design, barcodeHeight: Math.max(16, Math.min(90, Number(event.target.value) || 16)) })} /></label>
-          </div>
-          <div className="barcode-designer-section">
-            <b>عناصر الملصق</b>
-            <p className="barcode-designer-hint">فعّل العنصر وحدد حجم الخط والمحاذاة. تتغير المعاينة مباشرة.</p>
-            {FIELD_ROWS.map(({ key, label }) => <div className="barcode-field-row" key={key}>
-              <label className="barcode-field-toggle"><input type="checkbox" checked={design.fields[key].visible} onChange={(event) => updateField(key, { visible: event.target.checked })} />{label}</label>
-              <input aria-label={"حجم خط " + label} type="number" min="6" max="32" value={design.fields[key].fontSize} onChange={(event) => updateField(key, { fontSize: Math.max(6, Math.min(32, Number(event.target.value) || 6)) })} />
-              <select aria-label={"محاذاة " + label} value={design.fields[key].align} onChange={(event) => updateField(key, { align: event.target.value as FieldConfig["align"] })}>
-                <option value="right">يمين</option><option value="center">وسط</option><option value="left">يسار</option>
-              </select>
-              <button type="button" className={design.fields[key].bold ? "barcode-bold-toggle active" : "barcode-bold-toggle"} aria-pressed={design.fields[key].bold} onClick={() => updateField(key, { bold: !design.fields[key].bold })}>B</button>
-            </div>)}
-          </div>
-          <div className="barcode-designer-actions">
-            <button type="button" className="barcode-light-button" onClick={() => {
-              const next = { ...getPrintProfile(), labelDesign: DEFAULT_DESIGN } as PrintProfile;
-              setDesign(DEFAULT_DESIGN);
-              saveProfile(next);
-              setMessage("تمت استعادة تصميم الملصق الافتراضي.");
-            }}>استعادة الافتراضي</button>
-            <span>يُحفظ التصميم تلقائيًا على هذا الجهاز.</span>
-          </div>
-        </section>
-      </aside>
+        </div> : <div className="barcode-empty barcode-cart-empty"><b>السلة فارغة</b><span>أضف ملصقات من قائمة الأصناف، وستظهر هنا قبل الطباعة.</span></div>}
+        <footer className="barcode-cart-footer">
+          <div><span>عدد أنواع الملصقات</span><b>{cartRows.length}</b></div>
+          <div><span>إجمالي النسخ</span><b>{totalLabels}</b></div>
+          <button type="button" className="barcode-primary-button" disabled={!cartRows.length || batchPrintRequested} onClick={() => { setPrintAllCart(true); setBatchPrintRequested(true); }}>طباعة كل الملصقات <span>←</span></button>
+        </footer>
+      </section>
     </div>
     {message && <p className="barcode-workspace-message" role="status" aria-live="polite">{message}</p>}
-    <div className="erp-labels barcode-print-output" data-print-purpose="label" aria-hidden="true">
-      {printableLabels}
-    </div>
+    <div className="erp-labels barcode-print-output" data-print-purpose="label" aria-hidden="true">{printableLabels}</div>
   </section>;
 }
