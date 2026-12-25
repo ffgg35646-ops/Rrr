@@ -24,6 +24,16 @@ test("business terminology replaces generic customer, item and invoice words by 
   assert.equal(restaurant.invoice, "الأوردر");
 });
 
+test("supplier navigation labels follow the active business domain", () => {
+  assert.equal(getBusinessNavigationLabel("clinic", "الموردون", "الموردون"), "الأطباء");
+  assert.equal(getBusinessNavigationLabel("restaurant", "الموردون", "الموردون"), "الشيفات");
+  assert.equal(getBusinessNavigationLabel("gym", "الموردون", "الموردون"), "المدربون");
+  assert.equal(getBusinessNavigationLabel("teachers", "الموردون", "الموردون"), "المدرسون");
+  assert.equal(getBusinessNavigationLabel("salon", "الموردون", "الموردون"), "الحلاقون");
+  assert.equal(getBusinessNavigationLabel("custom", "الموردون", "الموردون"), "الموردون");
+  assert.equal(getBusinessTerminologyOverrides("clinic")["الموردون"], "الأطباء");
+});
+
 test("retail domains preserve generic customer terminology but can rename product and invoice terms", () => {
   const terms = getBusinessTerminologyOverrides("mobile-electronics");
   assert.equal(terms["العميل"], "العميل");
