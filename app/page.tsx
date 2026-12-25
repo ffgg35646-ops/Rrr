@@ -601,6 +601,9 @@ export default function HomePage() {
         status, trialEndsAt: data.trialEndsAt || null, activatedAt: data.activatedAt || null, linkStatus: data.linkStatus || null,
         checkedAt: data.checkedAt || new Date().toISOString()
       } });
+      if (platform === "web" && (status === "trial" || status === "active")) {
+        await refreshWebAccountSnapshot(session);
+      }
     } catch (error) {
       await applyCached();
       setLicenseMessage("");
@@ -1312,26 +1315,6 @@ export default function HomePage() {
       window.removeEventListener("focus", check);
     };
   }, [auth]);
-
-  useEffect(() => {
-    if (!auth || auth.localUser || (licenseStatus !== "trial" && licenseStatus !== "active")) return;
-    let running = false;
-    const refreshAccount = async () => {
-      if (running || !navigator.onLine) return;
-      running = true;
-      try { await refreshWebAccountSnapshot(auth); }
-      finally { running = false; }
-    };
-    void refreshAccount();
-    const interval = window.setInterval(refreshAccount, 15000);
-    window.addEventListener("focus", refreshAccount);
-    window.addEventListener("online", refreshAccount);
-    return () => {
-      window.clearInterval(interval);
-      window.removeEventListener("focus", refreshAccount);
-      window.removeEventListener("online", refreshAccount);
-    };
-  }, [auth, licenseStatus]);
 
   useEffect(() => {
     if (Boolean((window as Window & { rrrDesktop?: unknown }).rrrDesktop)) return;
