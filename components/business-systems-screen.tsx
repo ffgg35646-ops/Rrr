@@ -328,7 +328,8 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
   };
   const activeBookingDomain = String(businessDomainKey || snapshot.businessDomainKey || "custom");
   const bookingNavigationSystemKey = activeBookingDomain === "playgrounds" ? "playgrounds" : "custom-bookings";
-  const selected = systems.find((system) => system.name === page)
+  const selected = (page === "الحجوزات" && activeBookingDomain === "playgrounds" ? systems.find((system) => system.key === "playgrounds") : undefined)
+    || systems.find((system) => system.name === page)
     || systems.find((system) => system.key === (bookingSystemAliases[page] || (bookingNavigationModules[page] ? bookingNavigationSystemKey : "")));
   const selectedSystemKey = selected?.key || "";
   const isBookingSystem = selectedSystemKey === "custom-bookings" || selectedSystemKey === "playgrounds";
