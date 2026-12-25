@@ -507,6 +507,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     if (!reference) {
       if (isBookingSystem && activeModuleDef.key === "module-04" && ["resourceNo","name","kind"].includes(field.key)) return { ...field, label: field.key === "resourceNo" ? `كود ${bookingSettings.resourceLabel}` : field.key === "name" ? `اسم ${bookingSettings.resourceLabel}` : `نوع ${bookingSettings.resourceLabel}` };
       if (isBookingSystem && activeModuleDef.key === "module-05" && field.key === "resourceKind") return { ...field, label: `نوع ${bookingSettings.resourceLabel} المطلوب` };
+      if (isBookingSystem && activeModuleDef.key === "module-10" && field.key === "resource") return { ...field, label: bookingSettings.resourceLabel };
       if (isBookingSystem && activeModuleDef.key === "module-04" && field.key === "seller") return { ...field, options: snapshot.sellers.filter((seller) => !seller.off).map((seller) => seller.n) };
       if (selectedSystemKey === "shipping" && field.key === "courier") return { ...field, options: (snapshot.hrms?.employees || []).filter((employee) => { const data = employee as unknown as Record<string, unknown>; return data.status !== "موقوف" && (data.isCourier === true || /مندوب/.test(String(data.jobTitle || data.position || data.role || data.title || ""))); }).map((employee) => { const data = employee as unknown as Record<string, unknown>; return String(data.name || data.code || ""); }).filter(Boolean) };
       return field;
@@ -888,7 +889,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     if (firstField && !String(form[firstField.key] || "").trim()) { setMessage("أدخل " + firstField.label + " أولًا."); return; }
     if (isBookingSystem) { const price = Number(form.price || 0); const discount = Number(form.discount || 0); const paid = Number(form.paid || 0); if (![price, discount, paid].every(Number.isFinite) || price < 0 || discount < 0 || discount > price || paid < 0 || paid > price - discount) { setMessage("راجع السعر والخصم والمبلغ المدفوع."); return; } }
     if (isBookingSystem && activeModuleDef.key === "module-03" && !String(form.name || "").trim()) { setMessage("أدخل اسم العميل."); return; }
-    if (isBookingSystem && activeModuleDef.key === "module-04" && !String(form.name || "").trim()) { setMessage("أدخل اسم المورد أو مقدم الخدمة."); return; }
+    if (isBookingSystem && activeModuleDef.key === "module-04" && !String(form.name || "").trim()) { setMessage(`أدخل اسم ${bookingSettings.resourceLabel}.`); return; }
     if (isBookingSystem && activeModuleDef.key === "module-05" && !String(form.name || "").trim()) { setMessage("أدخل اسم الخدمة."); return; }
     if (isBookingSystem && activeModuleDef.key === "module-07" && !String(form.name || "").trim()) { setMessage("أدخل اسم الباقة."); return; }
     if (isBookingSystem && activeModuleDef.key === "module-02") {
