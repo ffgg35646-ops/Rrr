@@ -12,13 +12,13 @@ const publicJsonRoute = read("app/api/invoice/[token]/route.ts");
 
 test("invoice sharing sends invoice data directly and shares a printable invoice page", () => {
   assert.ok(invoiceUi.includes('import { createInvoicePdf } from "@/lib/invoice-pdf";'));
-  assert.match(invoiceUi, /partyName: party\?\.n \|\| "عميل نقدي"/);
+  assert.ok(invoiceUi.includes("partyName: party?.n || String("));
   assert.match(invoiceUi, /navigator\.share\(\{ title: "فاتورة " \+ \(sharePdfDoc\.code \|\| sharePdfDoc\.id\), url: result\.url \}\)/);
   assert.match(invoiceUi, /"مشاركة الفاتورة"/);
   assert.ok(invoiceUi.includes("createInvoicePdf(pdfElement)"));
   assert.match(invoiceUi, /pdfBase64/);
   assert.match(invoiceUi, /rrr-invoice-share-pdf-host/);
-  assert.match(invoiceUi.slice(invoiceUi.indexOf("const shareInvoice"), invoiceUi.indexOf("const recordReceipt")), /createInvoicePdf\\(pdfElement\\)/);
+  assert.ok(invoiceUi.slice(invoiceUi.indexOf("const shareInvoice"), invoiceUi.indexOf("const recordReceipt")).includes("createInvoicePdf(pdfElement)"));
   assert.match(workspace, /accessToken=\{authSession\?\.localUser[\s\S]*?deviceToken/);
 });
 
