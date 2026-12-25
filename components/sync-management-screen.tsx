@@ -47,8 +47,9 @@ export default function SyncManagementScreen({
   const [changing, setChanging] = useState(false);
   const ownMode: SyncModeName = side === "web" ? "auto-web" : "auto-windows";
   const ownedElsewhere = mode !== "manual" && !isOwner;
-  const manualEnabled = mode === "manual" && !busy && !loading && linked;
+  const manualEnabled = mode === "manual" && !busy && !loading && linked && online;
   const autoEnabled = (mode === "manual" || isOwner) && !changing && !loading && linked && online;
+  const ownerLabel = mode === "auto-web" ? "الموقع" : mode === "auto-windows" ? "برنامج Windows" : "لا يوجد";
 
   async function toggleAutomatic() {
     if (!autoEnabled) return;
@@ -69,8 +70,6 @@ export default function SyncManagementScreen({
       setChanging(false);
     }
   }
-
-  const ownerLabel = mode === "auto-web" ? "الموقع" : mode === "auto-windows" ? "برنامج Windows" : "لا يوجد";
 
   return (
     <section dir="rtl" style={{ display: "grid", gap: 16, color: "#172b46" }}>
@@ -98,37 +97,61 @@ export default function SyncManagementScreen({
       </header>
 
       <section style={panel}>
-        <h2 style={{ margin: 0, fontSize: 18 }}>إعداد المزامنة على {side === "web" ? "الموقع" : "برنامج Windows"}</h2>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(230px,1fr))", gap: 12 }}>
-          <div style={{ border: "1px solid #e2e8f0", borderRadius: 11, padding: 15, display: "grid", gap: 10 }}>
-            <b>يدوي</b>
-            <p style={{ margin: 0, color: "#667085", lineHeight: 1.8 }}>لا تتم مزامنة البيانات بمجرد الحفظ. عند الضغط تصبح بيانات هذا الجهاز هي النسخة المعتمدة، وتُستبدل بها بيانات الطرف الآخر بالكامل، بما فيها مستخدمو الموظفين والمنتجات والفواتير والأرصدة. يظل حساب مالك الموقع/مدير النظام محفوظًا للدخول، كما يظل مدير Windows المحلي مستقلًا. لا تضغط إلا إذا كان هذا هو الجهاز الذي يحتوي على البيانات الصحيحة.</p>
-            <button type="button" disabled={!manualEnabled || (side === "windows" && !linked)} onClick={() => void onManualSync()} style={{ ...button, opacity: manualEnabled && (side === "web" || linked) ? 1 : 0.5 }}>
-              {busy ? "جارٍ الإرسال..." : !online ? "يلزم تشغيل الإنترنت" : side === "web" ? "تحديث بيانات Windows" : "تحديث بيانات الويب"}
+        <h2 style={{ margin: 0, fontSize: 18 }}>طريقة المزامنة</h2>
+        {mode === "manual" ? (
+          <div style={{ border: "1px solid #e2e8f0", borderRadius: 11, padding: 15, display: "grid", gap: 12 }}>
+            <b>الوضع اليدوي مفعّل</b>
+            <p style={{ margin: 0, color: "#667085", lineHeight: 1.8 }}>
+              لا تتم مزامنة البيانات بمجرد الحفظ. عند الضغط تصبح بيانات هذا الجهاز هي النسخة المعتمدة، وتُستبدل بها بيانات الطرف الآخر بالكامل، بما فيها مستخدمو الموظفين والمنتجات والفواتير والأرصدة. يظل حساب مالك الموقع/مدير النظام محفوظًا للدخول، كما يظل مدير Windows المحلي مستقلًا. لا تضغط إلا إذا كان هذا هو الجهاز الذي يحتوي على البيانات الصحيحة.
+            </p>
+            <button type="button" disabled={!manualEnabled} onClick={() => void onManualSync()} style={{ ...button, opacity: manualEnabled ? 1 : 0.5 }}>
+              {busy ? "جارٍ الإرسال..." : !linked ? "اربط Windows بحساب الموقع أولًا" : !online ? "يلزم تشغيل الإنترنت" : side === "web" ? "تحديث بيانات Windows" : "تحديث بيانات الويب"}
             </button>
+            <div style={{ borderTop: "1px solid #e2e8f0", paddingTop: 12, display: "grid", gap: 9 }}>
+              <b>أو فعّل المزامنة التلقائية على هذا الجهاز</b>
+              <p style={{ margin: 0, color: "#667085", lineHeight: 1.8 }}>
+                يعمل في الخلفية على هذا الجهاز فقط. الجهاز الآخر يصبح مستقبِلًا ويرسل عملياته المحفوظة دون بدء دورة مزامنة ثانية.
+              </p>
+              <label style={{ display: "flex", alignItems: "center", gap: 8, color: "#475467" }}>
+                <span>الفحص كل</span>
+                <select value={intervalSeconds} disabled={!autoEnabled || changing} onChange={event => void changeInterval(Number(event.target.value) === 10 ? 10 : 60)} style={{ border: "1px solid #cbd5e1", borderRadius: 8, padding: 8, background: "#fff" }}>
+                  <option value={10}>10 ثوانٍ</option>
+                  <option value={60}>دقيقة واحدة</option>
+                </select>
+              </label>
+              <button type="button" disabled={!autoEnabled} onClick={() => void toggleAutomatic()} style={{ ...button, opacity: autoEnabled ? 1 : 0.5 }}>
+                {changing ? "جارٍ التفعيل..." : "تفعيل التلقائي على هذا الجهاز"}
+              </button>
+            </div>
           </div>
-
-          <div style={{ border: "1px solid " + (isOwner ? "#067647" : "#e2e8f0"), borderRadius: 11, padding: 15, display: "grid", gap: 10 }}>
-            <b>تلقائي</b>
-            <p style={{ margin: 0, color: "#667085", lineHeight: 1.8 }}>يعمل في الخلفية على هذا الجهاز فقط. الجهاز الآخر يصبح مستقبِلًا ويرسل عملياته المحفوظة دون بدء دورة مزامنة ثانية.</p>
-            <label style={{ display: "flex", alignItems: "center", gap: 8, color: "#475467" }}>
-              <span>الفحص كل</span>
-              <select value={intervalSeconds} disabled={!isOwner || changing || loading} onChange={event => void changeInterval(Number(event.target.value) === 10 ? 10 : 60)} style={{ border: "1px solid #cbd5e1", borderRadius: 8, padding: 8, background: "#fff" }}>
-                <option value={10}>10 ثوانٍ</option>
-                <option value={60}>دقيقة واحدة</option>
-              </select>
-            </label>
-            <button type="button" disabled={!autoEnabled} onClick={() => void toggleAutomatic()} style={{ ...button, background: isOwner ? "#067647" : "#fff", color: isOwner ? "#fff" : "#10213f", opacity: autoEnabled ? 1 : 0.5 }}>
-              {changing ? "جارٍ التغيير..." : isOwner ? "إيقاف التلقائي" : ownedElsewhere ? "التلقائي مفعّل على الجهاز الآخر" : "تفعيل التلقائي على هذا الجهاز"}
-            </button>
+        ) : (
+          <div style={{ border: "1px solid #067647", borderRadius: 11, padding: 15, display: "grid", gap: 10 }}>
+            <b>{isOwner ? "التلقائي مفعّل على هذا الجهاز" : "التلقائي مفعّل على الجهاز الآخر"}</b>
+            <p style={{ margin: 0, color: "#667085", lineHeight: 1.8 }}>
+              يعمل في الخلفية على {ownerLabel} فقط. هذا الجهاز {isOwner ? "يرسل النسخة المعتمدة" : "يستقبل التغييرات ويرسل عملياته المحفوظة"}، والطرف الآخر لا يبدأ دورة مزامنة كاملة ثانية.
+            </p>
+            {isOwner && (
+              <>
+                <label style={{ display: "flex", alignItems: "center", gap: 8, color: "#475467" }}>
+                  <span>الفحص كل</span>
+                  <select value={intervalSeconds} disabled={changing || loading} onChange={event => void changeInterval(Number(event.target.value) === 10 ? 10 : 60)} style={{ border: "1px solid #cbd5e1", borderRadius: 8, padding: 8, background: "#fff" }}>
+                    <option value={10}>10 ثوانٍ</option>
+                    <option value={60}>دقيقة واحدة</option>
+                  </select>
+                </label>
+                <button type="button" disabled={!autoEnabled} onClick={() => void toggleAutomatic()} style={{ ...button, background: "#067647", opacity: autoEnabled ? 1 : 0.5 }}>
+                  {changing ? "جارٍ الإيقاف..." : "إيقاف التلقائي والعودة للوضع اليدوي"}
+                </button>
+              </>
+            )}
           </div>
-        </div>
+        )}
 
         {loading && <p style={{ margin: 0, color: "#175cd3" }}>جارٍ قراءة إعدادات المزامنة المشتركة...</p>}
-        {!linked && <p style={{ margin: 0, color: "#b54708", lineHeight: 1.8 }}>{side === "web" ? "برنامج Windows غير مربوط حاليًا بالموقع. اربط الجهاز أولًا قبل إرسال التحديثات إليه." : "برنامج Windows غير مربوط حاليًا بحساب الموقع. اربط الجهاز أولًا قبل إرسال التحديثات."}</p>}
-        {!online && <p style={{ margin: 0, color: "#b54708", lineHeight: 1.8 }}>هذا الجهاز أوفلاين. التعديلات محفوظة محليًا؛ شغّل الإنترنت لإرسال التحديثات، أما الجهاز المستهدف فسيستقبلها عند عودة اتصاله.</p>}
-        {ownedElsewhere && <p style={{ margin: 0, color: "#b54708", lineHeight: 1.8 }}>التلقائي مفعّل من {ownerLabel}. أزرار اليدوي والتلقائي هنا متوقفة، ولا يمكن تغيير الوضع إلا من الجهاز الذي فعّله.</p>}
-        {isOwner && <p style={{ margin: 0, color: "#067647", lineHeight: 1.8 }}>هذا الجهاز هو مصدر التحديثات التلقائية. اتركه مفتوحًا ومتصلًا بالإنترنت لإرسال تعديلاته، والطرف الآخر يستقبلها في الخلفية. أزرار التحكم في الجهاز الآخر متوقفة حتى توقف التلقائي هنا.</p>}
+        {!linked && <p style={{ margin: 0, color: "#b54708", lineHeight: 1.8 }}>{side === "web" ? "برنامج Windows غير مربوط حاليًا بالموقع. أعد التحقق من كود التفعيل على Windows بعد تفعيله على الموقع." : "برنامج Windows غير مربوط حاليًا بحساب الموقع. أعد التحقق من الترخيص بعد تفعيل نفس الكود على الموقع."}</p>}
+        {!online && <p style={{ margin: 0, color: "#b54708", lineHeight: 1.8 }}>هذا الجهاز أوفلاين. التعديلات محفوظة محليًا وتنتظر عودة الاتصال.</p>}
+        {ownedElsewhere && <p style={{ margin: 0, color: "#475467", lineHeight: 1.8 }}>لا يمكن بدء دورة مزامنة ثانية أو تغيير الإعداد من هذا الجهاز؛ التحكم متاح فقط على {ownerLabel}.</p>}
+        {isOwner && <p style={{ margin: 0, color: "#067647", lineHeight: 1.8 }}>اترك هذا الجهاز مفتوحًا ومتصلًا بالإنترنت ليواصل المزامنة في الخلفية. الجهاز الآخر يستقبل التحديثات ويرسل عملياته المحفوظة فقط.</p>}
       </section>
 
       <section style={panel} role="status" aria-live="polite">
@@ -136,13 +159,6 @@ export default function SyncManagementScreen({
         <p style={{ margin: 0, lineHeight: 1.9, color: "#475467" }}>{message}</p>
         {pendingCount > 0 && <b style={{ color: "#b54708" }}>{pendingCount} عملية محلية ما زالت تنتظر الإرسال أو المراجعة.</b>}
         {busy && <small style={{ color: "#175cd3" }}>جارٍ تنفيذ المزامنة...</small>}
-      </section>
-
-      <section style={{ ...panel, background: "#f8fafc" }}>
-        <h2 style={{ margin: 0, fontSize: 17 }}>منع تعارض التعديلات</h2>
-        <p style={{ margin: 0, color: "#5b687a", lineHeight: 1.9 }}>
-          لو اتعدل نفس المنتج على الجهازين قبل وصول آخر تحديث، السيرفر يرفض التعديل القديم بدل ما يمسح التعديل الأحدث. العملية المرفوضة تظل محفوظة محليًا ويظهر سبب التعارض؛ لا يتم استبدال قاعدة البيانات أو حذف التعديل المحلي تلقائيًا.
-        </p>
       </section>
     </section>
   );
