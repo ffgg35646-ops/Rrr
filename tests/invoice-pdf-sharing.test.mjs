@@ -10,12 +10,12 @@ const createShareRoute = read("app/api/invoice/share/route.ts");
 const pdfRoute = read("app/api/invoice/[token]/pdf/route.ts");
 const publicJsonRoute = read("app/api/invoice/[token]/route.ts");
 
-test("invoice sharing creates and shares a direct PDF URL, not invoice text", () => {
-  assert.match(invoiceUi, /import \{ createInvoicePdf \} from "@\/lib\/invoice-pdf";/);
+test("invoice sharing sends invoice data directly and shares a printable invoice page", () => {
+  assert.doesNotMatch(invoiceUi, /import \{ createInvoicePdf \} from "@\/lib\/invoice-pdf";/);
+  assert.match(invoiceUi, /partyName: party\?\.n \|\| "عميل نقدي"/);
   assert.match(invoiceUi, /navigator\.share\(\{ title: "فاتورة " \+ \(sharePdfDoc\.code \|\| sharePdfDoc\.id\), url: result\.url \}\)/);
-  assert.match(invoiceUi, /navigator\.clipboard\.writeText\(result\.url\)/);
-  assert.match(invoiceUi, /"مشاركة PDF"/);
-  assert.doesNotMatch(invoiceUi.slice(invoiceUi.indexOf("const shareInvoice"), invoiceUi.indexOf("const recordReceipt")), /navigator\.share\(\{[^}]*text:/);
+  assert.match(invoiceUi, /"مشاركة الفاتورة"/);
+  assert.doesNotMatch(invoiceUi.slice(invoiceUi.indexOf("const shareInvoice"), invoiceUi.indexOf("const recordReceipt")), /createInvoicePdf|toBlob|pdfBase64/);
   assert.match(workspace, /accessToken=\{authSession\?\.localUser[\s\S]*?deviceToken/);
 });
 
@@ -25,21 +25,20 @@ test("browser PDF generator emits a paginated PDF using the invoice print templa
   assert.match(pdfBuilder, /\/Subtype \/Image[\s\S]*?\/Filter \/DCTDecode/);
 });
 
-test("share API authenticates the user, checks the saved invoice and creates a 30-day random token", () => {
+test("share API authenticates, validates branch access, and stores customer name with invoice data", () => {
   assert.match(createShareRoute, /verifySession\(bearerToken\(request\)\)/);
   assert.match(createShareRoute, /getActiveDevice\(request\)/);
   assert.match(createShareRoute, /collection(?:<[^>]+>)?\("shop_state"\)/);
   assert.match(createShareRoute, /randomBytes\(24\)\.toString\("hex"\)/);
   assert.match(createShareRoute, /SHARE_TTL_DAYS = 30/);
-  assert.match(createShareRoute, /new Binary\(pdfBytes\)/);
-  assert.match(createShareRoute, /MAX_PDF_BYTES = 3 \* 1024 \* 1024/);
   assert.match(createShareRoute, /userBranchId !== branchId/);
-  assert.match(createShareRoute, /const suppliedInvoice = body\?\.invoice/);
-  assert.match(createShareRoute, /const invoice = savedInvoice \|\| suppliedInvoice/);
-  assert.match(invoiceUi, /invoice: \{ id: sharePdfDoc\.id, name: sharePdfDoc\.name/);
+  assert.match(createShareRoute, /body\.invoice\.partyName/);
+  assert.match(createShareRoute, /customer: String/);
+  assert.match(createShareRoute, /new URL\("\/invoice\/" \+ token/);
+  assert.match(invoiceUi, /invoice: \{[\s\S]*?partyName: party\?\.n/);
 });
 
-test("shared invoice URL serves the stored bytes as a PDF and hides them from the JSON route", () => {
+test("shared invoice URL serves invoice data without exposing storage internals", () => {
   assert.match(pdfRoute, /Content-Type": "application\/pdf"/);
   assert.match(pdfRoute, /Content-Disposition": "inline; filename=/);
   assert.match(pdfRoute, /expiresAt: \{ \$gt: new Date\(\) \}/);
@@ -131,14 +130,27 @@ test("shared invoice PDF totals keep Arabic labels and currency values aligned w
   assert.match(totalsLayout, /unicode-bidi: isolate !important/);
 });
 
-test("invoice sharing captures the exact selected invoice instead of the first mounted invoice screen", () => {
-  assert.match(invoiceUi, /querySelectorAll<HTMLElement>\("\.rrr-invoice-pdf-capture"\)/);
-  assert.match(invoiceUi, /node\.dataset\.invoiceId === sharePdfDoc\.id && node\.dataset\.invoiceName === sharePdfDoc\.name/);
-  assert.match(invoiceUi, /data-invoice-id=\{sharePdfDoc\.id\} data-invoice-name=\{sharePdfDoc\.name\}/);
-  assert.doesNotMatch(invoiceUi, /document\.querySelector\("\.rrr-invoice-pdf-capture \.rrr-invoice-print-document"\)/);
+test("invoice sharing no longer depends on a hidden canvas capture", () => {
+  assert.doesNotMatch(invoiceUi, /rrr-invoice-pdf-capture|createInvoicePdf|pdfBase64/);
+  assert.match(invoiceUi, /const apiPath = "\/api\/invoice\/share"/);
 });
 
 test("sales invoices always use the generic customer label regardless of business specialization overrides", () => {
   assert.match(invoiceUi, /const counterpartyLabel = isSale \? "العميل" : \(textOverrides\["المورد"\] \|\| "المورد"\);/);
   assert.match(invoiceUi, /<div><b>\{counterpartyLabel\}<\/b><span>\{party\?\.n \|\| "—"\}<\/span>/);
+});
+
+test("invoice print button opens the browser print dialog instead of requiring the desktop bridge", () => {
+  assert.match(invoiceUi, /else window\.print\(\)/);
+  assert.doesNotMatch(invoiceUi, /printDocument\("a4"/);
+});
+
+test("shared invoice page prints cleanly and keeps invoice number, date, and customer in separate fields", () => {
+  const page = read("app/invoice/[token]/page.tsx");
+  assert.match(page, /className="shared-invoice-page"/);
+  assert.match(page, /<b>رقم الفاتورة<\/b>/);
+  assert.match(page, /<b>التاريخ<\/b>/);
+  assert.match(page, /<b>العميل<\/b>/);
+  assert.match(page, /\.shared-invoice-page,\.shared-invoice-page \* \{ visibility:visible/);
+  assert.match(page, /window\.print\(\)/);
 });

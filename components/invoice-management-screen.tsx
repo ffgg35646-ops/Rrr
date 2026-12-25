@@ -2,12 +2,11 @@
 
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode, type ButtonHTMLAttributes } from "react";
 import { formatMoney, getItemStock, getBranchProductList, getBranchPartnerList, isItemAvailableInBranch, isPartyAvailableInBranch, type InvoiceDoc, type InvoiceDraft, type InvoiceLine, type PaymentPart, type ShopItem, type ShopSnapshot, type CostCenterAllocation } from "@/lib/shop-data";
-import { getPrintProfile, printDocument, saveDocumentPdf } from "@/lib/desktop-print";
+import { getPrintProfile, saveDocumentPdf } from "@/lib/desktop-print";
 import { getUserFacingError } from "@/lib/user-facing-error";
 import { parseScaleBarcode } from "@/lib/barcode";
 import CustomFieldsEditor from "@/components/custom-fields-editor";
 import { resolveCustomFieldTemplate, type CustomFieldDefinition } from "@/lib/custom-fields";
-import { createInvoicePdf } from "@/lib/invoice-pdf";
 import { LICENSE_SERVER_BASE_URL } from "@/lib/license-server";
 
 type TaxOption = { id: string; name: string; rate: number; included: boolean };
@@ -1046,8 +1045,8 @@ export default function InvoiceManagementScreen(props: Props) {
     const frame = window.requestAnimationFrame(() => {
       void (async () => {
         try {
-          if (printAction === "pdf") await saveDocumentPdf();
-          else await printDocument("a4", { documentId: printDocId });
+          if (printAction === "pdf") await saveDocumentPdf({ purpose: "a4", fileName: "فاتورة-" + printDocId + ".pdf" });
+          else window.print();
         } catch (error) {
           window.dispatchEvent(new CustomEvent("ree:feedback", {
             detail: { text: getUserFacingError(error, "تعذرت طباعة الفاتورة أو حفظها PDF."), tone: "error" }
@@ -1065,78 +1064,74 @@ export default function InvoiceManagementScreen(props: Props) {
     setPrintAction("pdf");
   };
   const shareInvoice = (doc: InvoiceDoc) => {
-    if (!navigator.onLine) return tell("مشاركة رابط PDF تحتاج اتصالًا بالإنترنت.");
-    if (!accessToken) return tell("يجب تسجيل الدخول بحساب مرتبط بالمنشأة لإنشاء رابط PDF.", true);
+    if (!navigator.onLine) return tell("مشاركة رابط الفاتورة تحتاج اتصالًا بالإنترنت.");
+    if (!accessToken) return tell("يجب تسجيل الدخول بحساب مرتبط بالمنشأة لإنشاء رابط الفاتورة.", true);
     if (sharePdfDocId) return;
     setSharePdfDocId(doc.id);
   };
   useEffect(() => {
     if (!sharePdfDocId || !sharePdfDoc || !accessToken) return;
     let cancelled = false;
-    const frame = window.requestAnimationFrame(() => {
-      void (async () => {
+    void (async () => {
+      try {
+        const party = partyOf(sharePdfDoc);
+        const apiPath = "/api/invoice/share";
+        const apiUrl = window.location.protocol === "http:" || window.location.protocol === "https:"
+          ? apiPath
+          : LICENSE_SERVER_BASE_URL + apiPath;
+        const response = await fetch(apiUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: "Bearer " + accessToken },
+          body: JSON.stringify({
+            invoiceId: sharePdfDoc.id,
+            invoice: {
+              id: sharePdfDoc.id, name: sharePdfDoc.name, code: sharePdfDoc.code,
+              date: sharePdfDoc.date, total: sharePdfDoc.total, disc: sharePdfDoc.disc,
+              partyId: sharePdfDoc.partyId, partyName: party?.n || "عميل نقدي",
+              storeName: String(generalSettings.companyName || snapshot.businessStoreName || "فاتورة"),
+              currencyCode,
+              branchId: sharePdfDoc.branchId, deletedAt: sharePdfDoc.deletedAt || null,
+              cart: sharePdfDoc.cart.map((line) => ({
+                itemId: line.itemId, description: line.description || itemOf(line)?.n || "صنف",
+                q: line.q, p: line.p
+              }))
+            }
+          })
+        });
+        const result = await response.json().catch(() => ({})) as { url?: string; error?: string };
+        if (!response.ok || !result.url) throw new Error(result.error || "تعذر إنشاء رابط مشاركة الفاتورة.");
+        if (cancelled) return;
         try {
-          const capture = Array.from(document.querySelectorAll<HTMLElement>(".rrr-invoice-pdf-capture"))
-            .find((node) => node.dataset.invoiceId === sharePdfDoc.id && node.dataset.invoiceName === sharePdfDoc.name);
-          const element = capture?.querySelector(".rrr-invoice-print-document") as HTMLElement | null;
-          if (!element) throw new Error("تعذر العثور على قالب نفس الفاتورة المحددة لإنشاء PDF.");
-          const pdf = await createInvoicePdf(element);
-          if (pdf.size > 3 * 1024 * 1024) throw new Error("حجم ملف PDF أكبر من 3 ميجابايت. قلل عدد البنود أو المرفقات ثم حاول مرة أخرى.");
-          const bytes = new Uint8Array(await pdf.arrayBuffer());
-          let binary = "";
-          const chunkSize = 0x8000;
-          for (let offset = 0; offset < bytes.length; offset += chunkSize) {
-            binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
-          }
-          const pdfBase64 = btoa(binary);
-          const apiPath = "/api/invoice/share";
-          const apiUrl = window.location.protocol === "http:" || window.location.protocol === "https:"
-            ? apiPath
-            : LICENSE_SERVER_BASE_URL + apiPath;
-          const response = await fetch(apiUrl, {
-            method: "POST",
-            headers: { "Content-Type": "application/json", Authorization: "Bearer " + accessToken },
-            body: JSON.stringify({ invoiceId: sharePdfDoc.id, pdfBase64, invoice: { id: sharePdfDoc.id, name: sharePdfDoc.name, code: sharePdfDoc.code, date: sharePdfDoc.date, total: sharePdfDoc.total, disc: sharePdfDoc.disc, partyId: sharePdfDoc.partyId, branchId: sharePdfDoc.branchId, deletedAt: sharePdfDoc.deletedAt || null, cart: sharePdfDoc.cart.map((line) => ({ itemId: line.itemId, description: line.description, q: line.q, p: line.p })) } })
-          });
-          const result = await response.json().catch(() => ({})) as { url?: string; error?: string };
-          if (!response.ok || !result.url) throw new Error(result.error || "تعذر إنشاء رابط PDF للفاتورة.");
-          if (cancelled) return;
-
-          try {
-            if (navigator.share) {
-              await navigator.share({ title: "فاتورة " + (sharePdfDoc.code || sharePdfDoc.id), url: result.url });
-              tell("تمت مشاركة رابط ملف PDF للفاتورة.");
-            } else if (navigator.clipboard?.writeText) {
-              await navigator.clipboard.writeText(result.url);
-              tell("تم نسخ رابط ملف PDF للفاتورة.");
-            } else {
-              window.prompt("انسخ رابط ملف PDF للفاتورة:", result.url);
-              tell("تم إنشاء رابط PDF للفاتورة.");
-            }
-          } catch (error) {
-            if (error instanceof Error && error.name === "AbortError") return;
-            if (navigator.clipboard?.writeText) {
-              await navigator.clipboard.writeText(result.url);
-              tell("تم نسخ رابط ملف PDF للفاتورة.");
-            } else {
-              throw error;
-            }
+          if (navigator.share) {
+            await navigator.share({ title: "فاتورة " + (sharePdfDoc.code || sharePdfDoc.id), url: result.url });
+            tell("تمت مشاركة رابط الفاتورة.");
+          } else if (navigator.clipboard?.writeText) {
+            await navigator.clipboard.writeText(result.url);
+            tell("تم نسخ رابط الفاتورة.");
+          } else {
+            window.prompt("انسخ رابط الفاتورة:", result.url);
+            tell("تم إنشاء رابط الفاتورة.");
           }
         } catch (error) {
-          if (!cancelled) tell(error instanceof Error ? error.message : "تعذرت مشاركة ملف PDF.", true);
-        } finally {
-          if (!cancelled) setSharePdfDocId("");
+          if (error instanceof Error && error.name === "AbortError") return;
+          if (navigator.clipboard?.writeText) {
+            await navigator.clipboard.writeText(result.url);
+            tell("تم نسخ رابط الفاتورة.");
+          } else {
+            throw error;
+          }
         }
-      })();
-    });
-    return () => {
-      cancelled = true;
-      window.cancelAnimationFrame(frame);
-    };
+      } catch (error) {
+        if (!cancelled) tell(error instanceof Error ? error.message : "تعذرت مشاركة الفاتورة.", true);
+      } finally {
+        if (!cancelled) setSharePdfDocId("");
+      }
+    })();
+    return () => { cancelled = true; };
     // tell is a per-render helper; the share request is keyed by the selected invoice.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sharePdfDocId, sharePdfDoc, accessToken]);
-    const recordReceipt = async () => {
+  const recordReceipt = async () => {
     if (!receiptDoc) return;
     const isCustomerInvoice = receiptDoc.name === "المبيعات";
     const isSupplierInvoice = receiptDoc.name === "المشتريات";
@@ -1432,7 +1427,7 @@ export default function InvoiceManagementScreen(props: Props) {
                     <button type="button" onClick={() => loadInvoiceForEdit(doc)} disabled={doc.status === "cancelled"}>تعديل الفاتورة</button>
                     <button type="button" onClick={() => openTemplate(doc)}>قالب المستند</button>
                     {!isReturn && !String(doc.name).startsWith("مرتجع") && <button type="button" onClick={() => void sendInvoiceToShipping(doc)} disabled={busy || doc.status === "cancelled"}>إرسال للشحن</button>}
-                    <button type="button" onClick={() => shareInvoice(doc)} disabled={sharePdfDocId === doc.id}>{sharePdfDocId === doc.id ? "تجهيز PDF..." : "مشاركة PDF"}</button>
+                    <button type="button" onClick={() => shareInvoice(doc)} disabled={sharePdfDocId === doc.id}>{sharePdfDocId === doc.id ? "تجهيز الرابط..." : "مشاركة الفاتورة"}</button>
                     {!String(doc.name).startsWith("مرتجع") && <button type="button" onClick={() => void createReturnFrom(doc)} disabled={doc.status === "cancelled" || !doc.cart.some((line) => availableReturnQuantityInBranch(doc, line.itemId, line.variantId) > 0)}>إنشاء فاتورة مرتجعات</button>}
                     {!isReturn && !String(doc.name).startsWith("مرتجع") && <button type="button" onClick={() => duplicateInvoice(doc)} disabled={doc.status === "cancelled"}>تكرار</button>}
                     {(doc.name === "المبيعات" || doc.name === "المشتريات") && doc.pay === -1 && amount(doc.total) - paidFor(doc) > 0.01 && <button type="button" onClick={() => { setReceiptDocId(doc.id); setReceiptPaymentLines([{ id: makeId(), methodId: paymentMethodsForUI[0]?.id || "cash", treasuryId: "", amount: "" }]); setReceiptNote(""); }}>{doc.name === "المبيعات" ? "تسجيل تحصيل من " + counterpartyLabel : "تسجيل دفعة للمورد"}</button>}
@@ -1596,7 +1591,7 @@ export default function InvoiceManagementScreen(props: Props) {
         <div className="rrr-invoice-stat-grid">
           <article><small>{counterpartyLabel}</small><b>{partyOf(viewingDoc)?.n || "—"}</b></article>
           <article><small>حالة الفاتورة</small><b>{invoiceStatusLabel(viewingDoc)}</b></article>
-          <article><small>المستند</small><div className="rrr-invoice-doc-actions no-print"><button type="button" onClick={() => printCurrent(viewingDoc)}>طباعة</button><button type="button" onClick={() => savePdf(viewingDoc)}>PDF</button><button type="button" onClick={() => shareInvoice(viewingDoc)} disabled={sharePdfDocId === viewingDoc.id}>{sharePdfDocId === viewingDoc.id ? "تجهيز PDF..." : "مشاركة PDF"}</button></div></article>
+          <article><small>المستند</small><div className="rrr-invoice-doc-actions no-print"><button type="button" onClick={() => printCurrent(viewingDoc)}>طباعة</button><button type="button" onClick={() => savePdf(viewingDoc)}>PDF</button><button type="button" onClick={() => shareInvoice(viewingDoc)} disabled={sharePdfDocId === viewingDoc.id}>{sharePdfDocId === viewingDoc.id ? "تجهيز الرابط..." : "مشاركة الفاتورة"}</button></div></article>
           <article><small>حالة المخزون</small><b>{stockStatusFor(viewingDoc)}</b></article>
           <article><small>حالة الدفع</small><b>{getPaymentStatus(viewingDoc, snapshot)}</b></article>
           <article><small>قيد اليومية</small><b>{journalFor(viewingDoc)?.no || "غير مرتبط"}</b></article>
@@ -1684,6 +1679,6 @@ export default function InvoiceManagementScreen(props: Props) {
     </Modal>}
 
     {printDoc && <div className="rrr-invoice-print-host">{renderPrintDocument(printDoc)}</div>}
-    {sharePdfDoc && <div className="rrr-invoice-pdf-capture" data-invoice-id={sharePdfDoc.id} data-invoice-name={sharePdfDoc.name} style={{display:"block",position:"fixed",left:"-20000px",top:0,width:"210mm",background:"#fff",pointerEvents:"none",zIndex:-1}}>{renderPrintDocument(sharePdfDoc, true)}</div>}
+
   </div>;
 }
