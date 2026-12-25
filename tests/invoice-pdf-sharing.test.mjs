@@ -149,8 +149,9 @@ test("sales invoices always use the generic customer label regardless of busines
   assert.ok(invoiceUi.includes("حالة الفاتورة: {invoiceStatusLabel(doc)}"));
 });
 
-test("invoice print button opens the browser print dialog instead of requiring the desktop bridge", () => {
-  assert.match(invoiceUi, /else window\.print\(\)/);
+test("invoice print button exports a normal PDF on Windows and web", () => {
+  assert.match(invoiceUi, /await saveDocumentPdf\(\{ purpose: "a4", fileName: "فاتورة-" \+ printDocId \+ "\.pdf" \}\)/);
+  assert.doesNotMatch(invoiceUi, /else window\.print\(\)/);
   assert.doesNotMatch(invoiceUi, /printDocument\("a4"/);
 });
 
