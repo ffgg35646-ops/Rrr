@@ -4249,3 +4249,22 @@ button.primary, button.secondary, .sync-button {
   align-items: center !important;
   gap: 8px !important;
 }
+
+
+/* Shared invoice PDF is rendered from the same print document used by the invoice screen. */
+.rrr-invoice-share-pdf-host {
+  position:fixed !important;
+  left:-100000px !important;
+  top:0 !important;
+  display:block !important;
+  width:210mm !important;
+  height:auto !important;
+  overflow:visible !important;
+  opacity:0 !important;
+  pointer-events:none !important;
+  z-index:-1 !important;
+}
+.rrr-invoice-share-pdf-host .rrr-invoice-print-document {
+  display:block !important;
+  visibility:visible !important;
+}
