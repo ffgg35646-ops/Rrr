@@ -179,7 +179,7 @@ jobs:
           $staged = Join-Path $testDir "portable-update.exe"
           $target = Join-Path $testDir "RRR-Windows-Portable.exe"
           Set-Content -LiteralPath $target -Value "old-portable-binary" -NoNewline
-          $escapedMarker = $marker.Replace("\\", "\\\\").Replace('"', '\\"')
+          $escapedMarker = $marker.Replace('\', '\\').Replace('"', '\"')
           $source = @"
           using System;
           using System.IO;
