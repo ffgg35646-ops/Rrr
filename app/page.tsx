@@ -2610,19 +2610,15 @@ export default function HomePage() {
                         </article>
                       );
                     })}
-                    <article
-                      className="metric-card purple"
-                      role="button"
-                      tabIndex={0}
-                      aria-label="فتح تفاصيل الحجوزات والمواعيد"
-                      onClick={() => setShowBookingsSummary(true)}
-                      onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setShowBookingsSummary(true); } }}
-                    >
+                    <article className="metric-card purple">
                       <div className="metric-top"><span className="metric-tag">حسب تاريخ الموعد</span><span className="metric-icon">📅</span></div>
                       <div className="metric-label">الحجوزات</div>
                       <b className="metric-value">{homeBookingsToday.length.toLocaleString("ar-EG")}</b>
                       <div className="metric-visual" aria-label="عدد حجوزات اليوم"><i style={{ width: (homeBookingsToday.length ? 100 : 0) + "%" }} /></div>
-                      <small>اليوم · {homeBookingsTomorrow.length.toLocaleString("ar-EG")} بكرة · اضغط لعرض التفاصيل</small>
+                      <small>اليوم · {homeBookingsTomorrow.length.toLocaleString("ar-EG")} بكرة</small>
+                      <button type="button" className="erp-action secondary" style={{ marginTop: 8, padding: "5px 10px", fontSize: 12 }} onClick={() => { setShowBookingsSummary(false); setActivePage("الحجوزات"); setExpandedMenu(""); }}>
+                        فتح صفحة الحجوزات
+                      </button>
                     </article>
                   </div>
                 </section>
