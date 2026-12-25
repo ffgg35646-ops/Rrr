@@ -1284,7 +1284,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     const branchId = bookingBranchId(row);
     const clinicInvoicePatient = isClinicBooking
       ? snapshot.parties.find((party) => party.id === String(row.partyId || "") && party.c === 1 && !party.off && isPartyAvailableInBranch(snapshot, party as Party, branchId))
-        || snapshot.parties.find((party) => party.c === 1 && !party.off && isPartyAvailableInBranch(snapshot, party as Party, branchId) && (row.phone ? String(party.phone || "").trim() === String(row.phone || "").trim() : String(party.n || "").trim() === String(row.customer || "").trim()))
+        || snapshot.parties.find((party) => party.c === 1 && !party.off && isPartyAvailableInBranch(snapshot, party as Party, branchId) && String(party.n || "").trim() === String(row.customer || "").trim() && (!row.phone || String(party.phone || "").trim() === String(row.phone || "").trim()))
       : undefined;
     if (isClinicBooking && !clinicInvoicePatient) throw new Error("لا يمكن إصدار الفاتورة؛ اربط الحجز بمريض مسجل في العملاء أولًا.");
     const partyId = isClinicBooking ? clinicInvoicePatient!.id : String(row.partyId || await bookingParty(String(row.customer || ""), String(row.phone || ""), branchId));
