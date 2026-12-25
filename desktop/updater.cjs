@@ -62,15 +62,15 @@ function quotePowerShell(value) {
   return "'" + String(value).replace(/'/g, "''") + "'";
 }
 
-function schedulePortableReplacement(stagedExe, targetExe) {
+function schedulePortableReplacement(stagedExe, targetExe, processIds = {}) {
   const replacement = targetExe + ".rrr-new";
   const backup = targetExe + ".rrr-backup";
   const scriptPath = path.join(path.dirname(stagedExe), "apply-portable-update.ps1");
   fs.copyFileSync(stagedExe, replacement);
   const script = [
     "$ErrorActionPreference = 'Stop'",
-    "$rrrProcessId = " + process.pid,
-    "$rrrParentProcessId = " + process.ppid,
+    "$rrrProcessId = " + (Number.isInteger(processIds.processId) ? processIds.processId : process.pid),
+    "$rrrParentProcessId = " + (Number.isInteger(processIds.parentProcessId) ? processIds.parentProcessId : process.ppid),
     "$target = " + quotePowerShell(targetExe),
     "$replacement = " + quotePowerShell(replacement),
     "$backup = " + quotePowerShell(backup),
@@ -234,4 +234,4 @@ async function checkForWindowsUpdate(options = {}) {
   return { supported: true, updateAvailable: true, downloaded: true, restarting: true, isPortable };
 }
 
-module.exports = { checkForWindowsUpdate, parseChecksum, sha256 };
+module.exports = { checkForWindowsUpdate, parseChecksum, sha256, schedulePortableReplacement };
