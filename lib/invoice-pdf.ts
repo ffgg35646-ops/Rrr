@@ -143,37 +143,42 @@ function removeUnsafeImageResources(element: HTMLElement) {
         continue;
       }
       if ((name === "href" || name === "xlink:href") && !value.startsWith("#") && !value.startsWith("data:") && !value.startsWith("blob:")) {
-   if (removeImageResources) removeUnsafeImageResources(clone);operty("width", width + "px", "important");
+        node.removeAttribute(attribute.name);
+        continue;
+      }
+      if (/(?:fill|stroke|filter|clip-path|mask|cursor)/i.test(name) && /url\(/i.test(value)) {
+        node.removeAttribute(attribute.name);
+      }
+    }
+  });
+}
+
+async function renderElementToCanvas(element: HTMLElement, removeImageResources = false): Promise<HTMLCanvasElement> {
+  if (typeof window === "undefined" || typeof document === "undefined") {
+    throw new Error("إنشاء ملف PDF متاح من المتصفح فقط.");
+  }
+  await waitForImages(element);
+  if (document.fonts?.ready) await document.fonts.ready;
+
+  const rect = element.getBoundingClientRect();
+  const width = Math.ceil(Math.max(rect.width, element.scrollWidth));
+  const height = Math.ceil(Math.max(rect.height, element.scrollHeight));
+  if (width < 20 || height < 20) throw new Error("تعذر تجهيز معاينة الفاتورة للطباعة.");
+
+  const clone = element.cloneNode(true) as HTMLElement;
+  const sourceElements = [element, ...Array.from(element.querySelectorAll("*"))];
+  const cloneElements = [clone, ...Array.from(clone.querySelectorAll("*"))];
+  sourceElements.forEach((source, index) => {
+    const target = cloneElements[index];
+    if (target) applyComputedStyles(source, target);
+  });
+  clone.style.setProperty("display", "block", "important");
+  clone.style.setProperty("width", width + "px", "important");
   clone.style.setProperty("max-width", "none", "important");
   clone.style.setProperty("margin", "0", "important");
   clone.style.setProperty("box-sizing", "border-box", "important");
   await inlineOrRemoveExternalImages(clone);
-  if (removeImageResources) {
-    clone.querySelectorAll("img, svg image, image, feImage").forEach((node) => node.remove());
-    clone.querySelectorAll("svg use").forEach((node) => {
-      const href = node.getAttribute("href") || node.getAttribute("xlink:href") || "";
-      if (href && !href.startsWith("#")) node.remove();
-    });
-    clone.querySelectorAll("style").forEach((node) => {
-      node.textContent = (node.textContent || "")
-        .replace(/@import[^;]+;?/gi, "")
-        .replace(/url\([^)]*\)/gi, "none");
-    });
-    const styledNodes = [clone, ...Array.from(clone.querySelectorAll<HTMLElement>("[style]"))];
-    styledNodes.forEach((node) => {
-      for (const property of ["background-image", "border-image-source", "mask-image", "list-style-image", "cursor"]) {
-        const value = node.style.getPropertyValue(property);
-        if (/url\(/i.test(value)) node.style.setProperty(property, "none", "important");
-      }
-    });
-    clone.querySelectorAll("*").forEach((node) => {
-      for (const attribute of Array.from(node.attributes)) {
-        if (/(?:fill|stroke|filter|clip-path|mask|cursor)/i.test(attribute.name) && /url\(/i.test(attribute.value) && !/url\(\s*["']?#/i.test(attribute.value)) {
-          node.removeAttribute(attribute.name);
-        }
-      }
-    });
-  }
+  if (removeImageResources) removeUnsafeImageResources(clone);
 
   const wrapper = document.createElementNS(XHTML_NS, "div");
   wrapper.setAttribute("xmlns", XHTML_NS);
