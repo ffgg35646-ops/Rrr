@@ -4,6 +4,7 @@ export type BookingScheduleRecord = {
   time?: string;
   duration?: number | string;
   resource?: string;
+  service?: string;
   status?: string;
 };
 export type BookingScheduleDefinition = {
@@ -71,7 +72,7 @@ export function findBookingSlotIssue(input: BookingSlotInput): string | null {
   if (breaks.some((period) => {
     const [from, to] = period.split("-").map((part) => minutes(part.trim()));
     return from !== undefined && to !== undefined && from !== null && to !== null && start < to && end > from;
-  })) return "الموعد يتعارض مع فترة راحة المورد/مقدم الخدمة.";
+  })) return "الموعد يتعارض مع فترة راحة مقدم الخدمة المحدد."
   const buffer = Math.max(0, Number(settings.slotBuffer || 0));
   const overlaps = (input.bookings || []).filter((booking) => {
     if (booking.id === input.ignoreBookingId || booking.date !== input.date || (input.resource ? booking.resource !== input.resource.name : booking.service !== input.service.name) ||
