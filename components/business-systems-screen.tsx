@@ -898,7 +898,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
       const service = (allData[dataSystemKey]?.["module-05"] || []).find((item) => String(item.name || "") === String(form.service || ""));
       const resource = (allData[dataSystemKey]?.["module-04"] || []).find((item) => String(item.name || "") === String(form.resource || ""));
       if (!service) { setMessage("اختر خدمة معرفة مسبقًا."); return; }
-      const scheduleResource = resource || { name: "", status: "نشط", capacity: service.capacity || 1, workStart: "00:00", workEnd: "23:59", workingDays: settingsWorkingDaysFallback(allData[dataSystemKey]?.["module-02"]?.[0]) };
+      const scheduleResource = resource || { name: "", status: "نشط", capacity: service.capacity || 1, workStart: "00:00", workEnd: "23:59", workingDays: String(allData[dataSystemKey]?.["module-02"]?.[0]?.workingDays || "") };
       if (form.subscriptionId && !editing?.sessionDeducted) {
         const subscription = (allData[dataSystemKey]?.["module-11"] || []).find((item) => item.id === String(form.subscriptionId) || item.subscriptionNo === String(form.subscriptionId));
         if (!subscription || !["نشط","مدفوع جزئيًا"].includes(String(subscription.status || "")) || Number(subscription.remainingSessions || 0) <= 0) { setMessage("الاشتراك المحدد غير نشط أو لا توجد جلسات متبقية."); return; }
