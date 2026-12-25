@@ -1,11 +1,17 @@
 "use client";
 
-import { useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import appPackage from "@/package.json";
+import desktopPackage from "@/desktop/package.json";
 import { localDb, type AuthSession, type LocalOperation } from "@/lib/local-db";
 import { createDefaultSnapshot, normaliseSnapshot, type ShopSnapshot } from "@/lib/shop-data";
 import { clearBusinessIdentity, RESET_PRESERVED_LOCAL_KEYS } from "@/lib/data-reset-policy";
 
 type Props = { session?: AuthSession };
+type DesktopUpdateBridge = {
+  getAppVersion?: () => Promise<string>;
+  checkForUpdate?: () => Promise<{ supported?: boolean; updateAvailable?: boolean; downloaded?: boolean; restarting?: boolean; deferred?: boolean; checkInProgress?: boolean; reason?: string }>;
+};
 type BackupPayload = {
   format: "RRR-ENCRYPTED-BACKUP";
   version: 1;
@@ -64,8 +70,54 @@ export default function LocalBackupScreen({ session }: Props) {
   const [passphrase, setPassphrase] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const [currentVersion, setCurrentVersion] = useState(String(appPackage.version));
+  const [updating, setUpdating] = useState(false);
+  const [updateNotice, setUpdateNotice] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
   const canReset = session?.deviceOwner === true || ["owner", "admin"].includes(String(session?.user?.role || "").trim().toLowerCase());
+
+  useEffect(() => {
+    let active = true;
+    const desktop = (window as Window & { rrrDesktop?: DesktopUpdateBridge }).rrrDesktop;
+    if (desktop?.getAppVersion) {
+      desktop.getAppVersion().then(version => {
+        if (active && version) setCurrentVersion(version);
+      }).catch(() => {});
+    } else {
+      setCurrentVersion(String(appPackage.version || desktopPackage.version));
+    }
+    return () => { active = false; };
+  }, []);
+
+  async function updateApplication() {
+    if (updating || busy) return;
+    setUpdating(true);
+    setUpdateNotice("");
+    try {
+      const desktop = (window as Window & { rrrDesktop?: DesktopUpdateBridge }).rrrDesktop;
+      if (desktop?.checkForUpdate) {
+        const result = await desktop.checkForUpdate();
+        if (result.checkInProgress) {
+          setUpdateNotice("جارٍ فحص التحديثات تلقائيًا بالفعل. انتظر لحظات ثم حاول مرة أخرى.");
+        } else if (!result.supported) {
+          setUpdateNotice("التحديث اليدوي غير مدعوم في بيئة التشغيل الحالية.");
+        } else if (result.restarting) {
+          setUpdateNotice("جارٍ إعادة تشغيل البرنامج لتثبيت التحديث.");
+        } else if (result.updateAvailable && result.downloaded) {
+          setUpdateNotice("تم تنزيل التحديث والتحقق من سلامته. اختر إعادة التشغيل الآن من نافذة التحديث لتثبيته.");
+        } else {
+          setUpdateNotice("أنت تستخدم أحدث إصدار من البرنامج.");
+        }
+      } else {
+        setUpdateNotice("جارٍ تحديث صفحة الويب إلى أحدث إصدار منشور...");
+        window.location.reload();
+      }
+    } catch (error) {
+      setUpdateNotice(error instanceof Error ? error.message : "تعذر فحص التحديثات الآن.");
+    } finally {
+      setUpdating(false);
+    }
+  }
 
   async function exportBackup() {
     if (passphrase.length < 10) {
@@ -292,11 +344,19 @@ export default function LocalBackupScreen({ session }: Props) {
 
         </div>
 
-        <div>
+        <div style={{ display: "flex", gap: 9, flexWrap: "wrap", alignItems: "center" }}>
           <button type="button" disabled={busy} style={{ ...button, background: "#b42318", opacity: busy ? 0.6 : 1 }} onClick={() => void resetToDefaultData()}>
             {busy ? "جارٍ تنفيذ الاستعادة..." : "استعادة البيانات الافتراضية"}
           </button>
+          <span style={{ color: "#475569", fontWeight: 600, padding: "8px 4px" }}>الإصدار {currentVersion}</span>
+          <button type="button" disabled={busy || updating} style={{ ...button, background: "#6d28d9", opacity: busy || updating ? 0.6 : 1 }} onClick={() => void updateApplication()}>
+            {updating ? "جارٍ الفحص..." : "Update"}
+          </button>
         </div>
+        <p style={{ margin: 0, color: "#64748b", fontSize: 12, lineHeight: 1.8 }}>
+          التحديث التلقائي مفعّل افتراضيًا. زر Update يفحص التحديث فورًا؛ في Windows ينزّل التحديث ويتحقق منه قبل طلب إعادة التشغيل، وعلى الويب يعيد تحميل الصفحة بالإصدار المنشور.
+        </p>
+        {updateNotice && <p role="status" style={{ margin: 0, padding: 10, borderRadius: 8, background: "#eef5ff", color: "#24466d", lineHeight: 1.8 }}>{updateNotice}</p>}
       </section>
       )}
 
