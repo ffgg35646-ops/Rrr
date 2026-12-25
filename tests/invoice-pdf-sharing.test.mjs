@@ -63,6 +63,15 @@ test("PDF export retries a tainted canvas without unsafe image resources", () =>
   assert.match(pdfBuilder, /querySelectorAll\("canvas, img/);
   assert.match(pdfBuilder, /removeUnsafeImageResources\(clone\)/);
   assert.match(pdfBuilder, /replace\(\/url/);
+  assert.match(pdfBuilder, /exportSafetyStyle/);
+  assert.match(pdfBuilder, /\[element, \.\.\.Array\.from\(element\.querySelectorAll\("\*"\)\)\]/);
   assert.match(pdfBuilder, /renderElementToCanvas\(element, true\)/);
   assert.match(pdfBuilder, /if \(!isCanvasSecurityError\(error\)\) throw error/);
+});
+
+
+test("primary interface accent uses sky blue rather than the previous green accent", () => {
+  const css = read("app/globals.css");
+  assert.match(css, /--pri:\s*#38bdf8/i);
+  assert.doesNotMatch(css, /--pri:\s*#17b99a/i);
 });
