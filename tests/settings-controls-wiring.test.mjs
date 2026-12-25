@@ -261,8 +261,8 @@ test("existing treasury records can be edited and moved into the correct categor
 
 
 test("general company name defaults to the manager-entered business name and replaces only legacy placeholders", () => {
-  assert.match(settings, /companyName:String\(snapshot\.businessStoreName\|\|"").trim\(\)\|\|snapshot\.name/);
-  assert.match(settings, /const businessStoreName=String\(snapshot\.businessStoreName\|\|"").trim\(\)/);
+  assert.ok(settings.includes('companyName:String(snapshot.businessStoreName||"").trim()||snapshot.name'));
+  assert.ok(settings.includes('const businessStoreName=String(snapshot.businessStoreName||"").trim()'));
   assert.match(settings, /legacyCompanyNames\.has\(savedCompanyName\)/);
   assert.match(settings, /companyName:useBusinessStoreName\?businessStoreName/);
   assert.match(settings, /يُملأ تلقائيًا باسم المجال الذي أدخله المدير/);
