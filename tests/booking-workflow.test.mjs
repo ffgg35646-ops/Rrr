@@ -70,7 +70,7 @@ test("weekly and monthly recurrence generate stable calendar dates", () => {
 
 test("booking slot respects business-wide hours and service resource requirements", () => {
   assert.match(findBookingSlotIssue({ ...base, time: "08:30", settings: { workStart: "09:00", workEnd: "16:00" } }) || "", /ساعات عمل النشاط/);
-  assert.match(findBookingSlotIssue({ ...base, resource: { ...resource, kind: "طبيب" }, service: { ...service, resourceKind: "قاعة" } }) || "", /نوع المورد/);
+  assert.match(findBookingSlotIssue({ ...base, resource: { ...resource, kind: "طبيب" }, service: { ...service, resourceKind: "قاعة" } }) || "", /نوع مقدم الخدمة/);
 });
 
 test("resource occupancy excludes holidays, non-working days and cancelled bookings", () => {
@@ -113,7 +113,7 @@ test("booking provider dropdown includes saved supplier accounts and permits no 
   assert.ok(app.includes('pageTarget === "الموردون"'));
 });
 
-test("booking service and provider must be selected from predefined active records", () => {
+test("booking service is required while provider is an optional predefined choice", () => {
   const screen = readFileSync(new URL("../components/business-systems-screen.tsx", import.meta.url), "utf8");
   assert.match(screen, /requiredBookingChoice = isBookingSystem && activeModuleDef\.key === "module-06" && field\.key === "service"/);
   assert.match(screen, /resourceLabel: "الطبيب"/);
