@@ -74,8 +74,23 @@ export const DEFAULT_PLATFORM_APPEARANCE: PlatformAppearance = {
   successMessage: "#24784d"
 };
 
+export const BOOKING_PAGE_TARGETS = [
+  "الحجوزات",
+  "مواعيد الحجوزات",
+  "عملاء الحجوزات",
+  "مقدمو الخدمة",
+  "خدمات الحجوزات",
+  "باقات الحجوزات",
+  "اشتراكات الحجوزات",
+  "مدفوعات الحجوزات",
+  "إلغاء واسترداد الحجوزات",
+  "تقارير الحجوزات",
+  "إعدادات الحجز"
+] as const;
+
 export const PAGE_GROUPS: Record<string, string[]> = {
   "المبيعات": ["المبيعات", "مرتجع مبيعات", "عروض الأسعار", "العملاء", "إضافة عملية دفع عميل", "نقاط البيع"],
+  "الحجوزات": [...BOOKING_PAGE_TARGETS],
   "الشحن": ["نظام إدارة الشحن"],
   "المشتريات": ["المشتريات", "مرتجع مشتريات", "إضافة طلب شراء", "الموردون", "مدفوعات الموردين"],
   "المخزون والمنتجات": ["المخزون", "المنتجات", "تحويلات بين الفروع", "مخزون أول المدة", "الجرد", "تسوية سريعة", "التوالف والهالك", "ملصقات الباركود"],
@@ -83,7 +98,7 @@ export const PAGE_GROUPS: Record<string, string[]> = {
   "التقارير": ["مركز التقارير", "مركز التنبيهات", "تقارير المبيعات", "التقارير المالية والموارد البشرية", "مركز الاستعلامات", "تقارير المخزون", "تقارير الحسابات", "الحسابات الختامية"],
   "الموارد البشرية": ["لوحة HRMS", "الموظفون", "الحضور والانصراف", "الإجازات", "المرتبات", "مسيرات الرواتب", "السلف والقروض", "ورديات الموظفين", "الجزاءات والمكافآت", "العقود", "التوظيف", "التقييمات", "تقارير الموارد البشرية"],
   "إدارة النظام": ["المستخدمين", "سجل العمليات", "المزامنة", "استيراد وتصدير البيانات", "النسخ الاحتياطي", "الفروع", "البائعين", "العمولات", "الإعدادات", "ملاحظاتي"],
-  "الأنظمة المتخصصة": ["نظام الكاشير", "نظام إدارة المطاعم", "نظام إدارة الملابس", "نظام إدارة العيادات", "نظام إدارة الصيدليات", "نظام إدارة الجيمات", "نظام إدارة العقارات", "نظام إدارة محلات الكمبيوتر", "نظام إدارة مكاتب المحاماة", "نظام إدارة قطع الغيار", "نظام إدارة صالونات الحلاقة", "نظام إدارة حجز الطيران", "نظام إدارة مدارس تعليم القيادة", "إدارة العملاء والصفقات", "المشاريع والمهام", "الموافقات", "نظام إدارة المدرسين", "نظام إدارة السوبر ماركت", "نظام إدارة المزارع", "نظام إدارة المصانع", "الحجوزات", "نظام إدارة الملاعب"]
+  "الأنظمة المتخصصة": ["نظام الكاشير", "نظام إدارة المطاعم", "نظام إدارة الملابس", "نظام إدارة العيادات", "نظام إدارة الصيدليات", "نظام إدارة الجيمات", "نظام إدارة العقارات", "نظام إدارة محلات الكمبيوتر", "نظام إدارة مكاتب المحاماة", "نظام إدارة قطع الغيار", "نظام إدارة صالونات الحلاقة", "نظام إدارة حجز الطيران", "نظام إدارة مدارس تعليم القيادة", "إدارة العملاء والصفقات", "المشاريع والمهام", "الموافقات", "نظام إدارة المدرسين", "نظام إدارة السوبر ماركت", "نظام إدارة المزارع", "نظام إدارة المصانع", "نظام إدارة الملاعب"]
 };
 
 const idForPage = (page: string) => "page:" + page;
@@ -91,7 +106,7 @@ const idForPage = (page: string) => "page:" + page;
 /** Unique page IDs from the common ERP groups (sales through system administration). */
 export const SHARED_BUSINESS_PAGE_IDS = [...new Set(
   Object.entries(PAGE_GROUPS)
-    .filter(([group]) => group !== "الأنظمة المتخصصة")
+    .filter(([group]) => group !== "الأنظمة المتخصصة" && group !== "الحجوزات")
     .flatMap(([, groupPages]) => groupPages.map(idForPage))
 )];
 
@@ -152,20 +167,33 @@ const systemDefinitions: Array<{ key: string; name: string; target: string; page
 
 const sharedBusinessPages = [...new Set(
   Object.entries(PAGE_GROUPS)
-    .filter(([group]) => group !== "الأنظمة المتخصصة")
+    .filter(([group]) => group !== "الأنظمة المتخصصة" && group !== "الحجوزات")
     .flatMap(([, groupPages]) => groupPages)
 )];
 const specializedPageNames = new Set(PAGE_GROUPS["الأنظمة المتخصصة"]);
 
-// Groups 1–7 are the shared ERP workspace. A domain receives only the
-// specialized pages already declared for that domain, never every specialty.
+const BOOKING_SYSTEM_KEYS = new Set([
+  "restaurant", "cafe", "clinic", "playgrounds", "teachers", "gym",
+  "real-estate", "law-office", "salon", "flight-booking", "driving-school"
+]);
 for (const system of systemDefinitions) {
-  const relevantSpecializedPages = system.pages.filter((page) => specializedPageNames.has(page));
+  if (BOOKING_SYSTEM_KEYS.has(system.key)) system.pages.push(...BOOKING_PAGE_TARGETS);
+}
+
+// Groups in the shared ERP workspace are available across activities. Booking
+// pages remain scoped to activities that use bookings, like the former
+// specialized booking entry; only its internal modules become dedicated pages.
+for (const system of systemDefinitions) {
+  const relevantSpecializedPages = system.pages.filter((page) =>
+    specializedPageNames.has(page) || (BOOKING_PAGE_TARGETS as readonly string[]).includes(page)
+  );
   system.pages = [...new Set([...relevantSpecializedPages, ...sharedBusinessPages])];
 }
 
 function defaultSystemPageLabels(systemKey: string): Record<string, string> {
   if (systemKey === "cashier") return { "page:نظام الكاشير": "لوحة الكاشير" };
+  if (systemKey === "restaurant") return { "page:الحجوزات": "لوحة حجوزات المطعم" };
+  if (systemKey === "cafe") return { "page:الحجوزات": "لوحة حجوزات الكافيه" };
   if (systemKey === "clothing-commerce") return { "page:نظام إدارة الملابس": "إدارة الملابس" };
   if (systemKey === "cafe") return { "page:نظام إدارة المطاعم": "نظام إدارة الكافيه" };
   if (systemKey === "real-estate") return { "page:الحجوزات": "معاينات العملاء" };
@@ -196,7 +224,7 @@ export const DEFAULT_PLATFORM_CATALOG: PlatformCatalog = {
   customDomains: [],
   appearance: { ...DEFAULT_PLATFORM_APPEARANCE },
   groupOrder: Object.keys(PAGE_GROUPS),
-  groupIcons: { "المبيعات": "🛒", "المشتريات": "📦", "المخزون والمنتجات": "📦", "الخزينة والمالية": "💰", "التقارير": "📊", "الموارد البشرية": "👥", "إدارة النظام": "⚙️", "الأنظمة المتخصصة": "🧩" }
+  groupIcons: { "المبيعات": "🛒", "المشتريات": "📦", "المخزون والمنتجات": "📦", "الخزينة والمالية": "💰", "التقارير": "📊", "الموارد البشرية": "👥", "إدارة النظام": "⚙️", "الحجوزات": "📅", "الأنظمة المتخصصة": "🧩" }
 };
 
 function normalisePageLabels(value: unknown, pageIds: string[], pages: PlatformPage[]): Record<string, string> {
@@ -275,13 +303,14 @@ export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
     const cleanedIds = legacyExpandedCatalogue
       ? rawIds.filter((id) => !specializedPageIds.includes(id))
       : rawIds;
-    return normaliseAssignedPageIds([...cleanedIds, "page:الحجوزات"]);
+    return normaliseAssignedPageIds([...cleanedIds, ...BOOKING_PAGE_TARGETS.map(idForPage)]);
   };
   const systems = defaults.systems.map((item) => {
     const saved = savedSystems.find((entry) => entry && typeof entry === "object" && String((entry as PlatformSystem).key) === item.key) as Partial<PlatformSystem> | undefined;
     const allowedSpecializedPageIds = item.pageIds.filter((id) => pages.some((page) => page.id === id && page.group === "الأنظمة المتخصصة"));
     const requestedPageIds = Array.isArray(saved?.pageIds) ? saved.pageIds : item.pageIds;
-    const pageIds = normaliseAssignedPageIds(requestedPageIds.filter((id) => id !== "page:المنيو الإلكتروني"), allowedSpecializedPageIds);
+    const bookingPageIds = requestedPageIds.includes("page:الحجوزات") || ["restaurant", "cafe"].includes(item.key) ? BOOKING_PAGE_TARGETS.map(idForPage) : [];
+    const pageIds = normaliseAssignedPageIds([...requestedPageIds.filter((id) => id !== "page:المنيو الإلكتروني"), ...bookingPageIds], allowedSpecializedPageIds);
     const identityLabels = defaultBusinessIdentityLabels(item.key);
     const pageLabels = { ...(item.pageLabels || {}), ...normalisePageLabels(saved?.pageLabels, pageIds, pages) };
     if (!saved) return { ...item, pageIds, businessNameLabel: identityLabels.name, businessSpecializationLabel: identityLabels.specialization, pageLabels };
@@ -324,7 +353,11 @@ export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
     successMessage: validColor(rawAppearance.successMessage, DEFAULT_PLATFORM_APPEARANCE.successMessage)
   };
   const groupOrder = Array.isArray(source.groupOrder) ? [...new Set(source.groupOrder.filter((group): group is string => typeof group === "string" && [...Object.keys(PAGE_GROUPS), ...pages.map(page => page.group)].includes(group)))] : [...defaults.groupOrder];
-  for (const group of [...Object.keys(PAGE_GROUPS), ...pages.map(page => page.group)]) if (!groupOrder.includes(group)) groupOrder.push(group);
+  for (const group of [...Object.keys(PAGE_GROUPS), ...pages.map(page => page.group)]) {
+    if (groupOrder.includes(group)) continue;
+    if (group === "الحجوزات" && groupOrder.includes("المبيعات")) groupOrder.splice(groupOrder.indexOf("المبيعات") + 1, 0, group);
+    else groupOrder.push(group);
+  }
   const rawGroupIcons = source.groupIcons && typeof source.groupIcons === "object" ? source.groupIcons as Record<string, unknown> : {};
   const groupIcons = Object.fromEntries(groupOrder.map(group => [group, typeof rawGroupIcons[group] === "string" ? String(rawGroupIcons[group]).slice(0, 8) : defaults.groupIcons[group] || "📁"]));
   return { pages: pages.map((page, index) => ({ ...page, sortOrder: Number.isFinite(Number(page.sortOrder)) ? Number(page.sortOrder) : index })), systems, customDomains, appearance, groupOrder, groupIcons };
@@ -338,7 +371,7 @@ export function pagesForDomain(catalogValue: unknown, domainKey: string, customD
       entry.name.trim().toLocaleLowerCase() === name ||
       (entry.aliases || []).some((alias) => alias.trim().toLocaleLowerCase() === name)
     ));
-    return new Set([...(rule?.pageIds || []), "page:الحجوزات"]);
+    return new Set([...(rule?.pageIds || []), ...BOOKING_PAGE_TARGETS.map(idForPage)]);
   }
   const system = catalog.systems.find((entry) => entry.key === domainKey && entry.enabled);
   return new Set(system?.pageIds || []);

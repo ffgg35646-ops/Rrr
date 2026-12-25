@@ -70,7 +70,7 @@ test("weekly and monthly recurrence generate stable calendar dates", () => {
 
 test("booking slot respects business-wide hours and service resource requirements", () => {
   assert.match(findBookingSlotIssue({ ...base, time: "08:30", settings: { workStart: "09:00", workEnd: "16:00" } }) || "", /ساعات عمل النشاط/);
-  assert.match(findBookingSlotIssue({ ...base, resource: { ...resource, kind: "طبيب" }, service: { ...service, resourceKind: "قاعة" } }) || "", /نوع المورد/);
+  assert.match(findBookingSlotIssue({ ...base, resource: { ...resource, kind: "طبيب" }, service: { ...service, resourceKind: "قاعة" } }) || "", /نوع مقدم الخدمة/);
 });
 
 test("resource occupancy excludes holidays, non-working days and cancelled bookings", () => {
@@ -96,11 +96,66 @@ test("domain-specific booking page labels resolve to the dedicated booking works
   assert.match(screen, /"حجوزات الطلاب":\s*"custom-bookings"/);
   assert.match(screen, /"حجوزات الملاعب":\s*"playgrounds"/);
   assert.match(screen, /"معاينات العملاء":\s*"custom-bookings"/);
-  assert.match(screen, /systems\.find\(\(system\) => system\.key === bookingSystemAliases\[page\]\)/);
+  assert.match(screen, /systems\.find\(\(system\) => system\.key === \(bookingSystemAliases\[page\] \|\| \(bookingNavigationModules\[page\]/);
 });
 
 
-test("booking service and provider must be selected from predefined active records", () => {
+test("booking sidebar entries open dedicated pages instead of one crowded tab strip", () => {
+  const screen = readFileSync(new URL("../components/business-systems-screen.tsx", import.meta.url), "utf8");
+  const app = readFileSync(new URL("../app/page.tsx", import.meta.url), "utf8");
+  const workspace = readFileSync(new URL("../components/erp-workspace.tsx", import.meta.url), "utf8");
+  assert.ok(screen.includes('"الحجوزات": "module-01"'));
+  assert.ok(screen.includes('"مواعيد الحجوزات": "module-06"'));
+  assert.ok(screen.includes('"عملاء الحجوزات": "module-03"'));
+  assert.ok(screen.includes('"مقدمو الخدمة": "module-04"'));
+  assert.ok(screen.includes('"خدمات الحجوزات": "module-05"'));
+  assert.ok(screen.includes('"باقات الحجوزات": "module-07"'));
+  assert.ok(screen.includes('"اشتراكات الحجوزات": "module-11"'));
+  assert.ok(screen.includes('"مدفوعات الحجوزات": "module-08"'));
+  assert.ok(screen.includes('"إلغاء واسترداد الحجوزات": "module-09"'));
+  assert.ok(screen.includes('"تقارير الحجوزات": "module-10"'));
+  assert.ok(screen.includes('"إعدادات الحجز": "module-02"'));
+  assert.ok(screen.includes('setActiveModule(selectedSystemKey ? (bookingNavigationModules[page] || "module-01") : "")'));
+  assert.ok(screen.includes('{!isBookingSystem && <section className="erp-panel"><h2>أقسام النظام</h2>'));
+  assert.ok(screen.includes('{isBookingSystem && activeModuleDef?.key === "module-01" && <section className="erp-panel">'));
+  assert.ok(screen.includes('<button type="button" className="erp-action primary" onClick={() => {'));
+  assert.equal(screen.includes('onNavigate("عملاء الحجوزات")'), false);
+  assert.equal(screen.includes('onNavigate("مقدمو الخدمة")'), false);
+  assert.equal(screen.includes('onNavigate("خدمات الحجوزات")'), false);
+
+  assert.ok(app.includes('"الحجوزات": ["الحجوزات", "مواعيد الحجوزات"'));
+  assert.ok(screen.includes('{isBookingSystem && bookingNavigationModules[page] && activeModuleDef ? bookingModuleLabel(activeModuleDef.key, activeModuleDef.label) : bookingPageTitle}'));
+  assert.ok(screen.includes('<h2>{isBookingSystem ? bookingModuleLabel(activeModuleDef.key, activeModuleDef.label) : activeModuleDef.label}</h2>'));
+  assert.ok(app.includes('if (BOOKING_NAVIGATION_PAGES.has(page) && typeof explicitUserPage === "boolean") return explicitUserPage;'));
+  assert.ok(app.includes('"عملاء الحجوزات":"عملاء الحجوزات"'));
+  assert.ok(app.includes('"مقدمو الخدمة":"موارد الحجوزات"'));
+  assert.ok(app.includes('"خدمات الحجوزات":"خدمات الحجوزات"'));
+  assert.ok(app.includes('"إعدادات الحجز":"إعدادات الحجوزات"'));
+  assert.ok(workspace.includes('"اشتراكات الحجوزات"'));
+});
+
+test("supplier records inherit the selected branch partner list when none is chosen", () => {
+  const workspace = readFileSync(new URL("../components/erp-workspace.tsx", import.meta.url), "utf8");
+  assert.ok(workspace.includes('branchId: selectedBranchId || activeBranches[0]?.id || ""'));
+  assert.ok(workspace.includes('partnerList: draft.partnerList || activeBranches.find((branch) => branch.id === selectedBranchId)?.partnerList'));
+});
+
+test("booking provider dropdown includes saved supplier accounts and permits no provider", () => {
+  const screen = readFileSync(new URL("../components/business-systems-screen.tsx", import.meta.url), "utf8");
+  const app = readFileSync(new URL("../app/page.tsx", import.meta.url), "utf8");
+  assert.ok(screen.includes("bookingSupplierParties = isBookingSystem"));
+  assert.ok(screen.includes("snapshot.parties.filter((party) => party.c === 0 && !party.off && isPartyAvailableInBranch"));
+  assert.ok(screen.includes("[...moduleOptions, ...bookingSupplierParties.map"));
+  assert.ok(screen.includes("const findBookingResource = (resourceName: unknown"));
+  assert.ok(screen.includes("const supplierParty = snapshot.parties.find"));
+  assert.ok(screen.includes('if (String(form.resource || "").trim() && !resource)'));
+  assert.ok(screen.includes("const recurringResource = findBookingResource(values.resource"));
+  assert.ok(screen.includes('activeModuleDef.key === "module-10" && field.key === "resource"'));
+  assert.ok(screen.includes('setMessage(`أدخل اسم ${bookingSettings.resourceLabel}.`)'));
+  assert.ok(app.includes('pageTarget === "الموردون"'));
+});
+
+test("booking service is required while provider is an optional predefined choice", () => {
   const screen = readFileSync(new URL("../components/business-systems-screen.tsx", import.meta.url), "utf8");
   assert.match(screen, /requiredBookingChoice = isBookingSystem && activeModuleDef\.key === "module-06" && field\.key === "service"/);
   assert.match(screen, /resourceLabel: "الطبيب"/);
