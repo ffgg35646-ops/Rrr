@@ -91,32 +91,19 @@ export async function printDocument(purpose: PrintPurpose = "a4", options: { doc
   const qrDataUrl = profile.qrFooter && String(profile.qrFooterContent || "").trim()
     ? await QRCode.toDataURL(String(profile.qrFooterContent).slice(0, 1500), { width: 180, margin: 1, errorCorrectionLevel: "M" }).catch(() => "")
     : "";
-  const printSettings = { ...profile, qrDataUrl, isCopy };
-  if (!bridge?.printCurrentPage) {
-    window.dispatchEvent(new CustomEvent("ree:feedback", {
-      detail: {
-        text: "من فضلك حمّل نسخة Windows لتشغيل الطباعة التلقائية. الطباعة من المتصفح غير مدعومة.",
-        tone: "warning"
-      }
-    }));
+  const settings = { ...profile, qrDataUrl, isCopy, purpose };
+  if (bridge?.saveCurrentPagePdf) {
+    const result = await bridge.saveCurrentPagePdf({ purpose, settings });
+    if (!result.ok && !result.canceled) {
+      window.alert(result.error || "تعذر إنشاء ملف PDF.");
+      return;
+    }
+    if (result.ok) savePrintCount(options.documentId, previousPrintCount + 1);
     return;
   }
-  const result = await bridge.printCurrentPage({
-    printerName: getSavedPrinterName(purpose),
-    silent: true,
-    purpose,
-    settings: printSettings
-  });
-  if (!result.ok) window.alert(result.error || "تعذرت إضافة المهمة لقائمة الطباعة.");
-  else if (result.queued) {
-    savePrintCount(options.documentId, previousPrintCount + 1);
-    window.dispatchEvent(new CustomEvent("ree:feedback", {
-      detail: {
-        text: isCopy ? "تم حفظ إعادة الطباعة بعلامة «نسخة»." : "تم حفظ مهمة الطباعة في قائمة الانتظار.",
-        tone: "success"
-      }
-    }));
-  }
+  // On the web, the browser's normal print dialog can save the page as a PDF.
+  window.print();
+  savePrintCount(options.documentId, previousPrintCount + 1);
 }
 
 export async function saveDocumentPdf(options: { purpose?: PrintPurpose; fileName?: string } = {}): Promise<void> {
