@@ -67,10 +67,12 @@ test("user page permission selection supports select-all and clear-all", () => {
 });
 
 
-test("manual sync explains that it replaces the full target dataset", () => {
+test("manual sync keeps its action without the removed explanatory paragraphs", () => {
   const screen = readFileSync(new URL("../components/sync-management-screen.tsx", import.meta.url), "utf8");
-  assert.match(screen, /تُستبدل بها بيانات الطرف الآخر بالكامل/);
-  assert.match(screen, /لا تضغط إلا إذا كان هذا هو الجهاز الذي يحتوي على البيانات الصحيحة/);
+  assert.doesNotMatch(screen, /تُستبدل بها بيانات الطرف الآخر بالكامل/);
+  assert.doesNotMatch(screen, /لا تضغط إلا إذا كان هذا هو الجهاز الذي يحتوي على البيانات الصحيحة/);
+  assert.match(screen, /تحديث بيانات Windows/);
+  assert.match(screen, /تحديث بيانات الويب/);
 });
 
 
