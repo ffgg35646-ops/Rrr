@@ -209,7 +209,7 @@ const DOMAIN_BOOKING_NAVIGATION_LABELS: Record<string, Record<string, string>> =
 export function getBusinessNavigationLabel(domainKey: string, pageTarget: string, defaultLabel: string): string {
   const terms = getBusinessTerminology(domainKey);
   const pageLabels = DOMAIN_PAGE_LABELS_BY_DOMAIN[domainKey] || DOMAIN_PAGE_LABELS_BY_DOMAIN["other-business"];
-  const bookingLabels = DOMAIN_BOOKING_NAVIGATION_LABELS[domainKey] || {};
+  const bookingLabels = DOMAIN_BOOKING_NAVIGATION_LABELS[domainKey] || (domainKey === "cafe" ? DOMAIN_BOOKING_NAVIGATION_LABELS.restaurant : undefined) || {};
   switch (pageTarget) {
     case "مواعيد الحجوزات": return bookingLabels[pageTarget] || "جدول المواعيد";
     case "عملاء الحجوزات": return bookingLabels[pageTarget] || terms.customers;
