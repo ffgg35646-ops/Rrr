@@ -191,7 +191,12 @@ jobs:
             }
           }
           "@
-          Add-Type -TypeDefinition $source -OutputAssembly $staged -OutputType ConsoleApplication
+          $sourceFile = Join-Path $testDir "PortableUpdateSmoke.cs"
+          Set-Content -LiteralPath $sourceFile -Value $source -Encoding ascii
+          $compiler = Join-Path $env:WINDIR "Microsoft.NET\Framework\v4.0.30319\csc.exe"
+          if (-not (Test-Path -LiteralPath $compiler)) { throw "The .NET Framework C# compiler was not found: $compiler" }
+          & $compiler /nologo /target:exe "/out:$staged" $sourceFile
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $staged)) { throw "Could not compile the portable update smoke-test executable." }
           $expectedHash = (Get-FileHash -LiteralPath $staged -Algorithm SHA256).Hash
           $env:RRR_TEST_STAGED = $staged
           $env:RRR_TEST_TARGET = $target
@@ -199,7 +204,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Could not launch the portable replacement helper." }
           $deadline = (Get-Date).AddSeconds(40)
           while (-not (Test-Path -LiteralPath $marker) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 250 }
-          if (-not (Test-Path -LiteralPath $marker)) { throw "The replacement executable did not start." }
+          if (-not (Test-Path -LiteralPath $marker)) {
+            $helperLog = Join-Path $testDir "apply-portable-update.ps1.log"
+            $spawnError = Join-Path $testDir "apply-portable-update.ps1.spawn-error.txt"
+            if (Test-Path -LiteralPath $helperLog) { Get-Content -LiteralPath $helperLog -Raw | Write-Host }
+            if (Test-Path -LiteralPath $spawnError) { Get-Content -LiteralPath $spawnError -Raw | Write-Host }
+            throw "The replacement executable did not start. Helper diagnostics: $helperLog"
+          }
           $newProcessId = [int](Get-Content -LiteralPath $marker -Raw)
           $backup = $target + ".rrr-backup"
           $deadline = (Get-Date).AddSeconds(20)
