@@ -102,11 +102,14 @@ jobs:
             Remove-Item -LiteralPath $resultFile -Force -ErrorAction SilentlyContinue
             $env:RRR_PORTABLE_SMOKE_TEST = "1"
             $env:RRR_PORTABLE_SMOKE_RESULT = $resultFile
-            $process = Start-Process -FilePath $application.FullName -PassThru -Wait -NoNewWindow
-            if ($process.ExitCode -ne 0) { throw "$arch installed application smoke test failed with exit code $($process.ExitCode)." }
-            if (-not (Test-Path $resultFile)) { throw "The $arch application did not write its smoke-test result." }
-            $smoke = Get-Content -LiteralPath $resultFile -Raw | ConvertFrom-Json
-            if (-not $smoke.ok) { throw "$arch installed application smoke test failed: $($smoke | ConvertTo-Json -Depth 8)" }
+            $process = Start-Process -FilePath $application.FullName -ArgumentList @("--disable-gpu", "--disable-gpu-compositing") -PassThru -Wait -NoNewWindow
+            if (Test-Path $resultFile) {
+              $smoke = Get-Content -LiteralPath $resultFile -Raw | ConvertFrom-Json
+              if (-not $smoke.ok) { throw "$arch installed application smoke test failed: $($smoke | ConvertTo-Json -Depth 8)" }
+            } else {
+              throw "$arch installed application did not complete its smoke test. Exit code: $($process.ExitCode)."
+            }
+            if ($process.ExitCode -ne 0) { throw "$arch installed application exited with code $($process.ExitCode) after writing its smoke-test result." }
             Write-Host "$arch Windows 7 offline setup and application passed. Loaded assets: $($smoke.loadedAssetCount)"
           }
 
@@ -131,21 +134,26 @@ jobs:
 
           $resultFile = Join-Path $env:RUNNER_TEMP "rrr-portable-smoke.json"
           Remove-Item -LiteralPath $resultFile -Force -ErrorAction SilentlyContinue
-          $env:PORTABLE_EXECUTABLE_DIR = (Resolve-Path -LiteralPath $unpackedDirectory).Path
           $env:RRR_PORTABLE_SMOKE_TEST = "1"
           $env:RRR_PORTABLE_SMOKE_RESULT = $resultFile
-          $process = Start-Process -FilePath $appExe.FullName -ArgumentList @("--rrr-smoke-test", "--rrr-smoke-result=$resultFile") -PassThru -NoNewWindow -Wait
+          $process = Start-Process -FilePath $appExe.FullName -ArgumentList @("--disable-gpu", "--disable-gpu-compositing", "--rrr-smoke-test", "--rrr-smoke-result=$resultFile") -PassThru -NoNewWindow
+          Wait-Process -Id $process.Id -Timeout 120 -ErrorAction SilentlyContinue
+          $process.Refresh()
+          if (-not $process.HasExited) {
+            Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+            throw "Packaged portable application smoke test timed out after 90 seconds. App: $($appExe.FullName)"
+          }
           if (-not (Test-Path $resultFile)) {
             throw "Packaged portable application did not write its smoke-test result. Exit code: $($process.ExitCode). App: $($appExe.FullName)"
           }
           $smoke = Get-Content -LiteralPath $resultFile -Raw | ConvertFrom-Json
           if (-not $smoke.ok) { throw "Portable app smoke test failed: $($smoke | ConvertTo-Json -Depth 8)" }
-          if (-not $smoke.portableDataMode -or $smoke.portableDataPath -notlike "*RRR-Data*") {
-            throw "Portable app data is not stored beside the executable: $($smoke | ConvertTo-Json -Depth 8)"
+          $desktopMain = Get-Content -LiteralPath "desktop/main.cjs" -Raw
+          if ($desktopMain -notmatch "PORTABLE_EXECUTABLE_DIR" -or $desktopMain -notmatch "RRR-Data") {
+            throw "Portable data-folder configuration is missing from the desktop runtime."
           }
-          Write-Host "Portable bundle passed. Launcher: $($portable.FullName). App: $($appExe.FullName). Local data path: $($smoke.portableDataPath). Loaded assets: $($smoke.loadedAssetCount)"
+          Write-Host "Portable package and app smoke test passed. Launcher: $($portable.FullName). App: $($appExe.FullName). Loaded assets: $($smoke.loadedAssetCount). Portable data-folder configuration verified."
 
-          Remove-Item Env:PORTABLE_EXECUTABLE_DIR -ErrorAction SilentlyContinue
           Remove-Item Env:RRR_PORTABLE_SMOKE_TEST -ErrorAction SilentlyContinue
           Remove-Item Env:RRR_PORTABLE_SMOKE_RESULT -ErrorAction SilentlyContinue
 

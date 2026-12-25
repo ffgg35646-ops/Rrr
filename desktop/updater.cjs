@@ -138,12 +138,13 @@ function scheduleInstalledSetupUpdate(installerPath, executablePath) {
   child.unref();
 }
 
+let deferredReleaseTag = "";
+
 async function checkForWindowsUpdate(options = {}) {
   const portableDirectory = process.env.PORTABLE_EXECUTABLE_DIR;
   const portableExecutable = process.env.PORTABLE_EXECUTABLE_FILE;
   const isPortable = Boolean(portableDirectory && portableExecutable && fs.existsSync(portableExecutable));
   const executable = isPortable ? portableExecutable : process.execPath;
-  const executableDirectory = isPortable ? portableDirectory : path.dirname(executable);
   if (process.platform !== "win32" || !app.isPackaged || !fs.existsSync(executable)) {
     return { supported: false, reason: "not-packaged-windows" };
   }
@@ -155,7 +156,11 @@ async function checkForWindowsUpdate(options = {}) {
   const release = await requestBuffer(RELEASES_API).then((buffer) => JSON.parse(buffer.toString("utf8")));
   if (!release || release.draft || release.prerelease || !release.tag_name ||
       release.tag_name === current.releaseTag) {
+    deferredReleaseTag = "";
     return { supported: true, updateAvailable: false };
+  }
+  if (deferredReleaseTag === release.tag_name) {
+    return { supported: true, updateAvailable: true, downloaded: true, deferred: true };
   }
 
   const assets = Array.isArray(release.assets) ? release.assets : [];
@@ -168,31 +173,61 @@ async function checkForWindowsUpdate(options = {}) {
     throw new Error("الإصدار المنشور لا يحتوي على حزمة تحديث Windows المناسبة أو بصمة التحقق.");
   }
 
+  // Stage updates under the user's writable data directory, never beside an installed EXE.
+  const dataRoot = path.join(app.getPath("userData"), "Updates");
+  fs.mkdirSync(dataRoot, { recursive: true });
+  const safeTag = release.tag_name.replace(/[^a-zA-Z0-9_-]/g, "_");
+  const staged = path.join(dataRoot, (isPortable ? "portable-update-" : "setup-update-") + safeTag + ".exe");
+  const metadataPath = staged + ".json";
+  let ready = false;
+
+  try {
+    const metadata = JSON.parse(fs.readFileSync(metadataPath, "utf8"));
+    if (metadata.releaseTag === release.tag_name &&
+        metadata.assetName === updateAsset.name &&
+        fs.existsSync(staged) &&
+        sha256(fs.readFileSync(staged)) === metadata.sha256) {
+      ready = true;
+    }
+  } catch {}
+
+  if (!ready) {
+    const [binary, checksumText] = await Promise.all([
+      requestBuffer(updateAsset.browser_download_url),
+      requestBuffer(checksumAsset.browser_download_url)
+    ]);
+    const expected = parseChecksum(checksumText.toString("utf8"));
+    if (sha256(binary) !== expected) throw new Error("تم رفض التحديث: فشل التحقق من سلامة الملف (SHA-256).");
+    const temporary = staged + ".download";
+    fs.writeFileSync(temporary, binary);
+    try { fs.rmSync(staged, { force: true }); } catch {}
+    fs.renameSync(temporary, staged);
+    fs.writeFileSync(metadataPath, JSON.stringify({
+      releaseTag: release.tag_name,
+      assetName: updateAsset.name,
+      sha256: expected,
+      downloadedAt: new Date().toISOString()
+    }, null, 2), "utf8");
+  }
+
+  // The update is downloaded and verified automatically; only the restart is deferred
+  // so the user can finish current work without losing unsaved changes.
   const accepted = await dialog.showMessageBox(options.window || null, {
     type: "info",
-    buttons: ["تنزيل التحديث وتثبيته", "لاحقاً"],
+    buttons: ["إعادة التشغيل وتثبيت التحديث", "لاحقاً"],
     defaultId: 0,
     cancelId: 1,
     title: "تحديث جديد للسيستم",
-    message: "يتوفر إصدار جديد من البرنامج.",
+    message: "تم تنزيل تحديث جديد والتحقق من سلامته تلقائياً.",
     detail: "الإصدار الحالي: " + (current.releaseTag || app.getVersion()) +
       "\nالإصدار الجديد: " + release.tag_name +
-      "\nسيتم الاحتفاظ ببياناتك والترخيص والهوية المحلية داخل RRR-Data."
+      "\nسيتم الاحتفاظ ببياناتك المحلية والترخيص والهوية كما هي."
   });
-  if (accepted.response !== 0) return { supported: true, updateAvailable: true, deferred: true };
+  if (accepted.response !== 0) {
+    deferredReleaseTag = release.tag_name;
+    return { supported: true, updateAvailable: true, downloaded: true, deferred: true };
+  }
 
-  const dataRoot = path.join(executableDirectory, "RRR-Data", "Updates");
-  fs.mkdirSync(dataRoot, { recursive: true });
-  const staged = path.join(dataRoot, (isPortable ? "portable-update-" : "setup-update-") + release.tag_name.replace(/[^a-zA-Z0-9_-]/g, "_") + ".exe");
-  const [binary, checksumText] = await Promise.all([
-    requestBuffer(updateAsset.browser_download_url),
-    requestBuffer(checksumAsset.browser_download_url)
-  ]);
-  const expected = parseChecksum(checksumText.toString("utf8"));
-  if (sha256(binary) !== expected) throw new Error("تم رفض التحديث: فشل التحقق من سلامة الملف (SHA-256).");
-  fs.writeFileSync(staged, binary);
-
-  // Install only after explicit approval. Both update paths keep the existing user-data folder.
   if (isPortable) schedulePortableReplacement(staged, executable);
   else scheduleInstalledSetupUpdate(staged, executable);
   app.quit();

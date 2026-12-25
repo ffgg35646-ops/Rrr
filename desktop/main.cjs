@@ -271,12 +271,6 @@ app.on("before-quit", () => { scaleService.stop(); printerService.stopQueueProce
 app.whenReady().then(() => {
   if (!hasSingleInstanceLock) return;
   desktopLog("بدأ تشغيل السيستم.", { version: app.getVersion(), packaged: app.isPackaged, platform: process.platform });
-  printerService.startQueueProcessor?.();
-  desktopLog("بدأت مراقبة طابور الطباعة المحفوظ محليًا.");
-  if (process.platform === "win32") {
-    scaleService.start((entry) => publishDesktopEvent("rrr:scale", entry));
-    desktopLog("بدأ البحث التلقائي عن ميزان RS-232 على منافذ COM.");
-  }
   const smokeTestResultArg = process.argv.find((argument) => argument.startsWith("--rrr-smoke-result="));
   if (process.env.RRR_PORTABLE_SMOKE_TEST === "1" || process.argv.includes("--rrr-smoke-test")) {
     const resultPath = process.env.RRR_PORTABLE_SMOKE_RESULT || smokeTestResultArg?.slice("--rrr-smoke-result=".length);
@@ -408,6 +402,13 @@ app.whenReady().then(() => {
       }, 1);
     }
     return;
+  }
+
+  printerService.startQueueProcessor?.();
+  desktopLog("بدأت مراقبة طابور الطباعة المحفوظ محليًا.");
+  if (process.platform === "win32") {
+    scaleService.start((entry) => publishDesktopEvent("rrr:scale", entry));
+    desktopLog("بدأ البحث التلقائي عن ميزان RS-232 على منافذ COM.");
   }
 
   try {
