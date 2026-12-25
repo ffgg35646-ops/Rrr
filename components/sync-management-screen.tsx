@@ -101,17 +101,11 @@ export default function SyncManagementScreen({
         {mode === "manual" ? (
           <div style={{ border: "1px solid #e2e8f0", borderRadius: 11, padding: 15, display: "grid", gap: 12 }}>
             <b>الوضع اليدوي مفعّل</b>
-            <p style={{ margin: 0, color: "#667085", lineHeight: 1.8 }}>
-              لا تتم مزامنة البيانات بمجرد الحفظ. عند الضغط تصبح بيانات هذا الجهاز هي النسخة المعتمدة، وتُستبدل بها بيانات الطرف الآخر بالكامل، بما فيها مستخدمو الموظفين والمنتجات والفواتير والأرصدة. يظل حساب مالك الموقع/مدير النظام محفوظًا للدخول، كما يظل مدير Windows المحلي مستقلًا. لا تضغط إلا إذا كان هذا هو الجهاز الذي يحتوي على البيانات الصحيحة.
-            </p>
             <button type="button" disabled={!manualEnabled} onClick={() => void onManualSync()} style={{ ...button, opacity: manualEnabled ? 1 : 0.5 }}>
               {busy ? "جارٍ الإرسال..." : !linked ? "اربط Windows بحساب الموقع أولًا" : !online ? "يلزم تشغيل الإنترنت" : side === "web" ? "تحديث بيانات Windows" : "تحديث بيانات الويب"}
             </button>
             <div style={{ borderTop: "1px solid #e2e8f0", paddingTop: 12, display: "grid", gap: 9 }}>
               <b>أو فعّل المزامنة التلقائية على هذا الجهاز</b>
-              <p style={{ margin: 0, color: "#667085", lineHeight: 1.8 }}>
-                يعمل في الخلفية على هذا الجهاز فقط. الجهاز الآخر يصبح مستقبِلًا ويرسل عملياته المحفوظة دون بدء دورة مزامنة ثانية.
-              </p>
               <label style={{ display: "flex", alignItems: "center", gap: 8, color: "#475467" }}>
                 <span>الفحص كل</span>
                 <select value={intervalSeconds} disabled={!autoEnabled || changing} onChange={event => void changeInterval(Number(event.target.value) === 10 ? 10 : 60)} style={{ border: "1px solid #cbd5e1", borderRadius: 8, padding: 8, background: "#fff" }}>
