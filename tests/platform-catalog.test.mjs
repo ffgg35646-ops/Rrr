@@ -13,7 +13,7 @@ test("the standalone systems guide is removed while specialized system pages rem
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { BOOKING_PAGE_TARGETS, DEFAULT_PLATFORM_CATALOG, PAGE_GROUPS, SHARED_BUSINESS_PAGE_IDS, normalisePlatformCatalog, pageLabelForDomain, pagesForDomain, removeCustomSystem, removePageFromEverywhere, removePageFromSystem } from "../lib/platform-catalog.ts";
+import { BOOKING_ENABLED_SYSTEM_KEYS, BOOKING_PAGE_TARGETS, DEFAULT_PLATFORM_CATALOG, PAGE_GROUPS, SHARED_BUSINESS_PAGE_IDS, normalisePlatformCatalog, pageLabelForDomain, pagesForDomain, removeCustomSystem, removePageFromEverywhere, removePageFromSystem } from "../lib/platform-catalog.ts";
 import { HRMS_NAVIGATION_PAGES } from "../lib/access-control.ts";
 
 test("shipping is available as a shared workspace across business domains", () => {
@@ -498,4 +498,22 @@ test("booking workspace is assigned to teachers and receives domain-specific lab
   assert.equal(pageLabelForDomain(catalog, "clinic", "", "page:الحجوزات"), "حجوزات المرضى");
   assert.equal(pageLabelForDomain(catalog, "teachers", "", "page:الحجوزات"), "حجوزات الطلاب");
   assert.equal(pageLabelForDomain(catalog, "real-estate", "", "page:الحجوزات"), "معاينات العملاء");
+});
+
+
+test("all booking-enabled domains receive every booking subpage even from legacy single-page catalogs", () => {
+  const savedSystems = BOOKING_ENABLED_SYSTEM_KEYS.map((key) => ({
+    key,
+    pageIds: ["page:الرئيسية", "page:الحجوزات"]
+  }));
+  const catalog = normalisePlatformCatalog({ systems: savedSystems });
+  for (const key of BOOKING_ENABLED_SYSTEM_KEYS) {
+    const system = catalog.systems.find((entry) => entry.key === key);
+    assert.ok(system, "missing booking system: " + key);
+    for (const target of BOOKING_PAGE_TARGETS) {
+      assert.ok(system.pageIds.includes("page:" + target), key + " is missing " + target);
+      assert.ok(pagesForDomain(catalog, key).has("page:" + target), key + " cannot navigate to " + target);
+    }
+  }
+  assert.equal(pageLabelForDomain(catalog, "teachers", "", "page:الحجوزات"), "حجوزات الطلاب");
 });
