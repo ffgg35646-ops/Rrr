@@ -129,12 +129,20 @@ function removeUnsafeImageResources(element: HTMLElement) {
       .replace(/@import[^;]+;?/gi, "")
       .replace(/url\([^)]*\)/gi, "none");
   });
+  // Pseudo-elements can still paint cross-origin CSS images even after DOM image nodes are removed.
+  const exportSafetyStyle = document.createElement("style");
+  exportSafetyStyle.textContent = [
+    "*,*::before,*::after{background-image:none!important;border-image-source:none!important;",
+    "mask-image:none!important;-webkit-mask-image:none!important;list-style-image:none!important;}",
+    "*::before,*::after{content:none!important;}"
+  ].join("");
+  element.prepend(exportSafetyStyle);
   const styledNodes = [element, ...Array.from(element.querySelectorAll<HTMLElement>("[style]"))];
   styledNodes.forEach((node) => {
     const styleText = node.getAttribute("style") || "";
     if (styleText) node.setAttribute("style", styleText.replace(/url\([^)]*\)/gi, "none"));
   });
-  element.querySelectorAll("*").forEach((node) => {
+  [element, ...Array.from(element.querySelectorAll("*"))].forEach((node) => {
     for (const attribute of Array.from(node.attributes)) {
       const name = attribute.name.toLowerCase();
       const value = attribute.value.trim();
@@ -274,7 +282,8 @@ function buildPdf(pages: Array<{ jpeg: Uint8Array; width: number; height: number
 function isCanvasSecurityError(error: unknown): boolean {
   const name = error && typeof error === "object" && "name" in error ? String((error as { name?: unknown }).name || "") : "";
   const message = error instanceof Error ? error.message : String(error || "");
-  return name === "SecurityError" || /tainted canvases?|canvas.*origin-clean|insecure canvas/i.test(message);
+  const detail = [message, String(error || "")].join(" ");
+  return name === "SecurityError" || /tainted|origin-clean|insecure canvas|cross-origin.*canvas|canvas.*cross-origin|toBlob.*security/i.test(detail);
 }
 
 async function buildPdfFromCanvas(canvas: HTMLCanvasElement): Promise<Blob> {
