@@ -50,6 +50,14 @@ test("booking slot honors resource and service concurrent capacity and ignores c
   ] }), null);
 });
 
+test("booking slot separates providers by linked supplier account even when names match", () => {
+  const linkedDoctor = { ...resource, id: "supplier-1", name: "د. أحمد" };
+  const anotherDoctor = [{ id: "old", date: base.date, time: "10:00", duration: 60, resource: "د. أحمد", resourcePartyId: "supplier-2", status: "مؤكد" }];
+  assert.equal(findBookingSlotIssue({ ...base, resource: linkedDoctor, bookings: anotherDoctor }), null);
+  const sameDoctor = [{ ...anotherDoctor[0], resourcePartyId: "supplier-1" }];
+  assert.match(findBookingSlotIssue({ ...base, resource: linkedDoctor, bookings: sameDoctor }) || "", /السعة/);
+});
+
 test("booking slot applies configured buffer time", () => {
   const existing = [{ id: "old", date: base.date, time: "09:00", duration: 60, resource: resource.name, status: "مؤكد" }];
   assert.match(findBookingSlotIssue({ ...base, time: "10:05", settings: { slotBuffer: 10 }, bookings: existing }) || "", /السعة/);
@@ -149,7 +157,7 @@ test("booking provider dropdown includes saved supplier accounts and permits no 
   assert.ok(screen.includes("const findBookingResource = (resourceName: unknown"));
   assert.ok(screen.includes("const supplierParty = snapshot.parties.find"));
   assert.ok(screen.includes('if (String(form.resource || "").trim() && !resource)'));
-  assert.ok(screen.includes("const recurringResource = findBookingResource(values.resource"));
+  assert.ok(screen.includes("const recurringResource = findBookingResource(values.resourcePartyId || values.resource"));
   assert.ok(screen.includes('activeModuleDef.key === "module-10" && field.key === "resource"'));
   assert.ok(screen.includes('setMessage(`أدخل اسم ${bookingSettings.resourceLabel}.`)'));
   assert.ok(app.includes('pageTarget === "الموردون"'));
