@@ -256,9 +256,9 @@ const moduleFields: Record<string, Field[][]> = {
   ],
   "custom-bookings": [
     [],
-    [f("businessType","نوع النشاط"),f("customerLabel","مسمى العميل"),f("resourceLabel","مسمى مقدم الخدمة/المورد"),f("serviceLabel","مسمى الخدمة"),f("workStart","بداية العمل","time"),f("workEnd","نهاية العمل","time"),f("workingDays","أيام العمل"),f("holidays","الإجازات والتواريخ المغلقة","textarea"),f("depositPercent","نسبة العربون الافتراضية","number"),f("cancellationPolicy","سياسة الإلغاء والاسترداد","textarea"),f("cancellationHours","أقل مهلة للإلغاء بالساعات","number"),f("refundPercent","نسبة استرداد الإلغاء (%)","number"),f("noShowRefundPercent","نسبة استرداد عدم الحضور (%)","number"),f("slotBuffer","فاصل بين المواعيد بالدقائق","number")],
+    [f("businessType","نوع النشاط"),f("customerLabel","مسمى العميل"),f("resourceLabel","مسمى المورد"),f("serviceLabel","مسمى الخدمة"),f("workStart","بداية العمل","time"),f("workEnd","نهاية العمل","time"),f("workingDays","أيام العمل"),f("holidays","الإجازات والتواريخ المغلقة","textarea"),f("depositPercent","نسبة العربون الافتراضية","number"),f("cancellationPolicy","سياسة الإلغاء والاسترداد","textarea"),f("cancellationHours","أقل مهلة للإلغاء بالساعات","number"),f("refundPercent","نسبة استرداد الإلغاء (%)","number"),f("noShowRefundPercent","نسبة استرداد عدم الحضور (%)","number"),f("slotBuffer","فاصل بين المواعيد بالدقائق","number")],
     [f("branchId","الفرع","select"),f("customerNo","كود العميل"),f("name","اسم العميل"),f("phone","الهاتف","tel"),f("email","البريد الإلكتروني","email"),f("address","العنوان"),f("notes","ملاحظات","textarea"),f("customFields","حقول إضافية حسب النشاط","textarea"),f("status","الحالة","select",["نشط","موقوف"])],
-    [f("branchId","الفرع","select"),f("resourceNo","كود المورد/المقدم"),f("name","اسم المورد/مقدم الخدمة"),f("kind","نوع المورد"),f("phone","الهاتف","tel"),f("seller","البائع المسؤول عن العمولة"),f("capacity","السعة المتاحة","number"),f("workingDays","أيام العمل"),f("workStart","بداية الدوام","time"),f("workEnd","نهاية الدوام","time"),f("breaks","فترات الراحة (كل فترة HH:MM-HH:MM)","textarea"),f("status","الحالة","select",["نشط","موقوف"])],
+    [f("branchId","الفرع","select"),f("resourceNo","كود المورد"),f("name","اسم المورد"),f("kind","نوع المورد"),f("phone","الهاتف","tel"),f("seller","البائع المسؤول عن العمولة"),f("capacity","السعة المتاحة","number"),f("workingDays","أيام العمل"),f("workStart","بداية الدوام","time"),f("workEnd","نهاية الدوام","time"),f("breaks","فترات الراحة (كل فترة HH:MM-HH:MM)","textarea"),f("status","الحالة","select",["نشط","موقوف"])],
     [f("branchId","الفرع","select"),f("serviceCode","كود الخدمة"),f("name","اسم الخدمة"),f("category","التصنيف"),f("duration","المدة بالدقائق","number"),f("price","السعر","number"),f("capacity","السعة لكل موعد","number"),f("depositRequired","يتطلب عربون","select",["نعم","لا"]),f("depositPercent","نسبة العربون","number"),f("resourceKind","نوع المورد المطلوب"),f("status","الحالة","select",["متاحة","موقوفة"])],
     [f("bookingNo","رقم الحجز"),f("branchId","الفرع","select"),f("customer","العميل"),f("phone","الهاتف","tel"),f("service","الخدمة"),f("resource","المورد/مقدم الخدمة"),f("subscriptionId","اشتراك العميل"),f("date","تاريخ الحجز","date"),f("time","وقت الحجز","time"),f("duration","المدة بالدقائق","number"),f("price","السعر","number"),f("discount","الخصم","number"),f("depositRequired","العربون المطلوب","number"),f("paid","المدفوع","number"),f("total","الإجمالي","number"),f("remaining","المتبقي","number"),f("repeatPattern","تكرار الحجز","select",["مرة واحدة","أسبوعي","شهري"]),f("repeatCount","عدد المواعيد المتكررة","number"),f("status","الحالة","select",["مبدئي","مؤكد","حضر","منتهي","مؤجل","ملغي","لم يحضر"]),f("notes","ملاحظات","textarea"),f("customFields","بيانات إضافية","textarea")],
     [f("branchId","الفرع","select"),f("packageCode","كود الباقة"),f("name","اسم الباقة"),f("service","الخدمة"),f("sessions","عدد الجلسات","number"),f("price","سعر الباقة","number"),f("validityDays","مدة الصلاحية بالأيام","number"),f("status","الحالة","select",["متاحة","موقوفة"])],
@@ -521,14 +521,21 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
             ? branchRows.filter((row) => String(row.status || "نشط") === "نشط" && (!selectedBookingService?.resourceKind || ["أي","أي مورد","الكل","عام"].includes(String(selectedBookingService.resourceKind)) || !row.kind || String(row.kind) === String(selectedBookingService.resourceKind)))
             : branchRows;
     const options = eligibleRows.map((row) => String(row[reference[1]] || "").trim()).filter(Boolean);
+    const domainResourceLabel = String(activeBookingDomain === "custom" ? bookingSettings.resourceLabel || bookingProfile.resourceLabel : bookingProfile.resourceLabel);
     const customLabel = isBookingSystem
       ? ((activeModuleDef.key === "module-03" && field.key === "name") || (activeModuleDef.key === "module-06" && field.key === "customer")
         ? String(bookingSettings.customerLabel || "")
-        : (activeModuleDef.key === "module-04" && field.key === "name") || (activeModuleDef.key === "module-06" && field.key === "resource")
-          ? String(activeBookingDomain === "custom" ? bookingSettings.resourceLabel || bookingProfile.resourceLabel : bookingProfile.resourceLabel)
-          : (activeModuleDef.key === "module-05" && field.key === "name") || (activeModuleDef.key === "module-06" && field.key === "service")
-            ? String(bookingSettings.serviceLabel || "")
-            : "")
+        : (activeModuleDef.key === "module-02" && field.key === "resourceLabel")
+          ? "مسمى " + domainResourceLabel
+          : (activeModuleDef.key === "module-04" && field.key === "resourceNo")
+            ? "كود " + domainResourceLabel
+            : (activeModuleDef.key === "module-04" && field.key === "kind")
+              ? (activeBookingDomain === "clinic" ? "التخصص" : activeBookingDomain === "restaurant" ? "التخصص / نوع المطبخ" : activeBookingDomain === "custom" ? "نوع المورد" : "النوع")
+              : (activeModuleDef.key === "module-04" && field.key === "name") || (activeModuleDef.key === "module-06" && field.key === "resource")
+                ? domainResourceLabel
+                : (activeModuleDef.key === "module-05" && field.key === "name") || (activeModuleDef.key === "module-06" && field.key === "service")
+                  ? String(bookingSettings.serviceLabel || "")
+                  : "")
       : "";
     const requiredBookingChoice = isBookingSystem && activeModuleDef.key === "module-06" && field.key === "service";
     const optionalResourceChoice = isBookingSystem && activeModuleDef.key === "module-06" && field.key === "resource";
