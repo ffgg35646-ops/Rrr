@@ -5373,8 +5373,8 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     return <>
       <Panel title="التقارير المالية والموارد البشرية" hint="تقارير مرتبطة ببيانات النظام الحالية، مع توضيح نطاق البيانات المتاحة">
         <div className="erp-form-grid">
-          <nav className="erp-tabs" aria-label="أقسام التقارير">{reportGroups.map((group)=><button key={group.key} type="button" className={"erp-tab "+(category===group.key?"active":"")} onClick={()=>selectCategory(group.key)}>{group.label}</button>)}</nav>
-          <div className="erp-tabs" aria-label="أنواع التقارير">{activeReportGroup.reports.map((entry)=><button key={entry.key} type="button" className={"erp-tab "+(report===entry.key?"active":"")} onClick={()=>selectReport(entry.key)}>{entry.label}</button>)}</div>
+          <nav className="erp-tabs erp-report-groups" aria-label="أقسام التقارير">{reportGroups.map((group)=><button key={group.key} type="button" className={"erp-tab "+(category===group.key?"active":"")} onClick={()=>selectCategory(group.key)}>{group.label}</button>)}</nav>
+          <div className="erp-tabs erp-report-types" aria-label="أنواع التقارير">{activeReportGroup.reports.map((entry)=><button key={entry.key} type="button" className={"erp-tab "+(report===entry.key?"active":"")} onClick={()=>selectReport(entry.key)}>{entry.label}</button>)}</div>
           {(!hrReport || report !== "hr_hub") && <>
             {report === "hr_leave_balances" ? <Field label="سنة رصيد الإجازات"><SelectInput value={leaveBalanceYear} onChange={(e)=>setLeaveBalanceYear(e.target.value)}>{leaveBalanceYears.map((year)=><option key={year} value={year}>{year}</option>)}</SelectInput></Field> : <>
               <Field label="الفترة"><SelectInput value={period} onChange={(e)=>{const value=e.target.value;setPeriod(value);if(value==="month"){const date=today();setFrom(date.slice(0,7)+"-01");setTo(date);}else{setFrom("");setTo("");}}}><option value="month">الشهر الحالي</option><option value="custom">مخصص</option></SelectInput></Field>
