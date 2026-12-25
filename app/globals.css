@@ -4142,3 +4142,64 @@ button.primary, button.secondary, .sync-button {
 .sidebar .user-avatar { background: #E0F2FE !important; color: #075985 !important; }
 .sidebar .logout-button { background: #fff !important; border-color: #bae6fd !important; color: #075985 !important; }
 .sidebar .sidebar-bottom { border-top-color: rgba(8,51,68,.2) !important; }
+
+
+/* Final login palette: remove the petrol surfaces and use the same sky-blue theme. */
+.system-login-page,
+.login-screen {
+  background: linear-gradient(135deg, #effaff 0%, #dff5ff 52%, #f7fcff 100%) !important;
+  color: #083344 !important;
+}
+.system-login-page::before,
+.login-screen::before { display: none !important; }
+.system-login-card,
+.login-card {
+  background: #ffffff !important;
+  border: 1px solid #bae6fd !important;
+  color: #083344 !important;
+  box-shadow: 0 20px 55px rgba(2, 132, 199, .14) !important;
+}
+.system-login-card h2,
+.system-login-card h1,
+.login-card h1,
+.login-brand strong { color: #083344 !important; }
+.system-login-card > p,
+.system-login-card .field,
+.login-brand small,
+.login-help,
+.login-foot,
+.system-login-new { color: #426778 !important; }
+.system-login-tabs { background: #e0f2fe !important; }
+.system-login-tabs button { color: #075985 !important; }
+.system-login-tabs button.active,
+.system-login-submit,
+.login-submit {
+  background: #38BDF8 !important;
+  border-color: #0284C7 !important;
+  color: #083344 !important;
+  box-shadow: 0 7px 18px rgba(2, 132, 199, .18) !important;
+}
+.system-login-card .login-input,
+.login-card .login-input {
+  background: #ffffff !important;
+  border: 1px solid #bae6fd !important;
+  color: #083344 !important;
+}
+.system-login-card .login-input::placeholder,
+.login-card .login-input::placeholder { color: #7b9aaa !important; }
+.system-login-forgot,
+.system-forgot-link,
+.auth-links a,
+.auth-button-link { color: #0284C7 !important; }
+.system-login-policies a { color: #426778 !important; }
+.system-login-intro h1 { color: #083344 !important; }
+.system-login-intro h1 span { color: #0284C7 !important; }
+.system-login-intro > p,
+.system-login-intro li { color: #426778 !important; }
+.system-login-intro li i,
+.login-mark {
+  background: #38BDF8 !important;
+  color: #083344 !important;
+  border-color: #7dd3fc !important;
+}
+.system-login-support { color: #0284C7 !important; }
