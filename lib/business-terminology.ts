@@ -201,7 +201,7 @@ export function getBusinessTerminologyOverrides(domainKey: string): Record<strin
     "نقاط البيع": terms.pointOfSale || "نقاط البيع",
     "الكاشير": terms.pointOfSale || "الكاشير",
     "العملاء": terms.customersScreen,
-    "الموردون": "الموردون",
+    "الموردون": getBusinessNavigationLabel(domainKey, "الموردون", "الموردون"),
     "المنتجات": terms.productsScreen,
     "المخزون": terms.inventoryScreen,
     "الورديات": terms.shiftsScreen,
