@@ -16,7 +16,7 @@ export async function POST(request: Request) {
       invoiceId?: string;
       invoice?: {
         id?: string; name?: string; code?: string; date?: string; total?: number; disc?: number;
-        partyId?: string; partyName?: string; branchId?: string; deletedAt?: string | null;
+        partyId?: string; partyName?: string; storeName?: string; currencyCode?: string; branchId?: string; deletedAt?: string | null;
         cart?: Array<{ itemId?: string; description?: string; q?: number; p?: number }>;
       };
     } | null;
@@ -92,12 +92,8 @@ export async function POST(request: Request) {
     const code = String(invoice.code || invoice.id || invoiceId);
     const token = randomBytes(24).toString("hex");
     const expiresAt = new Date(Date.now() + SHARE_TTL_DAYS * 24 * 60 * 60 * 1000);
-    const storeName = String(
-      snapshot?.systemSettings?.preferences?.general?.companyName ||
-      snapshot?.businessStoreName ||
-      "فاتورة"
-    ).trim();
-    const currencyCode = String(snapshot?.systemSettings?.preferences?.baseCurrency || "EGP");
+    const storeName = String(body.invoice.storeName || snapshot?.systemSettings?.preferences?.general?.companyName || snapshot?.businessStoreName || "فاتورة").trim();
+    const currencyCode = String(body.invoice.currencyCode || snapshot?.systemSettings?.preferences?.baseCurrency || "EGP");
 
     await db.collection("public_invoices").insertOne({
       token, storeId, accountId, invoiceId, username, storeName, code,
