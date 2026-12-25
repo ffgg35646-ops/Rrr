@@ -1677,6 +1677,6 @@ export default function InvoiceManagementScreen(props: Props) {
     </Modal>}
 
     {printDoc && <div className="rrr-invoice-print-host">{renderPrintDocument(printDoc)}</div>}
-    {sharePdfDoc && <div className="rrr-invoice-pdf-capture" data-invoice-id={sharePdfDoc.id} data-invoice-name={sharePdfDoc.name} style={{display:"block",position:"fixed",left:"-20000px",top:0,width:"210mm",background:"#fff",pointerEvents:"none",zIndex:-1}}>{renderPrintDocument(sharePdfDoc, true)}</div>}
+
   </div>;
 }
