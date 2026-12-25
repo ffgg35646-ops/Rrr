@@ -11,9 +11,9 @@
   --line: #264350;
   --side: #101618;
   --side-line: #232a2d;
-  --gold: #57bbe6;
+  --gold: #38bdf8;
   --gold-2: #7cd1f5;
-  --pri: #17b99a;
+  --pri: #38bdf8;
   --bank: #1291c8;
   --wal: #54acd1;
   --warn: #4dbded;
@@ -65,7 +65,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .nav-group summary::-webkit-details-marker { display: none; }
 .nav-group[open] > summary { background: #181e21; border-color: #262f33; }
 .group-icon { width: 25px; flex: none; font-size: 18px; color: var(--gold); text-align: center; }
-.nav-group:first-of-type .group-icon { color: #17c9a2; }
+.nav-group:first-of-type .group-icon { color: #38bdf8; }
 .group-copy { min-width: 0; flex: 1; }
 .group-copy b { display: block; font-size: 11px; color: #d8e7ee; }
 .group-copy small { display: block; color: #71797c; font-size: 8px; white-space: nowrap; }
