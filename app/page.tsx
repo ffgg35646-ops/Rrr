@@ -274,7 +274,7 @@ export default function HomePage() {
   }
 
   async function refreshWebAccountSnapshot(session: AuthSession): Promise<boolean> {
-    if (session.localUser || !session.token || !canReplaceTenantSnapshot(session) || !navigator.onLine || syncInProgressRef.current) return false;
+    if (session.localUser || !session.token || !navigator.onLine || syncInProgressRef.current) return false;
     syncInProgressRef.current = true;
     try {
       const db = localDb();
@@ -315,7 +315,7 @@ export default function HomePage() {
       }
 
       const readCloud = async () => {
-        const response = await fetch("/api/sync?bootstrap=1&full=1", { headers, cache: "no-store" });
+        const response = await fetch("/api/sync?bootstrap=1" + (canReplaceTenantSnapshot(session) ? "&full=1" : ""), { headers, cache: "no-store" });
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || "تعذر تحميل بيانات الحساب من السحابة.");
         applySnapshotSizeMetadata(result);
@@ -330,7 +330,7 @@ export default function HomePage() {
       let cloud = await readCloud();
       const stored = await db.kv.get("snapshot");
       const local = stored?.value ? normaliseSnapshot(stored.value as Partial<ShopSnapshot>) : null;
-      if (!cloud.hasCloudActivity && local && hasBusinessSnapshotContent(local)) {
+      if (canReplaceTenantSnapshot(session) && !cloud.hasCloudActivity && local && hasBusinessSnapshotContent(local)) {
         const outgoing = normaliseSnapshot(local);
         if (session.user.businessDomainKey) outgoing.businessDomainKey = session.user.businessDomainKey;
         if (session.user.businessDomainName) outgoing.businessDomainName = session.user.businessDomainName;
