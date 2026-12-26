@@ -1173,18 +1173,22 @@ test("shipping records validate courier directory, preserve zone prices and enfo
   state = saveBusiness(state, "shipping-warehouse", "shipping", "module-02", { ...saved, status: "في المخزن" });
   state = saveBusiness(state, "shipping-ready", "shipping", "module-02", { ...state.businessSystems.shipping["module-02"][0], status: "جاهزة للتوزيع" });
   state = saveBusiness(state, "shipping-courier-out", "shipping", "module-02", { ...state.businessSystems.shipping["module-02"][0], status: "مع المندوب" });
-  state = saveBusiness(state, "shipping-delay-1", "shipping", "module-02", { ...state.businessSystems.shipping["module-02"][0], status: "مؤجلة", delayReason: "المستلم غير متاح" });
+  state = saveBusiness(state, "shipping-delay-1", "shipping", "module-02", { ...state.businessSystems.shipping["module-02"][0], status: "مؤجلة", delayReason: "المستلم غير متاح", nextAttemptDate: "2026-12-15" });
   saved = state.businessSystems.shipping["module-02"][0];
   assert.equal(saved.attempts, 1);
   assert.equal(saved.statusHistory.at(-1).reason, "المستلم غير متاح");
 
   for (let attempt = 2; attempt <= 3; attempt += 1) {
+    state = saveBusiness(state, "shipping-retry-warehouse-" + attempt, "shipping", "module-02", { ...state.businessSystems.shipping["module-02"][0], status: "في المخزن" });
+    state = saveBusiness(state, "shipping-retry-ready-" + attempt, "shipping", "module-02", { ...state.businessSystems.shipping["module-02"][0], status: "جاهزة للتوزيع" });
     state = saveBusiness(state, "shipping-retry-" + attempt, "shipping", "module-02", { ...state.businessSystems.shipping["module-02"][0], status: "مع المندوب" });
-    state = saveBusiness(state, "shipping-delay-" + attempt, "shipping", "module-02", { ...state.businessSystems.shipping["module-02"][0], status: "مؤجلة", delayReason: "إعادة محاولة" });
+    state = saveBusiness(state, "shipping-delay-" + attempt, "shipping", "module-02", { ...state.businessSystems.shipping["module-02"][0], status: "مؤجلة", delayReason: "إعادة محاولة", nextAttemptDate: "2026-12-" + String(14 + attempt).padStart(2,"0") });
   }
+  state = saveBusiness(state, "shipping-retry-4-warehouse", "shipping", "module-02", { ...state.businessSystems.shipping["module-02"][0], status: "في المخزن" });
+  state = saveBusiness(state, "shipping-retry-4-ready", "shipping", "module-02", { ...state.businessSystems.shipping["module-02"][0], status: "جاهزة للتوزيع" });
   state = saveBusiness(state, "shipping-retry-4", "shipping", "module-02", { ...state.businessSystems.shipping["module-02"][0], status: "مع المندوب" });
   assert.throws(
-    () => saveBusiness(state, "shipping-delay-4", "shipping", "module-02", { ...state.businessSystems.shipping["module-02"][0], status: "مؤجلة", delayReason: "محاولة إضافية" }),
+    () => saveBusiness(state, "shipping-delay-4", "shipping", "module-02", { ...state.businessSystems.shipping["module-02"][0], status: "مؤجلة", delayReason: "محاولة إضافية", nextAttemptDate: "2026-12-20" }),
     /الحد الأقصى لمحاولات التوصيل/
   );
   state = saveBusiness(state, "shipping-return", "shipping", "module-02", { ...state.businessSystems.shipping["module-02"][0], status: "مرتجع", returnReason: "رفض الاستلام" });
