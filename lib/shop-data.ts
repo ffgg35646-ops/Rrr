@@ -2819,6 +2819,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         "shipping:module-07": ["regionCode","name","governorate","city","shippingFee","status"],
         "shipping:module-08": ["courierCode","name","phone","commissionType","commissionRate","status"],
         "shipping:module-10": ["merchant","region","shippingFee","status"],
+        "shipping:module-11": ["complaintNo","trackingNo","merchant","type","description","openedAt","status"],
         "commerce-operations:module-02": ["name","code","phone","status"],
         "commerce-operations:module-03": ["name","code","status"],
         "commerce-operations:module-04": ["governorate","city","district","deliveryEnabled","shippingEnabled"],
@@ -2885,6 +2886,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         "shipping:module-07": { fields:["regionCode"], message:"كود المنطقة مستخدم بالفعل." },
         "shipping:module-08": { fields:["courierCode"], message:"كود المندوب مستخدم بالفعل." },
         "shipping:module-10": { fields:["merchant","region"], message:"هناك تعريفة خاصة مسجلة بالفعل لهذا التاجر في هذه المنطقة." },
+        "shipping:module-11": { fields:["complaintNo"], message:"رقم الشكوى مستخدم بالفعل." },
         "commerce-operations:module-02": { fields:["code"], message:"كود المندوب مستخدم بالفعل." },
         "commerce-operations:module-03": { fields:["code"], message:"كود شركة الشحن مستخدم بالفعل." },
         "commerce-operations:module-08": { fields:["code"], message:"كود المسوق مستخدم بالفعل." },
@@ -3108,6 +3110,34 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (previousRecord && status !== previousStatus) {
           const history = Array.isArray(previousRecord.movementHistory) ? previousRecord.movementHistory : [];
           record.movementHistory = [...history, { at: nowIso(), from: previousStatus, to: status, action: "تحديث حالة المخزن / المرتجع" }];
+        }
+      }
+      if (systemKey === "shipping" && moduleKey === "module-11") {
+        const shipment = relatedRows("module-02").find((row) => String(row.trackingNo || "").trim() === String(record.trackingNo || "").trim());
+        const merchant = relatedRows("module-06").find((row) => String(row.name || "").trim() === String(record.merchant || "").trim() && String(row.status || "نشط") === "نشط");
+        if (!shipment || !merchant || String(shipment.merchant || "") !== String(record.merchant || "")) {
+          throw new Error("الشكوى يجب أن ترتبط بشحنة موجودة وبالتاجر المسجل لها.");
+        }
+        record.merchantUsername = String(merchant.portalUsername || merchant.username || "");
+        const assignedTo = String(record.assignedTo || "").trim();
+        if (assignedTo && !relatedRows("module-08").some((row) => String(row.name || "").trim() === assignedTo && String(row.status || "نشط") === "نشط")) {
+          throw new Error("المسؤول عن الشكوى يجب أن يكون مندوبًا أو موظف متابعة مسجلًا.");
+        }
+        const status = String(record.status || "جديدة");
+        const previousStatus = String(previousRecord?.status || "");
+        const transitions: Record<string, string[]> = {
+          "جديدة": ["قيد المتابعة"],
+          "قيد المتابعة": ["تم الحل"],
+          "تم الحل": ["مغلقة"],
+          "مغلقة": []
+        };
+        if (!Object.prototype.hasOwnProperty.call(transitions, status)) throw new Error("حالة الشكوى غير صحيحة.");
+        if (!previousRecord && status !== "جديدة") throw new Error("الشكوى الجديدة تبدأ بحالة جديدة.");
+        if (previousRecord && status !== previousStatus && !(transitions[previousStatus] || []).includes(status)) {
+          throw new Error("انتقال حالة الشكوى غير مسموح.");
+        }
+        if (status === "تم الحل" && !String(record.resolution || "").trim()) {
+          throw new Error("سجل الإجراء الذي تم لحل الشكوى قبل اعتمادها.");
         }
       }
       if (systemKey === "shipping" && moduleKey === "module-08") {
