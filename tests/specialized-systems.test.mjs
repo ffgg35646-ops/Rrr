@@ -1122,3 +1122,55 @@ test("booking page is a dedicated workflow, not an invoice screen renamed", () =
   assert.match(screen, /معاينات العملاء/);
   assert.match(screen, /إصدار فاتورة \(اختياري\)/);
 });
+
+test("shipping records validate courier directory, preserve zone prices and enforce retry and status history", () => {
+  let state = createDefaultSnapshot();
+  state.businessSystems = { shipping: { "module-02": [], "module-06": [], "module-07": [], "module-08": [] } };
+  state = saveBusiness(state, "shipping-merchant", "shipping", "module-06", {
+    id: "merchant-1", merchantCode: "M-1", name: "تاجر تجريبي", phone: "01000000000",
+    settlementCycle: "أسبوعي", status: "نشط"
+  });
+  state = saveBusiness(state, "shipping-region", "shipping", "module-07", {
+    id: "region-1", regionCode: "R-1", name: "مدينة نصر", governorate: "القاهرة", city: "القاهرة",
+    shippingFee: 20, baseWeight: 1, extraWeightFee: 5, returnFee: 10, status: "نشطة"
+  });
+  state = saveBusiness(state, "shipping-courier", "shipping", "module-08", {
+    id: "courier-1", courierCode: "C-1", name: "مندوب أحمد", phone: "01100000000",
+    commissionType: "مبلغ ثابت للشحنة", commissionRate: 5, status: "نشط"
+  });
+  const shipment = {
+    id: "shipment-1", trackingNo: "TRK-1001", createdAt: "2026-12-14", merchant: "تاجر تجريبي",
+    senderName: "الراسل", senderPhone: "01200000000", recipient: "المستلم", recipientPhone: "01011111111",
+    recipientAddress: "شارع النصر، مدينة نصر", region: "مدينة نصر", contents: "ملابس", weight: 2.4,
+    collectionAmount: 500, collectedAmount: 0, shippingFee: 0, returnFee: 0, courier: "مندوب أحمد",
+    status: "جديدة", notes: ""
+  };
+  state = saveBusiness(state, "shipping-shipment", "shipping", "module-02", shipment);
+  let saved = state.businessSystems.shipping["module-02"][0];
+  assert.equal(saved.shippingFee, 30);
+  assert.equal(saved.returnFee, 10);
+  assert.equal(saved.statusHistory[0].to, "جديدة");
+
+  assert.throws(
+    () => saveBusiness(state, "shipping-skip", "shipping", "module-02", { ...saved, status: "مع المندوب" }),
+    /انتقال حالة الشحنة غير مسموح/
+  );
+
+  state = saveBusiness(state, "shipping-warehouse", "shipping", "module-02", { ...saved, status: "في المخزن" });
+  state = saveBusiness(state, "shipping-ready", "shipping", "module-02", { ...state.businessSystems.shipping["module-02"][0], status: "جاهزة للتوزيع" });
+  state = saveBusiness(state, "shipping-courier-out", "shipping", "module-02", { ...state.businessSystems.shipping["module-02"][0], status: "مع المندوب" });
+  state = saveBusiness(state, "shipping-delay-1", "shipping", "module-02", { ...state.businessSystems.shipping["module-02"][0], status: "مؤجلة", delayReason: "المستلم غير متاح" });
+  saved = state.businessSystems.shipping["module-02"][0];
+  assert.equal(saved.attempts, 1);
+  assert.equal(saved.statusHistory.at(-1).reason, "المستلم غير متاح");
+
+  for (let attempt = 2; attempt <= 3; attempt += 1) {
+    state = saveBusiness(state, "shipping-retry-" + attempt, "shipping", "module-02", { ...state.businessSystems.shipping["module-02"][0], status: "مع المندوب" });
+    state = saveBusiness(state, "shipping-delay-" + attempt, "shipping", "module-02", { ...state.businessSystems.shipping["module-02"][0], status: "مؤجلة", delayReason: "إعادة محاولة" });
+  }
+  state = saveBusiness(state, "shipping-retry-4", "shipping", "module-02", { ...state.businessSystems.shipping["module-02"][0], status: "مع المندوب" });
+  assert.throws(
+    () => saveBusiness(state, "shipping-delay-4", "shipping", "module-02", { ...state.businessSystems.shipping["module-02"][0], status: "مؤجلة", delayReason: "محاولة إضافية" }),
+    /الحد الأقصى لمحاولات التوصيل/
+  );
+});
