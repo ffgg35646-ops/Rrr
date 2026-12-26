@@ -2817,6 +2817,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         "shipping:module-06": ["merchantCode","name","phone","settlementCycle","status"],
         "shipping:module-07": ["regionCode","name","governorate","city","shippingFee","status"],
         "shipping:module-08": ["courierCode","name","phone","commissionType","commissionRate","status"],
+        "shipping:module-10": ["merchant","region","shippingFee","status"],
         "commerce-operations:module-02": ["name","code","phone","status"],
         "commerce-operations:module-03": ["name","code","status"],
         "commerce-operations:module-04": ["governorate","city","district","deliveryEnabled","shippingEnabled"],
@@ -2881,6 +2882,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         "shipping:module-06": { fields:["merchantCode"], message:"كود التاجر مستخدم بالفعل." },
         "shipping:module-07": { fields:["regionCode"], message:"كود المنطقة مستخدم بالفعل." },
         "shipping:module-08": { fields:["courierCode"], message:"كود المندوب مستخدم بالفعل." },
+        "shipping:module-10": { fields:["merchant","region"], message:"هناك تعريفة خاصة مسجلة بالفعل لهذا التاجر في هذه المنطقة." },
         "commerce-operations:module-02": { fields:["code"], message:"كود المندوب مستخدم بالفعل." },
         "commerce-operations:module-03": { fields:["code"], message:"كود شركة الشحن مستخدم بالفعل." },
         "commerce-operations:module-08": { fields:["code"], message:"كود المسوق مستخدم بالفعل." },
@@ -2960,13 +2962,15 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const regionName = String(record.region || "").trim();
         const region = relatedRows("module-07").find((row) => String(row.name || "").trim() === regionName && String(row.status || "نشطة") === "نشطة");
         if (!region) throw new Error("اختر منطقة شحن مسجلة ونشطة.");
+        const specialPricing = relatedRows("module-10").find((row) => String(row.merchant || "").trim() === merchantName && String(row.region || "").trim() === regionName && String(row.status || "نشطة") === "نشطة");
+        const pricing = specialPricing || region;
         if (!previousRecord && Number(record.shippingFee || 0) === 0) {
           const weight = Math.max(0, Number(record.weight || 0));
-          const baseWeight = Math.max(0, Number(region.baseWeight ?? 1));
+          const baseWeight = Math.max(0, Number(pricing.baseWeight ?? 1));
           const extraWeight = Math.max(0, Math.ceil(weight - baseWeight));
-          record.shippingFee = Math.round((Number(region.shippingFee || 0) + extraWeight * Number(region.extraWeightFee || 0)) * 100) / 100;
+          record.shippingFee = Math.round((Number(pricing.shippingFee || 0) + extraWeight * Number(pricing.extraWeightFee || 0)) * 100) / 100;
         }
-        if (!previousRecord && Number(record.returnFee || 0) === 0) record.returnFee = Math.max(0, Number(region.returnFee || 0));
+        if (!previousRecord && Number(record.returnFee || 0) === 0) record.returnFee = Math.max(0, Number(pricing.returnFee || 0));
         const oldHistory = Array.isArray(previousRecord?.statusHistory) ? previousRecord.statusHistory : [];
         if (previousRecord && status !== previousStatus) {
           const changedAt = nowIso();
