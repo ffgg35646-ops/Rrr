@@ -160,7 +160,6 @@ test("invoice print button uses the native print dialog on web and Windows", () 
 test("invoice PDF export replaces unsafe cloned canvases and blocks pseudo-element image resources", () => {
   assert.ok(pdfBuilder.includes('element.querySelectorAll("canvas").forEach((canvas) => canvas.remove())'));
   assert.ok(pdfBuilder.includes("pseudoSafetyStyle"));
-  assert.ok(pdfBuilder.includes("pseudoSafetyStyle"));
   assert.ok(pdfBuilder.includes("*::before,*::after{background-image:none!important"));
 });;
 
