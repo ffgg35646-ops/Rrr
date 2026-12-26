@@ -27,7 +27,9 @@ const HOST = "app";
 const APP_URL = SCHEME + "://" + HOST + "/";
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
 let mainWindow = null;
-let portableUpdateCheckRunning = false;
+let portableUpdateCheckPromise = null;
+let applyingUpdateOnExit = false;
+let allowQuitAfterUpdate = false;
 const desktopLogs = [];
 let latestScaleEvent = { type: "disconnected", port: "", raw: "" };
 
@@ -262,20 +264,37 @@ function createMainWindow() {
 
 ipcMain.handle("rrr:get-app-version", () => app.getVersion());
 ipcMain.handle("rrr:check-for-update", async () => {
-  if (portableUpdateCheckRunning) return { supported: true, checkInProgress: true };
-  portableUpdateCheckRunning = true;
-  try {
-    return await portableUpdater.checkForWindowsUpdate({ window: mainWindow, force: true });
-  } finally {
-    portableUpdateCheckRunning = false;
-  }
+  // If the silent background check is already downloading, let it finish first.
+  if (portableUpdateCheckPromise) await portableUpdateCheckPromise;
+  const result = await portableUpdater.checkForWindowsUpdate({ window: mainWindow, force: true });
+  if (!result.updateAvailable || !result.downloaded) return result;
+  const applied = await portableUpdater.applyPendingWindowsUpdate();
+  if (!applied.applied) throw new Error("لم يتم تجهيز ملف التحديث للتطبيق.");
+  allowQuitAfterUpdate = true;
+  app.quit();
+  return { ...result, ...applied };
 });
 ipcMain.handle("rrr:scale:status", () => latestScaleEvent);
 ipcMain.handle("rrr:logs:list", () => desktopLogs.slice(-100));
 ipcMain.handle("rrr:get-device-identity", () => readDeviceIdentity());
 ipcMain.handle("rrr:save-device-identity", (_event, identity) => saveDeviceIdentity(identity));
 
-app.on("before-quit", () => { scaleService.stop(); printerService.stopQueueProcessor?.(); });
+app.on("before-quit", (event) => {
+  scaleService.stop();
+  printerService.stopQueueProcessor?.();
+  if (allowQuitAfterUpdate || !portableUpdater.hasPendingWindowsUpdate() || applyingUpdateOnExit) return;
+  event.preventDefault();
+  applyingUpdateOnExit = true;
+  portableUpdater.applyPendingWindowsUpdate().then((result) => {
+    if (result.applied) desktopLog("تم تجهيز التحديث وسيتم تشغيل النسخة الجديدة بعد إغلاق البرنامج.", result);
+    allowQuitAfterUpdate = true;
+    app.quit();
+  }).catch((error) => {
+    desktopError("تعذر تجهيز التحديث التلقائي. سيظل الإصدار الحالي متاحًا ويمكن إعادة المحاولة.", error);
+    allowQuitAfterUpdate = true;
+    app.quit();
+  });
+});
 
 app.whenReady().then(() => {
   if (!hasSingleInstanceLock) return;
@@ -425,13 +444,17 @@ app.whenReady().then(() => {
     registerLocalApplication();
     createMainWindow();
     const checkWindowsUpdates = () => {
-      if (portableUpdateCheckRunning || !mainWindow || mainWindow.isDestroyed()) return;
-      portableUpdateCheckRunning = true;
-      portableUpdater.checkForWindowsUpdate({ window: mainWindow }).then((result) => {
-        if (result && result.updateAvailable) desktopLog("يتوفر تحديث للنسخة المحمولة.", result);
+      if (portableUpdateCheckPromise || !mainWindow || mainWindow.isDestroyed()) return portableUpdateCheckPromise;
+      portableUpdateCheckPromise = portableUpdater.checkForWindowsUpdate({ window: mainWindow }).then((result) => {
+        if (result && result.updateAvailable && result.downloaded) {
+          desktopLog("تم تنزيل تحديث Windows والتحقق منه في الخلفية؛ سيتم تطبيقه عند إغلاق البرنامج.", result);
+        }
+        return result;
       }).catch((error) => {
-        desktopError("تعذر فحص تحديثات Windows. سيستمر البرنامج بالإصدار المحلي.", error);
-      }).finally(() => { portableUpdateCheckRunning = false; });
+        desktopError("تعذر فحص أو تنزيل تحديث Windows في الخلفية. سيستمر البرنامج بالإصدار المحلي.", error);
+        return { supported: true, updateAvailable: false, error: String(error && error.message || error) };
+      }).finally(() => { portableUpdateCheckPromise = null; });
+      return portableUpdateCheckPromise;
     };
     // The update check is optional; it never delays local startup or offline work.
     setTimeout(checkWindowsUpdates, 8000);

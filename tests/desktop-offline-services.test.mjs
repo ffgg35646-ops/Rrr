@@ -93,7 +93,7 @@ test("backup screen exposes the running version and a manual update action while
   assert.match(screen, /window\.location\.reload\(\)/);
   assert.match(main, /rrr:check-for-update/);
   assert.match(preload, /checkForUpdate:/);
-  assert.match(updater, /options\.force === true/);
+  assert.match(updater, /async function applyPendingWindowsUpdate/);
   assert.match(main, /setInterval\(checkWindowsUpdates, 60 \* 60 \* 1000\)/);
 });
 
@@ -267,4 +267,21 @@ test("Windows sync transport no longer sends API requests to the local rrr://app
   assert.match(page, /fetch\(apiUrl\("\/api\/sync\/mode/);
   assert.match(page, /fetch\(apiUrl\("\/api\/staff-users\/sync/);
   assert.doesNotMatch(page, /fetch\(["'`]\/api\//);
+});
+
+
+test("portable updates download silently, apply on exit, and use Windows 7-compatible process inspection", () => {
+  const updater = read("desktop/updater.cjs");
+  const main = read("desktop/main.cjs");
+  const backup = read("components/local-backup-screen.tsx");
+  assert.match(updater, /pendingWindowsUpdate = \{ staged, executable, isPortable, releaseTag: release\.tag_name \}/);
+  assert.match(updater, /async function applyPendingWindowsUpdate/);
+  const portableHelper = updater.slice(updater.indexOf("function schedulePortableReplacement"), updater.indexOf("function scheduleInstalledSetupUpdate"));
+  assert.match(portableHelper, /Get-WmiObject Win32_Process/);
+  assert.doesNotMatch(portableHelper, /Get-CimInstance/);
+  assert.doesNotMatch(updater, /showMessageBox/);
+  assert.match(main, /portableUpdater\.hasPendingWindowsUpdate\(\)/);
+  assert.match(main, /portableUpdater\.applyPendingWindowsUpdate\(\)/);
+  assert.match(main, /portableUpdateCheckPromise/);
+  assert.match(backup, /سيتم تطبيقه تلقائيًا عند إغلاق البرنامج/);
 });

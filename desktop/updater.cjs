@@ -76,7 +76,8 @@ function schedulePortableReplacement(stagedExe, targetExe, processIds = {}, opti
     "$backup = " + quotePowerShell(backup),
     "$deadline = (Get-Date).AddMinutes(3)",
     "while ((Get-Process -Id $rrrProcessId -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }",
-    "$parent = Get-CimInstance Win32_Process -Filter ('ProcessId=' + $rrrParentProcessId) -ErrorAction SilentlyContinue",
+    "$parent = $null",
+    "try { $parent = Get-WmiObject Win32_Process -Filter ('ProcessId=' + $rrrParentProcessId) -ErrorAction SilentlyContinue } catch {}",
     "if ($parent -and $parent.ExecutablePath -and ([IO.Path]::GetFullPath($parent.ExecutablePath) -ieq [IO.Path]::GetFullPath($target))) { Wait-Process -Id $rrrParentProcessId -ErrorAction SilentlyContinue }",
     "if (-not (Test-Path -LiteralPath $replacement)) { exit 21 }",
     "if (Test-Path -LiteralPath $backup) { Remove-Item -LiteralPath $backup -Force }",
@@ -147,10 +148,9 @@ function scheduleInstalledSetupUpdate(installerPath, executablePath) {
   child.unref();
 }
 
-let deferredReleaseTag = "";
+let pendingWindowsUpdate = null;
 
 async function checkForWindowsUpdate(options = {}) {
-  if (options.force === true) deferredReleaseTag = "";
   const portableDirectory = process.env.PORTABLE_EXECUTABLE_DIR;
   const portableExecutable = process.env.PORTABLE_EXECUTABLE_FILE;
   const isPortable = Boolean(portableDirectory && portableExecutable && fs.existsSync(portableExecutable));
@@ -166,11 +166,7 @@ async function checkForWindowsUpdate(options = {}) {
   const release = await requestBuffer(RELEASES_API).then((buffer) => JSON.parse(buffer.toString("utf8")));
   if (!release || release.draft || release.prerelease || !release.tag_name ||
       release.tag_name === current.releaseTag) {
-    deferredReleaseTag = "";
     return { supported: true, updateAvailable: false };
-  }
-  if (deferredReleaseTag === release.tag_name) {
-    return { supported: true, updateAvailable: true, downloaded: true, deferred: true };
   }
 
   const assets = Array.isArray(release.assets) ? release.assets : [];
@@ -220,28 +216,40 @@ async function checkForWindowsUpdate(options = {}) {
     }, null, 2), "utf8");
   }
 
-  // The update is downloaded and verified automatically; only the restart is deferred
-  // so the user can finish current work without losing unsaved changes.
-  const accepted = await dialog.showMessageBox(options.window || null, {
-    type: "info",
-    buttons: ["إعادة التشغيل وتثبيت التحديث", "لاحقاً"],
-    defaultId: 0,
-    cancelId: 1,
-    title: "تحديث جديد للسيستم",
-    message: "تم تنزيل تحديث جديد والتحقق من سلامته تلقائياً.",
-    detail: "الإصدار الحالي: " + (current.releaseTag || app.getVersion()) +
-      "\nالإصدار الجديد: " + release.tag_name +
-      "\nسيتم الاحتفاظ ببياناتك المحلية والترخيص والهوية كما هي."
-  });
-  if (accepted.response !== 0) {
-    deferredReleaseTag = release.tag_name;
-    return { supported: true, updateAvailable: true, downloaded: true, deferred: true };
-  }
-
-  if (isPortable) schedulePortableReplacement(staged, executable);
-  else scheduleInstalledSetupUpdate(staged, executable);
-  app.quit();
-  return { supported: true, updateAvailable: true, downloaded: true, restarting: true, isPortable };
+  // Keep the verified package staged silently. The normal close/quit path applies it,
+  // so downloading never interrupts the user's work with a modal dialog.
+  pendingWindowsUpdate = { staged, executable, isPortable, releaseTag: release.tag_name };
+  return {
+    supported: true,
+    updateAvailable: true,
+    downloaded: true,
+    pendingRestart: true,
+    releaseTag: release.tag_name,
+    isPortable
+  };
 }
 
-module.exports = { checkForWindowsUpdate, parseChecksum, sha256, schedulePortableReplacement };
+async function applyPendingWindowsUpdate() {
+  if (!pendingWindowsUpdate) return { applied: false };
+  const update = pendingWindowsUpdate;
+  if (update.isPortable) {
+    const scheduled = schedulePortableReplacement(update.staged, update.executable);
+    await new Promise((resolve, reject) => {
+      scheduled.child.once("spawn", resolve);
+      scheduled.child.once("error", reject);
+    });
+  } else {
+    scheduleInstalledSetupUpdate(update.staged, update.executable);
+  }
+  pendingWindowsUpdate = null;
+  return { applied: true, restarting: true, releaseTag: update.releaseTag, isPortable: update.isPortable };
+}
+
+function hasPendingWindowsUpdate() {
+  return Boolean(pendingWindowsUpdate);
+}
+
+module.exports = {
+  checkForWindowsUpdate, applyPendingWindowsUpdate, hasPendingWindowsUpdate,
+  parseChecksum, sha256, schedulePortableReplacement
+};

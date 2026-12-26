@@ -10,7 +10,7 @@ import { clearBusinessIdentity, RESET_PRESERVED_LOCAL_KEYS } from "@/lib/data-re
 type Props = { session?: AuthSession };
 type DesktopUpdateBridge = {
   getAppVersion?: () => Promise<string>;
-  checkForUpdate?: () => Promise<{ supported?: boolean; updateAvailable?: boolean; downloaded?: boolean; restarting?: boolean; deferred?: boolean; checkInProgress?: boolean; reason?: string }>;
+  checkForUpdate?: () => Promise<{ supported?: boolean; updateAvailable?: boolean; downloaded?: boolean; restarting?: boolean; pendingRestart?: boolean; deferred?: boolean; checkInProgress?: boolean; reason?: string }>;
 };
 type BackupPayload = {
   format: "RRR-ENCRYPTED-BACKUP";
@@ -104,7 +104,7 @@ export default function LocalBackupScreen({ session }: Props) {
         } else if (result.restarting) {
           setUpdateNotice("جارٍ إعادة تشغيل البرنامج لتثبيت التحديث.");
         } else if (result.updateAvailable && result.downloaded) {
-          setUpdateNotice("تم تنزيل التحديث والتحقق من سلامته. اختر إعادة التشغيل الآن من نافذة التحديث لتثبيته.");
+          setUpdateNotice("تم تنزيل التحديث والتحقق من سلامته. سيتم تطبيقه تلقائيًا عند إغلاق البرنامج.");
         } else {
           setUpdateNotice("أنت تستخدم أحدث إصدار من البرنامج.");
         }
