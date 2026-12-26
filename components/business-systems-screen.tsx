@@ -295,7 +295,7 @@ moduleFields.shipping = [
   [f("settlementNo","رقم التسوية"),f("kind","نوع التسوية","select",["تقفيل مندوب","تسوية تاجر"]),f("courier","المندوب"),f("merchant","التاجر"),f("fromDate","من تاريخ","date"),f("toDate","إلى تاريخ","date"),f("deliveredCount","عدد الشحنات المسلمة","number"),f("collectionTotal","إجمالي التحصيل","number"),f("shippingTotal","رسوم الشحن","number"),f("returnFees","رسوم المرتجعات","number"),f("commission","العمولة","number"),f("requiredDeposit","المطلوب توريده","number"),f("deposited","المورد فعليًا","number"),f("shortage","العجز","number"),f("netPayable","صافي مستحق التاجر","number"),f("voucherNo","رقم سند/قيد الصرف"),f("status","الحالة","select",["مسودة","بانتظار الاعتماد","معتمدة","تم التوريد","تم الصرف"])],
   [f("merchantCode","كود التاجر"),f("name","اسم التاجر"),f("phone","الهاتف","tel"),f("address","العنوان","textarea"),f("settlementCycle","دورية التسوية","select",["يومي","أسبوعي","نصف شهري","شهري"]),f("portalUsername","اسم دخول التاجر"),f("balance","الرصيد المستحق","number"),f("status","الحالة","select",["نشط","موقوف"])],
   [f("regionCode","كود المنطقة"),f("name","اسم المنطقة"),f("governorate","المحافظة"),f("city","المدينة"),f("shippingFee","سعر الشحن الأساسي","number"),f("baseWeight","الوزن الأساسي بالكيلو","number"),f("extraWeightFee","رسوم كل كيلو إضافي","number"),f("returnFee","رسوم المرتجع","number"),f("estimatedDays","مدة التوصيل بالأيام","number"),f("status","الحالة","select",["نشطة","موقوفة"])],
-  [f("courierCode","كود المندوب"),f("name","اسم المندوب"),f("phone","رقم الهاتف","tel"),f("nationalId","الرقم القومي"),f("governorate","المحافظة"),f("regions","مناطق التغطية"),f("vehicleType","وسيلة التوصيل","select",["موتوسيكل","سيارة","دراجة","سيرًا على الأقدام","أخرى"]),f("vehicleNo","رقم المركبة"),f("commissionType","طريقة العمولة","select",["مبلغ ثابت للشحنة","نسبة من رسوم الشحن"]),f("commissionRate","قيمة العمولة","number"),f("status","الحالة","select",["نشط","موقوف"])],
+  [f("courierCode","كود المندوب"),f("name","اسم المندوب"),f("phone","رقم الهاتف","tel"),f("portalUsername","اسم مستخدم حساب المندوب"),f("nationalId","الرقم القومي"),f("governorate","المحافظة"),f("regions","مناطق التغطية"),f("vehicleType","وسيلة التوصيل","select",["موتوسيكل","سيارة","دراجة","سيرًا على الأقدام","أخرى"]),f("vehicleNo","رقم المركبة"),f("commissionType","طريقة العمولة","select",["مبلغ ثابت للشحنة","نسبة من رسوم الشحن"]),f("commissionRate","قيمة العمولة","number"),f("status","الحالة","select",["نشط","موقوف"])],
   [f("reportName","اسم التقرير"),f("fromDate","من تاريخ","date"),f("toDate","إلى تاريخ","date"),f("region","المنطقة"),f("merchant","التاجر"),f("courier","المندوب"),f("notes","ملاحظات","textarea")]
 ];
 const EMPTY_ROWS: RecordRow[] = [];
@@ -909,7 +909,8 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     if (selectedSystemKey === "shipping" && activeModuleDef?.key === "module-02" && ["region","weight"].includes(key)) {
       const region = (allData.shipping?.["module-07"] || []).find((entry) => String(entry.name || "") === String(next.region || ""));
       if (region) {
-        next.shippingFee = String(Number(region.shippingFee || 0) + Math.max(0, Number(next.weight || 0) - 1) * Number(region.extraWeightFee || 0));
+        const baseWeight = Math.max(0, Number(region.baseWeight ?? 1));
+        next.shippingFee = String(Number(region.shippingFee || 0) + Math.max(0, Math.ceil(Number(next.weight || 0) - baseWeight)) * Number(region.extraWeightFee || 0));
         next.returnFee = String(Number(region.returnFee || 0));
       }
     }
@@ -2049,13 +2050,20 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
         const delivered = shipments.filter(row => row.status === "تم التسليم");
         const withCouriers = shipments.filter(row => ["مع المندوب","تم التوزيع"].includes(String(row.status || "")));
         const returned = shipments.filter(row => row.status === "مرتجع");
-        const unremitted = shipments.reduce((sum,row) => sum + Math.max(0, Number(row.collectionAmount || 0) - Number(row.deposited || 0) - Number(row.commissionDeducted || 0)),0);
+        const courierSettlements = allData.shipping?.["module-05"] || [];
+        const collectedTotal = shipments.filter(row => ["تم التسليم","تسليم جزئي"].includes(String(row.status || ""))).reduce((sum,row) => sum + Number(row.collectedAmount ?? row.collectionAmount ?? 0),0);
+        const depositedTotal = courierSettlements.filter(row => row.kind === "تقفيل مندوب" && row.status === "تم التوريد").reduce((sum,row) => sum + Number(row.deposited || 0),0);
+        const unremitted = Math.max(0, collectedTotal - depositedTotal);
+        const delayed = shipments.filter(row => row.status === "مؤجلة");
+        const partial = shipments.filter(row => row.status === "تسليم جزئي");
         const late = shipments.filter(row => row.status !== "تم التسليم" && row.status !== "مرتجع" && row.status !== "ملغاة" && String(row.createdAt || "") < todayKey);
-        const pendingMerchants = (allData.shipping?.["module-05"] || []).filter(row => row.kind === "تسوية تاجر" && !["معتمدة","تم الصرف"].includes(String(row.status || "")));
+        const pendingMerchants = courierSettlements.filter(row => row.kind === "تسوية تاجر" && row.status !== "تم الصرف");
         return <><h3>مؤشرات التشغيل اليومية</h3><div className="erp-summary-grid">
           <article className="erp-summary"><small>شحنات النهارده</small><strong>{shipments.filter(row => String(row.createdAt || "") === todayKey).length}</strong></article>
           <article className="erp-summary"><small>مع المناديب</small><strong>{withCouriers.length}</strong></article>
           <article className="erp-summary"><small>تم التسليم</small><strong>{delivered.length}</strong></article>
+          <article className="erp-summary"><small>تسليم جزئي</small><strong>{partial.length}</strong></article>
+          <article className="erp-summary"><small>مؤجلة</small><strong>{delayed.length}</strong></article>
           <article className="erp-summary"><small>مرتجع</small><strong>{returned.length}</strong></article>
           <article className="erp-summary"><small>تحصيل لم يورد</small><strong>{unremitted.toLocaleString("ar-EG")} {currencyLabel}</strong></article>
         </div><h3>التنبيهات</h3><div className="erp-summary-grid">
