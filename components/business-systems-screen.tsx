@@ -381,7 +381,6 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     "real-estate": { "module-03": "العملاء", "module-04": "مندوبو المعاينة", "module-05": "العقارات والوحدات", "module-06": "جدول معاينات العملاء" }
   };
   const bookingModuleLabel = (key: string, fallback: string) => bookingModuleLabels[activeBookingDomain]?.[key] || (activeBookingDomain === "cafe" ? bookingModuleLabels.restaurant?.[key] : undefined) || fallback;
-  const isPackageManagementModule = isBookingSystem && activeModuleDef?.key === "module-07" && /باقة|باقات/.test(bookingModuleLabel("module-07", activeModuleDef.label));
   const packageUsageLabel = activeBookingDomain === "salon" ? "الزيارات" : ["teachers","gym","driving-school"].includes(activeBookingDomain) ? "الحصص" : activeBookingDomain === "law-office" ? "الاستشارات" : activeBookingDomain === "restaurant" || activeBookingDomain === "cafe" ? "الخدمات" : "الجلسات";
   const bookingPageTitle = isBookingSystem ? bookingProfile.title : selected?.name || page;
   const bookingPageDescription = isBookingSystem ? bookingProfile.description : selected?.description || "";
@@ -448,6 +447,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     ? snapshot.businessSystems as Record<string, Record<string, RecordRow[]>>
     : {};
   const activeModuleDef = selected?.modules.find((item) => item.key === activeModule);
+  const isPackageManagementModule = isBookingSystem && activeModuleDef?.key === "module-07" && /باقة|باقات/.test(bookingModuleLabel("module-07", activeModuleDef.label));
   const moduleIndex = selected && activeModuleDef ? selected.modules.findIndex((item) => item.key === activeModuleDef.key) : -1;
   const dynamicFieldRefs: Record<string, Record<string, Record<string, [string, string]>>> = {
     clinic: {
