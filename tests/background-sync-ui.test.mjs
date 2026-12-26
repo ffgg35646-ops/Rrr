@@ -54,3 +54,19 @@ test("automatic background uploads do not publish progress or errors into the vi
   assert.match(page, /async function uploadPendingOnly\([\s\S]*?quiet = false/);
   assert.match(page, /if \(!quiet\) setSyncMessage\(friendlyError\(error, "تعذر إرسال العمليات المحلية."\)\)/);
 });
+
+
+test("full snapshot replacements publish the workspace only after its matching domain identity is saved", () => {
+  const pull = section("  async function pullRemoteOnly", "  async function passiveAutoCycle");
+  const fullReplacement = pull.slice(0, pull.indexOf("      let cursor = await db.kv.get(\"syncCursor\")"));
+  const fullPublish = fullReplacement.indexOf("setSnapshot(replacement)");
+  const fullIdentity = fullReplacement.indexOf("const identityChanged");
+  assert.notEqual(fullIdentity, -1);
+  assert.ok(fullPublish > fullIdentity, "full replacement must save auth/domain before publishing the snapshot");
+
+  const replacementEvent = pull.slice(pull.indexOf("if ((replacementEvent &&"), pull.indexOf("if (data.complete === false"));
+  const eventPublish = replacementEvent.indexOf("setSnapshot(replacement)");
+  const eventIdentity = replacementEvent.indexOf("const identityChanged");
+  assert.notEqual(eventIdentity, -1);
+  assert.ok(eventPublish > eventIdentity, "replacement event must save auth/domain before publishing the snapshot");
+});
