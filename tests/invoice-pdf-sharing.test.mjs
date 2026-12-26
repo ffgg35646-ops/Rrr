@@ -17,7 +17,6 @@ test("invoice sharing creates a public invoice page without rasterizing a canvas
   assert.ok(invoiceUi.includes("partyName: party?.n || String("));
   assert.match(invoiceUi, /navigator\.share\(\{ title: "فاتورة " \+ \(sharePdfDoc\.code \|\| sharePdfDoc\.id\), url: result\.url \}\)/);
   assert.match(invoiceUi, /"مشاركة الفاتورة"/);
-  assert.match(invoiceUi, /pdfBase64/);
   assert.match(workspace, /accessToken=\{authSession\?\.localUser[\s\S]*?deviceToken/);
 });
 
@@ -36,10 +35,8 @@ test("share API authenticates, validates branch access, and stores customer name
   assert.match(createShareRoute, /userBranchId !== branchId/);
   assert.match(createShareRoute, /body\.invoice\.partyName/);
   assert.match(createShareRoute, /customer: String/);
-  assert.ok(createShareRoute.includes("pdf: new Binary(pdfBytes)"));
-  assert.ok(createShareRoute.includes("const MAX_SHARED_PDF_BYTES = 12 * 1024 * 1024;"));
-  assert.ok(createShareRoute.includes('pdfBytes.subarray(0, 5).toString("ascii") !== "%PDF-"'));
-  assert.ok(createShareRoute.includes('new URL("/api/invoice/" + token + "/pdf", request.url)'));
+  assert.match(createShareRoute, /new URL\("\/invoice\/" \+ token, request\.url\)/);
+  assert.doesNotMatch(createShareRoute, /pdfBase64|new Binary/);
   assert.match(invoiceUi, /invoice: \{[\s\S]*?partyName: party\?\.n/);
 });
 
