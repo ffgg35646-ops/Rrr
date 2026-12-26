@@ -150,7 +150,7 @@ test("invoice print button uses the native print dialog on web and Windows", () 
   assert.ok(invoiceUi.includes('await saveDocumentPdf({ purpose: "a4", fileName: "فاتورة-" + printDocId + ".pdf" })'));
   const printModule = read("lib/desktop-print.ts");
   assert.ok(printModule.includes("window.print()"));
-  assert.ok(!printModule.includes("bridge.saveCurrentPagePdf"));
+  assert.match(printModule, /bridge\\?\.saveCurrentPagePdf/);\n  assert.match(printModule, /if \(bridge\?\.saveCurrentPagePdf\)/);
   assert.doesNotMatch(invoiceUi, /printDocument\("a4"/);
 });
 
