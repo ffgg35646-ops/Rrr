@@ -909,7 +909,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
   }, [selected, allData, isReportModule, activeModuleDef, reportFrom, reportTo, reportSection]);
   const setValue = (key: string, value: string) => setForm((current) => {
     const next = { ...current, [key]: value };
-    if (selectedSystemKey === "shipping" && activeModuleDef?.key === "module-02" && ["region","weight"].includes(key)) {
+    if (selectedSystemKey === "shipping" && activeModuleDef?.key === "module-02" && ["merchant","region","weight"].includes(key)) {
       const region = (allData.shipping?.["module-07"] || []).find((entry) => String(entry.name || "") === String(next.region || ""));
       const special = (allData.shipping?.["module-10"] || []).find((entry) => String(entry.merchant || "") === String(next.merchant || "") && String(entry.region || "") === String(next.region || "") && String(entry.status || "نشطة") === "نشطة");
       const pricing = special || region;
