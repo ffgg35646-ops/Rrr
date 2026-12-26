@@ -74,16 +74,16 @@ test("full snapshot replacements publish the workspace only after its matching d
 
 
 test("license token refreshes do not restart background sync and transfer polling timers", () => {
-  assert.match(page, /const authRef = useRef<AuthSession \\| null>\\(auth\\)/);
-  assert.match(page, /authRef\\.current = auth/);
-  assert.match(page, /}, \\[auth\\?\\.user\\?\\.id, Boolean\\(auth\\?\\.localUser\\), Boolean\\(auth\\?\\.remoteStaff\\), syncMode, syncIntervalSeconds, syncModeLoading, syncIsOwner, licenseStatus\\]\\);/);
-  assert.match(page, /const session = authRef\\.current;[\\s\\S]*?uploadPendingOnly\\(session, "automatic", true\\)/);
-  assert.match(page, /pullRemoteOnly\\(session, true\\)/);
+  assert.match(page, /const authRef = useRef<AuthSession \| null>\(auth\)/);
+  assert.match(page, /authRef\.current = auth/);
+  assert.match(page, /}, \[auth\?\.user\?\.id, Boolean\(auth\?\.localUser\), Boolean\(auth\?\.remoteStaff\), syncMode, syncIntervalSeconds, syncModeLoading, syncIsOwner, licenseStatus\]\);/);
+  assert.match(page, /const session = authRef\.current;[\s\S]*?uploadPendingOnly\(session, "automatic", true\)/);
+  assert.match(page, /pullRemoteOnly\(session, true\)/);
 });
 
 test("web account full bootstrap runs once per signed-in user, not on every license check", () => {
   const license = section("  async function refreshLicense", "  async function refreshSyncMode");
   assert.doesNotMatch(license, /refreshWebAccountSnapshot/);
-  assert.match(page, /webSnapshotHydrationRef\\.current === hydrationKey/);
-  assert.match(page, /void refreshWebAccountSnapshot\\(session\\)/);
+  assert.match(page, /webSnapshotHydrationRef\.current === hydrationKey/);
+  assert.match(page, /void refreshWebAccountSnapshot\(session\)/);
 });
