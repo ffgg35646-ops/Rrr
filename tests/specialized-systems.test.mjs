@@ -1217,6 +1217,17 @@ test("shipping records validate courier directory, preserve zone prices and enfo
   assert.equal(dispatched.status, "مع المندوب");
   assert.equal(dispatched.courier, "مندوب أحمد");
   assert.equal(dispatched.courierUsername, "courier1");
+
+  const partialShipment = { ...shipment, id: "shipment-3", trackingNo: "TRK-1003", courier: "مندوب أحمد", status: "جديدة", collectionAmount: 500, collectedAmount: 200, deliveredItems: 2, remainingItems: 1, deliveryProof: "OTP-1003" };
+  state = saveBusiness(state, "shipping-partial-create", "shipping", "module-02", partialShipment);
+  for (const [id, status] of [["partial-warehouse","في المخزن"],["partial-ready","جاهزة للتوزيع"],["partial-courier","مع المندوب"]]) {
+    state = saveBusiness(state, "shipping-" + id, "shipping", "module-02", { ...state.businessSystems.shipping["module-02"].find(row => row.id === "shipment-3"), status });
+  }
+  state = saveBusiness(state, "shipping-partial-delivered", "shipping", "module-02", { ...state.businessSystems.shipping["module-02"].find(row => row.id === "shipment-3"), status: "تسليم جزئي" });
+  const partialReturn = state.businessSystems.shipping["module-04"].find(row => row.trackingNo === "TRK-1003");
+  assert.equal(partialReturn.status, "مرتجع قيد الفحص");
+  assert.equal(partialReturn.returnedQuantity, 1);
+  assert.equal(partialReturn.returnReason, "باقي التسليم الجزئي يرجع للتاجر");
 });
 
 test("shipping settlements keep the courier deposit at full COD and calculate the merchant net separately", () => {
