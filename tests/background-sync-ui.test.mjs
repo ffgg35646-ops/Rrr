@@ -43,13 +43,13 @@ test("periodic background pulls and requested transfers are silent in the foregr
   assert.match(passive, /pullRemoteOnly\(session, true\)/);
 
   const transfer = section("const receiveRequestedTransfer", "  async function saveBusinessDomain");
-  assert.match(transfer, /pullRemoteOnly\(auth, true\)/);
+  assert.match(transfer, /pullRemoteOnly\(session, true\)/);
   assert.doesNotMatch(transfer, /setSyncMessage\s*\(/);
 });
 
 test("automatic background uploads do not publish progress or errors into the visible sync screen", () => {
   const runBackground = section("const runBackgroundCycle = async", "const handleOnline");
-  assert.match(runBackground, /uploadPendingOnly\(auth, "automatic", true\)/);
+  assert.match(runBackground, /uploadPendingOnly\(session, "automatic", true\)/);
   assert.doesNotMatch(runBackground, /setSyncMessage\s*\(/);
   assert.match(page, /async function uploadPendingOnly\([\s\S]*?quiet = false/);
   assert.match(page, /if \(!quiet\) setSyncMessage\(friendlyError\(error, "تعذر إرسال العمليات المحلية."\)\)/);
@@ -69,4 +69,20 @@ test("full snapshot replacements publish the workspace only after its matching d
   const eventIdentity = replacementEvent.indexOf("const identityChanged");
   assert.notEqual(eventIdentity, -1);
   assert.ok(eventPublish > eventIdentity, "replacement event must save auth/domain before publishing the snapshot");
+});
+
+
+test("license token refreshes do not restart background sync and transfer polling timers", () => {
+  assert.match(page, /const authRef = useRef<AuthSession \\| null>\\(auth\\)/);
+  assert.match(page, /authRef\\.current = auth/);
+  assert.match(page, /}, \\[auth\\?\\.user\\?\\.id, Boolean\\(auth\\?\\.localUser\\), Boolean\\(auth\\?\\.remoteStaff\\), syncMode, syncIntervalSeconds, syncModeLoading, syncIsOwner, licenseStatus\\]\\);/);
+  assert.match(page, /const session = authRef\\.current;[\\s\\S]*?uploadPendingOnly\\(session, "automatic", true\\)/);
+  assert.match(page, /pullRemoteOnly\\(session, true\\)/);
+});
+
+test("web account full bootstrap runs once per signed-in user, not on every license check", () => {
+  const license = section("  async function refreshLicense", "  async function refreshSyncMode");
+  assert.doesNotMatch(license, /refreshWebAccountSnapshot/);
+  assert.match(page, /webSnapshotHydrationRef\\.current === hydrationKey/);
+  assert.match(page, /void refreshWebAccountSnapshot\\(session\\)/);
 });
