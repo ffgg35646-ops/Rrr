@@ -2,10 +2,11 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
 import { createSession, makePasswordHash, newPasswordSalt } from "@/lib/auth";
 import { rateLimitExceeded, requestIp } from "@/lib/rate-limit";
+import { desktopCorsOptions, withDesktopCors } from "@/lib/desktop-cors";
 
 export const runtime = "nodejs";
 
-export async function POST(request: Request) {
+async function postLogin(request: Request) {
   let diagnosticStage = "request";
   try {
     const body = await request.json().catch(() => ({})) as { username?: string; email?: string; password?: string; loginType?: "admin" | "user"; deviceId?: string };
@@ -155,3 +156,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: userMessage, diagnosticCode, diagnosticStage }, { status: 503 });
   }
 }
+
+
+export const POST = withDesktopCors(postLogin);
+export function OPTIONS(request: Request) { return desktopCorsOptions(request); }
