@@ -694,7 +694,7 @@ export default function HomePage() {
       setSyncIsOwner(Boolean(data.isOwner));
       await db.kv.put({ key: "syncMode", value: { mode, intervalSeconds, linked: Boolean(data.linked), isOwner: Boolean(data.isOwner), updatedAt: data.updatedAt || null } });
     } catch (error) {
-      setSyncMessage(friendlyError(error, "تعذر قراءة إعدادات المزامنة."));
+      if (!quiet) setSyncMessage(friendlyError(error, "تعذر قراءة إعدادات المزامنة."));
     } finally {
       if (!quiet) setSyncModeLoading(false);
     }
@@ -744,7 +744,7 @@ export default function HomePage() {
     }
   }
 
-  async function uploadPendingOnly(session: AuthSession, purpose: "manual" | "automatic" | "passive-upload" = "passive-upload"): Promise<boolean> {
+  async function uploadPendingOnly(session: AuthSession, purpose: "manual" | "automatic" | "passive-upload" = "passive-upload", quiet = false): Promise<boolean> {
     const bearer = syncBearerForSession(session);
     if (!navigator.onLine || !bearer || syncInProgressRef.current) return false;
     syncInProgressRef.current = true;
@@ -842,7 +842,7 @@ export default function HomePage() {
           });
           setSnapshot(resetSnapshot);
           setPendingCount(0);
-          setSyncMessage("تم استلام الاستعادة من الجهاز الآخر وحذف العمليات المحلية القديمة التي لم تكن قد زامنت.");
+          if (!quiet) setSyncMessage("تم استلام الاستعادة من الجهاز الآخر وحذف العمليات المحلية القديمة التي لم تكن قد زامنت.");
           return true;
         }
         if (!response.ok) throw new Error(data.error || "تعذر إرسال إحدى دفعات العمليات المحلية.");
@@ -895,7 +895,7 @@ export default function HomePage() {
         setSnapshot(reconciled);
         const firstReasons = rejected.slice(0, 2).map(item => item.reason).filter(Boolean);
         const overlayNotice = overlayErrors.length ? " وبعض العمليات المحلية تحتاج مراجعة قبل عرضها." : "";
-        setSyncMessage("تعارض يحتاج مراجعة: احتفظنا بكل العمليات غير المقبولة، وجلبنا تحديثات السحابة مع إبقاء التعديلات المحلية المعلقة." +
+        if (!quiet) setSyncMessage("تعارض يحتاج مراجعة: احتفظنا بكل العمليات غير المقبولة، وجلبنا تحديثات السحابة مع إبقاء التعديلات المحلية المعلقة." +
           (firstReasons.length ? " " + firstReasons.join(" — ") : "") + overlayNotice);
         setPendingCount(await db.pending.count());
         return false;
@@ -912,7 +912,7 @@ export default function HomePage() {
       }
       return true;
     } catch (error) {
-      setSyncMessage(friendlyError(error, "تعذر إرسال العمليات المحلية."));
+      if (!quiet) setSyncMessage(friendlyError(error, "تعذر إرسال العمليات المحلية."));
       return false;
     } finally {
       syncInProgressRef.current = false;
@@ -933,7 +933,7 @@ export default function HomePage() {
     return null;
   }
 
-  async function pullRemoteOnly(session: AuthSession): Promise<boolean> {
+  async function pullRemoteOnly(session: AuthSession, quiet = false): Promise<boolean> {
     const bearer = syncBearerForSession(session);
     if (!navigator.onLine || !bearer || syncInProgressRef.current) return false;
     syncInProgressRef.current = true;
@@ -995,7 +995,8 @@ export default function HomePage() {
               });
             }
           });
-          setLocalUsers((await db.localUsers.toArray()).filter(user => user.active).sort((a,b)=>a.username.localeCompare(b.username)));
+          const refreshedLocalUsers = (await db.localUsers.toArray()).filter(user => user.active).sort((a,b)=>a.username.localeCompare(b.username));
+          setLocalUsers(current => JSON.stringify(current) === JSON.stringify(refreshedLocalUsers) ? current : refreshedLocalUsers);
         }
         let counterpartReplacedSnapshot = typeof cursorCheck?.value !== "number";
         if (typeof cursorCheck?.value === "number") {
@@ -1071,11 +1072,13 @@ export default function HomePage() {
             const domainData = await domainResponse.json();
             if (!domainResponse.ok) throw new Error(domainData.error || "تم استلام البيانات لكن تعذر تحديث مجال النشاط.");
           }
-          const nextSession: AuthSession = { ...session, user: { ...session.user, ...profile } };
-          await db.kv.put({ key: "auth", value: nextSession });
-          setAuth(nextSession);
-          const landing = platformCatalog.systems.find(item => item.enabled && item.key === domainKey)?.targetPage;
-          if (landing) setActivePage(landing);
+          const identityChanged = session.user.businessDomainKey !== profile.businessDomainKey ||
+            session.user.businessDomainName !== profile.businessDomainName;
+          if (identityChanged) {
+            const nextSession: AuthSession = { ...session, user: { ...session.user, ...profile } };
+            await db.kv.put({ key: "auth", value: nextSession });
+            setAuth(nextSession);
+          }
         }
         return true;
       }
@@ -1166,7 +1169,8 @@ export default function HomePage() {
               const cleanUser = clearBusinessIdentity({ ...localUser });
               cleanUser.updatedAt = new Date().toISOString();
               await db.localUsers.put(cleanUser);
-              setLocalUsers((await db.localUsers.toArray()).filter(user => user.active).sort((a,b)=>a.username.localeCompare(b.username)));
+              const refreshedLocalUsers = (await db.localUsers.toArray()).filter(user => user.active).sort((a,b)=>a.username.localeCompare(b.username));
+          setLocalUsers(current => JSON.stringify(current) === JSON.stringify(refreshedLocalUsers) ? current : refreshedLocalUsers);
             }
           }
         }
@@ -1177,34 +1181,44 @@ export default function HomePage() {
           if (session.localUser && session.user.id) {
             await db.localUsers.update(session.user.id, { ...profile, updatedAt: new Date().toISOString() });
           }
-          const nextSession: AuthSession = { ...session, user: { ...session.user, ...profile } };
-          await db.kv.put({ key: "auth", value: nextSession });
-          setAuth(nextSession);
-          const landing = platformCatalog.systems.find(item => item.enabled && item.key === domainKey)?.targetPage;
-          if (landing) setActivePage(landing);
+          const identityChanged = session.user.businessDomainKey !== profile.businessDomainKey ||
+            session.user.businessDomainName !== profile.businessDomainName;
+          if (identityChanged) {
+            const nextSession: AuthSession = { ...session, user: { ...session.user, ...profile } };
+            await db.kv.put({ key: "auth", value: nextSession });
+            setAuth(nextSession);
+          }
         }
         setPendingCount(await db.pending.count());
-        setSyncMessage("تم استلام النسخة الجديدة كاملة بعد استبدال بيانات المنشأة.");
+        if (!quiet) setSyncMessage("تم استلام النسخة الجديدة كاملة بعد استبدال بيانات المنشأة.");
         return true;
       }
       if (data.complete === false && !replacementEvent) throw new Error("سجل التغييرات غير مكتمل؛ لم نغيّر بيانات هذا الجهاز.");
+      const remoteOperations = events.filter(event => event.deviceId !== deviceId && event.operation);
+      const nextCursor = Number(data.cursor ?? cursor.value);
+      if (!remoteOperations.length) {
+        if (Number.isFinite(nextCursor) && nextCursor !== Number(cursor.value)) {
+          await db.kv.put({ key: "syncCursor", value: nextCursor });
+        }
+        return true;
+      }
       const stored = await db.kv.get("snapshot");
       let next = normaliseSnapshot(stored?.value as Partial<ShopSnapshot> | undefined);
-      for (const event of events) {
-        if (event.deviceId !== deviceId && event.operation) next = applyShopOperation(next, event.operation);
+      for (const event of remoteOperations) {
+        if (event.operation) next = applyShopOperation(next, event.operation);
         next.version = Number(event.sequence || next.version);
       }
-      next.version = Number(data.cursor ?? next.version);
+      next.version = nextCursor;
       await db.transaction("rw", db.kv, async () => {
         await db.kv.put({ key: "snapshot", value: next });
         await db.kv.put({ key: "syncCursor", value: next.version });
       });
       setSnapshot(next);
       setPendingCount(await db.pending.count());
-      if (events.length) setSyncMessage("استقبل هذا الجهاز " + events.length + " تحديث من الجهاز المسؤول عن المزامنة.");
+      if (!quiet) setSyncMessage("استقبل هذا الجهاز " + remoteOperations.length + " تحديث من الجهاز المسؤول عن المزامنة.");
       return true;
     } catch (error) {
-      setSyncMessage(friendlyError(error, "تعذر استقبال التحديثات."));
+      if (!quiet) setSyncMessage(friendlyError(error, "تعذر استقبال التحديثات."));
       return false;
     } finally {
       syncInProgressRef.current = false;
@@ -1214,7 +1228,7 @@ export default function HomePage() {
   async function passiveAutoCycle(session: AuthSession) {
     // The non-owner is the receiver in automatic mode; it does not upload
     // in the opposite direction while the other side owns automatic sync.
-    await pullRemoteOnly(session);
+    await pullRemoteOnly(session, true);
   }
 
   useEffect(() => {
@@ -1438,10 +1452,10 @@ export default function HomePage() {
         }
         const snapshotChanged = !syncedVersion || Number(syncedVersion.value) !== localVersion;
         if (pendingOperations || snapshotChanged || staffUsersChanged) {
-          const sent = await uploadPendingOnly(auth, "automatic");
+          const sent = await uploadPendingOnly(auth, "automatic", true);
           if (sent) {
             const transferError = await requestCounterpartTransfer(auth);
-            if (transferError) setSyncMessage(transferError);
+            if (transferError) console.warn("[sync-background] counterpart request failed:", transferError);
           }
         }
       } else await passiveAutoCycle(auth);
@@ -1493,8 +1507,7 @@ export default function HomePage() {
         const response = await fetch(apiUrl("/api/sync/transfer"), { headers });
         const data = await response.json();
         if (!response.ok || !data.linked || !data.request || data.request.sourceSide === side) return;
-        setSyncMessage("وصل طلب تحديث من " + (data.request.sourceSide === "web" ? "الموقع" : "برنامج Windows") + " — جارٍ تطبيق التغييرات...");
-        const received = await pullRemoteOnly(auth);
+        const received = await pullRemoteOnly(auth, true);
         if (!received) return;
         const completed = await fetch(apiUrl("/api/sync/transfer"), {
           method: "POST",
@@ -1502,9 +1515,8 @@ export default function HomePage() {
           body: JSON.stringify({ action: "complete", requestId: data.request.id })
         });
         if (!completed.ok) throw new Error("تم تطبيق التحديث لكن تعذر تأكيد استلام الطلب.");
-        setSyncMessage("تم استلام وتطبيق تحديثات " + (data.request.sourceSide === "web" ? "الموقع" : "برنامج Windows") + " بنجاح.");
       } catch (error) {
-        setSyncMessage(friendlyError(error, "تعذر استقبال التحديثات المعلقة."));
+        console.warn("[sync-background] incoming transfer failed:", error);
       } finally {
         checking = false;
       }
@@ -2108,10 +2120,10 @@ export default function HomePage() {
     }
     if (auth && syncMode !== "manual" && navigator.onLine && (auth.token || auth.deviceToken)) {
       if (syncIsOwner) {
-        const sent = await uploadPendingOnly(auth, "automatic");
+        const sent = await uploadPendingOnly(auth, "automatic", true);
         if (sent) {
           const transferError = await requestCounterpartTransfer(auth);
-          if (transferError) setSyncMessage(transferError);
+          if (transferError) console.warn("[sync-background] counterpart request failed:", transferError);
         }
       } else {
         setSyncMessage("");
