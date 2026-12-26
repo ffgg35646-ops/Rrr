@@ -3044,7 +3044,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           const fees = shipments.reduce((sum, row) => sum + Number(row.shippingFee || 0), 0);
           const rate = Number(courier.commissionRate || 0);
           const commission = String(courier.commissionType) === "نسبة من رسوم الشحن" ? fees * rate / 100 : rate * shipments.length;
-          const requiredDeposit = Math.max(0, collected - commission);
+          const requiredDeposit = Math.max(0, collected);
           Object.assign(record, {
             deliveredCount: shipments.length,
             collectionTotal: Math.round(collected * 100) / 100,
