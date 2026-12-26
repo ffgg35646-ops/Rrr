@@ -1,7 +1,7 @@
-name: Windows 7 Offline Setup
+name: Windows Portable
 
 concurrency:
-  group: windows-7-offline-setup-${{ github.ref }}
+  group: windows-portable-${{ github.ref }}
   cancel-in-progress: true
 
 on:
@@ -25,8 +25,8 @@ permissions:
   contents: write
 
 jobs:
-  windows-7-offline-setup:
-    name: Build and test offline Windows 7 setup installers
+  windows-portable:
+    name: Build and test Windows portable executable
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -47,91 +47,8 @@ jobs:
       - name: Install Electron packaging dependencies
         run: npm install --prefix desktop --no-audit --no-fund
 
-      - name: Verify the NSIS installer avoids the known System.dll access violation
-        shell: pwsh
-        run: |
-          $builder = Get-Content -LiteralPath "desktop/node_modules/electron-builder/package.json" -Raw | ConvertFrom-Json
-          if ($builder.version -ne "26.18.1") {
-            throw "Expected electron-builder 26.18.1, found $($builder.version)."
-          }
-          $templatePath = "desktop/node_modules/app-builder-lib/templates/nsis/multiUser.nsh"
-          if (-not (Test-Path -LiteralPath $templatePath)) {
-            throw "The electron-builder NSIS multi-user template was not found."
-          }
-          $template = Get-Content -LiteralPath $templatePath -Raw
-          if ($template -match "System::Store") {
-            throw "The NSIS template still contains the System::Store call that caused installer access violations."
-          }
-          Write-Host "electron-builder $($builder.version) NSIS template passed the System::Store regression check."
-
       - name: Prepare the complete offline app bundle
         run: node desktop/build-app.mjs
-
-      - name: Build offline Windows setup installers (ia32 + x64)
-        run: npm --prefix desktop run dist
-
-      - name: Verify both offline installers and packaged app bundles
-        shell: pwsh
-        run: |
-          $x64 = Get-ChildItem -Path "desktop/release/*x64*Setup.exe" -File | Select-Object -First 1
-          $ia32 = Get-ChildItem -Path "desktop/release/*ia32*Setup.exe" -File | Select-Object -First 1
-          if (-not $x64) { throw "The x64 offline setup installer was not produced." }
-          if (-not $ia32) { throw "The ia32 offline setup installer was not produced." }
-          if (-not (Test-Path "desktop/app-bundle/index.html")) {
-            throw "The offline application bundle is missing its entry page."
-          }
-          Write-Host "Verified offline installers: $($x64.Name) | $($ia32.Name)"
-
-      - name: Silently install and smoke-test both architectures
-        shell: pwsh
-        run: |
-          foreach ($arch in @("x64", "ia32")) {
-            $setup = Get-ChildItem -Path "desktop/release/*$arch*Setup.exe" -File | Select-Object -First 1
-            if (-not $setup) { throw "The $arch offline setup installer was not produced." }
-
-            $installDir = Join-Path $env:RUNNER_TEMP ("RRR-Windows7-Smoke-" + $arch)
-            if (Test-Path $installDir) { Remove-Item -LiteralPath $installDir -Recurse -Force }
-            $installerProcess = Start-Process -FilePath $setup.FullName -ArgumentList "/S /D=$installDir" -PassThru -Wait -NoNewWindow
-            if ($installerProcess.ExitCode -ne 0) { throw "$arch silent installer exited with code $($installerProcess.ExitCode)." }
-
-            $searchRoots = @($installDir, (Join-Path $env:LOCALAPPDATA "Programs"))
-            $uninstallRoots = @("HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall", "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall", "HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall")
-            foreach ($registryRoot in $uninstallRoots) {
-              if (Test-Path $registryRoot) {
-                $installedApp = Get-ChildItem $registryRoot -ErrorAction SilentlyContinue | Get-ItemProperty -ErrorAction SilentlyContinue |
-                  Where-Object { $_.DisplayName -like "*السيستم*" -and $_.InstallLocation }
-                $searchRoots += @($installedApp | ForEach-Object { $_.InstallLocation })
-              }
-            }
-            $application = $null
-            foreach ($root in ($searchRoots | Where-Object { $_ } | Select-Object -Unique)) {
-              if (-not (Test-Path $root)) { continue }
-              $application = Get-ChildItem -LiteralPath $root -Filter "*.exe" -File -Recurse -ErrorAction SilentlyContinue |
-                Where-Object { $_.Name -notmatch "Uninstall|Update|Crashpad|elevate" -and $_.Name -match "السيستم|RRR" } |
-                Select-Object -First 1
-              if ($application) { break }
-            }
-            if (-not $application) {
-              throw "The $arch application executable was not found after silent installation. Exit code: $($installerProcess.ExitCode). Searched: $($searchRoots -join '; ')"
-            }
-
-            $resultFile = Join-Path $env:RUNNER_TEMP ("rrr-smoke-" + $arch + ".json")
-            Remove-Item -LiteralPath $resultFile -Force -ErrorAction SilentlyContinue
-            $env:RRR_PORTABLE_SMOKE_TEST = "1"
-            $env:RRR_PORTABLE_SMOKE_RESULT = $resultFile
-            $process = Start-Process -FilePath $application.FullName -ArgumentList @("--disable-gpu", "--disable-gpu-compositing") -PassThru -Wait -NoNewWindow
-            if (Test-Path $resultFile) {
-              $smoke = Get-Content -LiteralPath $resultFile -Raw | ConvertFrom-Json
-              if (-not $smoke.ok) { throw "$arch installed application smoke test failed: $($smoke | ConvertTo-Json -Depth 8)" }
-            } else {
-              throw "$arch installed application did not complete its smoke test. Exit code: $($process.ExitCode)."
-            }
-            if ($process.ExitCode -ne 0) { throw "$arch installed application exited with code $($process.ExitCode) after writing its smoke-test result." }
-            Write-Host "$arch Windows 7 offline setup and application passed. Loaded assets: $($smoke.loadedAssetCount)"
-          }
-
-          Remove-Item Env:RRR_PORTABLE_SMOKE_TEST -ErrorAction SilentlyContinue
-          Remove-Item Env:RRR_PORTABLE_SMOKE_RESULT -ErrorAction SilentlyContinue
 
       - name: Build standalone Windows portable executable
         run: npm --prefix desktop run portable
@@ -247,28 +164,13 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Upload Windows 7 offline setup installers
-        uses: actions/upload-artifact@v4
-        with:
-          name: RRR-Windows-7-Offline-Setup
-          path: |
-            desktop/release/*x64*Setup.exe
-            desktop/release/*ia32*Setup.exe
-          if-no-files-found: error
-          retention-days: 14
-
-
-      - name: Publish Windows updates (portable + installed setup)
+      - name: Publish Windows portable update
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $assets = @()
-          $portable = Get-Item "desktop/release-portable/RRR-Windows-Portable.exe"
-          $assets += $portable
-          $assets += Get-ChildItem -Path "desktop/release/*Setup.exe" -File
-          if ($assets.Count -lt 3) { throw "Expected portable EXE and both Windows setup installers." }
+          $assets = @(Get-Item "desktop/release-portable/RRR-Windows-Portable.exe")
           $checksums = @()
           foreach ($asset in $assets) {
             $hash = (Get-FileHash -LiteralPath $asset.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -278,5 +180,5 @@ jobs:
           }
           $tag = "desktop-build-${{ github.run_number }}"
           $releaseFiles = @($assets | ForEach-Object { $_.FullName }) + @($checksums | ForEach-Object { $_.FullName })
-          gh release create $tag $releaseFiles --title "تحديث Windows للسيستم - ${{ github.run_number }}" --notes "تحديثات Windows المحمولة والمثبتة. يتم التحقق من SHA-256 قبل التثبيت مع الحفاظ على البيانات المحلية."
+          gh release create $tag $releaseFiles --title "تحديث Windows للسيستم - ${{ github.run_number }}" --notes "تحديث Windows المحمول Portable فقط. يتم التحقق من SHA-256 قبل التحديث مع الحفاظ على البيانات المحلية."
           if ($LASTEXITCODE -ne 0) { throw "Failed to publish Windows update release assets." }
