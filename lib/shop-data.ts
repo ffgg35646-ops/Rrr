@@ -2920,7 +2920,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           "في المخزن": ["جاهزة للتوزيع", "مرتجع"],
           "جاهزة للتوزيع": ["مع المندوب", "في المخزن"],
           "مع المندوب": ["تم التسليم", "تسليم جزئي", "مؤجلة", "مرتجع"],
-          "تسليم جزئي": ["تم التسليم", "مؤجلة", "مرتجع"],
+          "تسليم جزئي": [],
           "مؤجلة": ["في المخزن", "مرتجع"],
           "تم التسليم": [],
           "مرتجع": [],
@@ -2981,7 +2981,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const oldHistory = Array.isArray(previousRecord?.statusHistory) ? previousRecord.statusHistory : [];
         if (previousRecord && status !== previousStatus) {
           const changedAt = nowIso();
-          const reason = status === "مؤجلة" ? String(record.delayReason || "").trim() : status === "مرتجع" ? String(record.returnReason || "").trim() : "";
+          const reason = status === "مؤجلة" ? String(record.delayReason || "").trim() : status === "مرتجع" ? String(record.returnReason || "").trim() : status === "تسليم جزئي" ? "باقي التسليم الجزئي يرجع للتاجر" : "";
           record.statusHistory = [...oldHistory, {
             from: previousStatus, to: status, at: changedAt,
             by: String(record.updatedBy || record.createdBy || "مستخدم النظام"), reason
@@ -2995,14 +2995,15 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
             "في المخزن": "مستلمة بالمخزن",
             "مؤجلة": "مستلمة بالمخزن",
             "جاهزة للتوزيع": "جاهزة للتوزيع",
-            "مرتجع": "مرتجع قيد الفحص"
+            "مرتجع": "مرتجع قيد الفحص",
+            "تسليم جزئي": "مرتجع قيد الفحص"
           };
           if (warehouseStatus[status]) {
             const warehouseRows = relatedRows("module-04");
             const warehouseIndex = warehouseRows.findIndex((row) => String(row.trackingNo || "") === String(record.trackingNo || ""));
             const existingWarehouse = warehouseIndex >= 0 ? warehouseRows[warehouseIndex] : undefined;
             const warehouseNextStatus = warehouseStatus[status];
-            const warehouseAction = status === "في المخزن" ? "استلام الشحنة بالمخزن" : status === "مؤجلة" ? "إرجاع الشحنة للمخزن بموعد محاولة جديد" : status === "جاهزة للتوزيع" ? "تجهيز الشحنة للتوزيع" : "استلام مرتجع من المندوب";
+            const warehouseAction = status === "في المخزن" ? "استلام الشحنة بالمخزن" : status === "مؤجلة" ? "إرجاع الشحنة للمخزن بموعد محاولة جديد" : status === "جاهزة للتوزيع" ? "تجهيز الشحنة للتوزيع" : status === "تسليم جزئي" ? "إرجاع الكمية المتبقية للتاجر" : "استلام مرتجع من المندوب";
             const warehouseRecord = {
               id: String(existingWarehouse?.id || ("return-" + String(record.id || record.trackingNo || "shipment"))),
               trackingNo: String(record.trackingNo || ""),
@@ -3011,7 +3012,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
               receivedAt: status === "في المخزن" ? changedAt.slice(0, 10) : String(existingWarehouse?.receivedAt || changedAt.slice(0, 10)),
               nextAttemptDate: String(record.nextAttemptDate || existingWarehouse?.nextAttemptDate || ""),
               returnedQuantity: Math.max(0, Number(record.remainingItems || existingWarehouse?.returnedQuantity || 0)),
-              returnReason: status === "مرتجع" ? String(record.returnReason || "").trim() : String(existingWarehouse?.returnReason || ""),
+              returnReason: status === "مرتجع" ? String(record.returnReason || "").trim() : status === "تسليم جزئي" ? "باقي التسليم الجزئي يرجع للتاجر" : String(existingWarehouse?.returnReason || ""),
               returnFee: Math.max(0, Number(record.returnFee || existingWarehouse?.returnFee || 0)),
               status: warehouseNextStatus,
               movementHistory: [...(Array.isArray(existingWarehouse?.movementHistory) ? existingWarehouse.movementHistory : []), {
@@ -3145,10 +3146,12 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         } else if (String(record.kind) === "تسوية تاجر") {
           const merchant = relatedRows("module-06").find((row) => String(row.name || "") === String(record.merchant || ""));
           if (!merchant) throw new Error("اختر تاجرًا مسجلًا لعمل التسوية.");
-          const shipments = relatedRows("module-02").filter((row) => String(row.merchant || "") === String(record.merchant || "") && inRange(row.createdAt) && ["تم التسليم","تسليم جزئي"].includes(String(row.status || "")));
-          const collected = shipments.reduce((sum, row) => sum + Number(row.collectedAmount ?? row.collectionAmount ?? 0), 0);
+          const shipments = relatedRows("module-02").filter((row) => String(row.merchant || "") === String(record.merchant || "") && inRange(row.createdAt) && ["تم التسليم","تسليم جزئي","مرتجع"].includes(String(row.status || "")));
+          const deliveredShipments = shipments.filter((row) => ["تم التسليم","تسليم جزئي"].includes(String(row.status || "")));
+          const returnedShipments = shipments.filter((row) => String(row.status || "") === "مرتجع" || (String(row.status || "") === "تسليم جزئي" && Number(row.remainingItems || 0) > 0));
+          const collected = deliveredShipments.reduce((sum, row) => sum + Number(row.collectedAmount ?? row.collectionAmount ?? 0), 0);
           const fees = shipments.reduce((sum, row) => sum + Number(row.shippingFee || 0), 0);
-          const returns = shipments.reduce((sum, row) => sum + Number(row.returnFee || 0), 0);
+          const returns = returnedShipments.reduce((sum, row) => sum + Number(row.returnFee || 0), 0);
           Object.assign(record, {
             deliveredCount: shipments.length,
             collectionTotal: Math.round(collected * 100) / 100,
