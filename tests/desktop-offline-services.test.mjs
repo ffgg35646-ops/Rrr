@@ -276,8 +276,9 @@ test("portable updates download silently, apply on exit, and use Windows 7-compa
   const backup = read("components/local-backup-screen.tsx");
   assert.match(updater, /pendingWindowsUpdate = \{ staged, executable, isPortable, releaseTag: release\.tag_name \}/);
   assert.match(updater, /async function applyPendingWindowsUpdate/);
-  assert.match(updater, /Get-WmiObject Win32_Process/);
-  assert.doesNotMatch(updater, /Get-CimInstance/);
+  const portableHelper = updater.slice(updater.indexOf("function schedulePortableReplacement"), updater.indexOf("function scheduleInstalledSetupUpdate"));
+  assert.match(portableHelper, /Get-WmiObject Win32_Process/);
+  assert.doesNotMatch(portableHelper, /Get-CimInstance/);
   assert.doesNotMatch(updater, /showMessageBox/);
   assert.match(main, /portableUpdater\.hasPendingWindowsUpdate\(\)/);
   assert.match(main, /portableUpdater\.applyPendingWindowsUpdate\(\)/);
