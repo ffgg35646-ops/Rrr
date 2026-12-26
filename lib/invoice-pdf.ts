@@ -67,22 +67,10 @@ async function fetchImageDataUrl(source: string): Promise<string> {
 }
 
 async function inlineOrRemoveExternalImages(element: HTMLElement) {
-  // Cloned canvases can retain an origin-tainted bitmap in Chromium/Electron.
-  // Preserve exportable canvas content as a data URL and remove unsafe canvases.
-  const canvases = Array.from(element.querySelectorAll("canvas"));
-  await Promise.all(canvases.map(async (canvas) => {
-    try {
-      const dataUrl = canvas.toDataURL("image/png");
-      const image = document.createElement("img");
-      image.src = dataUrl;
-      image.alt = canvas.getAttribute("aria-label") || "";
-      image.width = canvas.width;
-      image.height = canvas.height;
-      canvas.replaceWith(image);
-    } catch {
-      canvas.remove();
-    }
-  }));
+  // Canvas bitmaps are not reliably cloned by cloneNode(), and a copied
+  // tainted bitmap can poison the export canvas in Chromium/Electron. The
+  // invoice's printable DOM is the source of truth, so discard nested canvases.
+  element.querySelectorAll("canvas").forEach((canvas) => canvas.remove());
 
   const images = Array.from(element.querySelectorAll("img"));
   await Promise.all(images.map(async (image) => {
