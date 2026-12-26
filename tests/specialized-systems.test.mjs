@@ -1123,6 +1123,14 @@ test("booking page is a dedicated workflow, not an invoice screen renamed", () =
   assert.match(screen, /إصدار فاتورة \(اختياري\)/);
 });
 
+test("shipping supplier navigation opens the courier directory rather than the purchasing supplier form", () => {
+  const workspace = read("../components/erp-workspace.tsx");
+  const screen = read("../components/business-systems-screen.tsx");
+  assert.match(workspace, /page === "الموردون" && snapshot\.businessDomainKey === "shipping"[^\n]*page="المناديب"/);
+  assert.match(screen, /shippingNavigationModules[^;]*"المناديب": "module-08"/);
+  assert.match(screen, /shippingSystemAliases[^;]*"المناديب": "shipping"/);
+});
+
 test("shipping records validate courier directory, preserve zone prices and enforce retry and status history", () => {
   let state = createDefaultSnapshot();
   state.businessSystems = { shipping: { "module-02": [], "module-06": [], "module-07": [], "module-08": [], "module-10": [] } };
