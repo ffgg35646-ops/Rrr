@@ -165,13 +165,7 @@ test("invoice PDF export replaces unsafe cloned canvases and blocks pseudo-eleme
   assert.ok(pdfBuilder.includes("*::before,*::after{background-image:none!important"));
 });;
 
-test("invoice PDF export replaces unsafe cloned canvases and blocks pseudo-element image resources", () => {
-  assert.match(pdfBuilder, /canvas\\.toDataURL\\("image\\/png"\\)/);
-  assert.match(pdfBuilder, /canvas\\.replaceWith\\(image\\)/);
-  assert.match(pdfBuilder, /canvas\\.remove\\(\\)/);
-  assert.match(pdfBuilder, /pseudoSafetyStyle/);
-  assert.match(pdfBuilder, /\\*::before,\\*::after\\{background-image:none!important/);
-});;
+;
 
 test("shared invoice page prints cleanly and keeps invoice number, date, and customer in separate fields", () => {
   const page = read("app/invoice/[token]/page.tsx");
