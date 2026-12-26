@@ -109,7 +109,7 @@ export function getSpecializedWorkflowActions(
     else if (status === "في المخزن") addStatus(["إدراج الشحنة للتوزيع", "جاهزة للتوزيع"]);
     else if (status === "جاهزة للتوزيع") addStatus(["تسليم للمندوب", "مع المندوب"]);
     else if (status === "مع المندوب") addStatus(["تأكيد التسليم", "تم التسليم"], ["تسجيل تسليم جزئي", "تسليم جزئي"], ["تأجيل التسليم", "مؤجلة"], ["تسجيل المرتجع", "مرتجع"]);
-    else if (status === "تسليم جزئي") addStatus(["استكمال التسليم", "تم التسليم"], ["تأجيل المتبقي", "مؤجلة"], ["إرجاع الشحنة", "مرتجع"]);
+    else if (status === "تسليم جزئي") { /* remaining quantity is tracked in the merchant return queue */ }
     else if (status === "مؤجلة") addStatus(["إعادة استلام الشحنة بالمخزن", "في المخزن"], ["تسجيل المرتجع", "مرتجع"]);
   }
   if (systemKey === "shipping" && moduleKey === "module-04") {
