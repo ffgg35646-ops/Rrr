@@ -780,8 +780,9 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
   const shippingAllowedModules = !selected || selected.key !== "shipping" || /مدير|owner|admin/.test(shippingRole)
     ? selected?.modules || []
     : /خدمة العملاء|customer/.test(shippingRole) ? selected.modules.filter((item) => ["module-01","module-02"].includes(item.key))
-    : /أمين المخزن|مخزن|warehouse/.test(shippingRole) ? selected.modules.filter((item) => ["module-01","module-03","module-04"].includes(item.key))
-    : /محاسب|accountant|حسابات/.test(shippingRole) ? selected.modules.filter((item) => ["module-01","module-05","module-07","module-08"].includes(item.key))
+    : /عمليات|operation/.test(shippingRole) ? selected.modules.filter((item) => ["module-01","module-02","module-03"].includes(item.key))
+    : /أمين المخزن|مخزن|warehouse/.test(shippingRole) ? selected.modules.filter((item) => ["module-01","module-02","module-03","module-04"].includes(item.key))
+    : /محاسب|accountant|حسابات/.test(shippingRole) ? selected.modules.filter((item) => ["module-01","module-05","module-07","module-08","module-09"].includes(item.key))
     : isShippingCourier ? selected.modules.filter((item) => item.key === "module-02")
     : isShippingMerchant ? selected.modules.filter((item) => item.key === "module-02")
     : selected.modules;
