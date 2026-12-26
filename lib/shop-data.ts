@@ -2967,15 +2967,24 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (!previousRecord && Number(record.returnFee || 0) === 0) record.returnFee = Math.max(0, Number(region.returnFee || 0));
         const oldHistory = Array.isArray(previousRecord?.statusHistory) ? previousRecord.statusHistory : [];
         if (previousRecord && status !== previousStatus) {
+          const changedAt = nowIso();
+          const reason = status === "مؤجلة" ? String(record.delayReason || "").trim() : status === "مرتجع" ? String(record.returnReason || "").trim() : "";
           record.statusHistory = [...oldHistory, {
-            from: previousStatus, to: status, at: nowIso(),
-            by: String(record.updatedBy || record.createdBy || "مستخدم النظام"),
-            reason: status === "مؤجلة" ? String(record.delayReason || "").trim() : status === "مرتجع" ? String(record.returnReason || "").trim() : ""
+            from: previousStatus, to: status, at: changedAt,
+            by: String(record.updatedBy || record.createdBy || "مستخدم النظام"), reason
           }];
+          const movementHistory = Array.isArray(record.movementHistory) ? record.movementHistory : Array.isArray(previousRecord.movementHistory) ? previousRecord.movementHistory : [];
+          const lastMovement = movementHistory[movementHistory.length - 1] as Record<string, unknown> | undefined;
+          record.movementHistory = lastMovement && String(lastMovement.from || "") === previousStatus && String(lastMovement.to || "") === status
+            ? movementHistory
+            : [...movementHistory, { at: changedAt, from: previousStatus, to: status, action: "تغيير حالة الشحنة", reason }];
         } else if (previousRecord) {
           record.statusHistory = oldHistory;
+          if (!Array.isArray(record.movementHistory)) record.movementHistory = Array.isArray(previousRecord.movementHistory) ? previousRecord.movementHistory : [];
         } else {
-          record.statusHistory = [{ from: "", to: status, at: nowIso(), by: String(record.createdBy || "مستخدم النظام"), reason: "" }];
+          const createdAt = nowIso();
+          record.statusHistory = [{ from: "", to: status, at: createdAt, by: String(record.createdBy || "مستخدم النظام"), reason: "" }];
+          if (!Array.isArray(record.movementHistory)) record.movementHistory = [{ at: createdAt, from: "", to: status, action: "تسجيل شحنة جديدة" }];
         }
       }
       if (systemKey === "shipping" && moduleKey === "module-03") {
