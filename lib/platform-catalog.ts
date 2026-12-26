@@ -103,8 +103,24 @@ export const PAGE_GROUPS: Record<string, string[]> = {
   "التقارير": ["مركز التقارير", "مركز التنبيهات", "تقارير المبيعات", "التقارير المالية والموارد البشرية", "مركز الاستعلامات", "تقارير المخزون", "تقارير الحسابات", "الحسابات الختامية"],
   "الموارد البشرية": ["لوحة HRMS", "الموظفون", "الحضور والانصراف", "الإجازات", "المرتبات", "مسيرات الرواتب", "السلف والقروض", "ورديات الموظفين", "الجزاءات والمكافآت", "العقود", "التوظيف", "التقييمات", "تقارير الموارد البشرية"],
   "إدارة النظام": ["المستخدمين", "سجل العمليات", "المزامنة", "استيراد وتصدير البيانات", "النسخ الاحتياطي", "الفروع", "البائعين", "العمولات", "الإعدادات", "ملاحظاتي"],
-  "الأنظمة المتخصصة": ["نظام الكاشير", "نظام إدارة المطاعم", "نظام إدارة الملابس", "نظام إدارة العيادات", "نظام إدارة الصيدليات", "نظام إدارة الجيمات", "نظام إدارة العقارات", "نظام إدارة محلات الكمبيوتر", "نظام إدارة مكاتب المحاماة", "نظام إدارة قطع الغيار", "نظام إدارة صالونات الحلاقة", "نظام إدارة حجز الطيران", "نظام إدارة مدارس تعليم القيادة", "إدارة العملاء والصفقات", "المشاريع والمهام", "الموافقات", "نظام إدارة المدرسين", "نظام إدارة السوبر ماركت", "نظام إدارة المزارع", "نظام إدارة المصانع", "نظام إدارة الملاعب", "نظام إدارة الفواكه والخضروات", "نظام إدارة الخزينة والتصوير"]
+  "الأنظمة المتخصصة": ["نظام الكاشير", "نظام إدارة المطاعم", "نظام إدارة الملابس", "نظام إدارة العيادات", "نظام إدارة الصيدليات", "نظام إدارة الجيمات", "نظام إدارة العقارات", "نظام إدارة محلات الكمبيوتر", "نظام إدارة مكاتب المحاماة", "نظام إدارة قطع الغيار", "نظام إدارة صالونات الحلاقة", "نظام إدارة حجز الطيران", "نظام إدارة مدارس تعليم القيادة", "إدارة العملاء والصفقات", "المشاريع والمهام", "الموافقات", "نظام إدارة المدرسين", "نظام إدارة السوبر ماركت", "نظام إدارة المزارع", "نظام إدارة المصانع", "نظام إدارة الملاعب", "نظام إدارة الفواكه والخضروات", "نظام إدارة الطباعة والتصوير"]
 };
+
+const LEGACY_TREASURY_PHOTOGRAPHY_DOMAIN_NAME = "مجال الخزينة والتصوير";
+const RENAMED_TREASURY_PHOTOGRAPHY_DOMAIN_NAME = "مجال الطباعة والتصوير";
+const LEGACY_TREASURY_PHOTOGRAPHY_PAGE = "نظام إدارة الخزينة والتصوير";
+const RENAMED_TREASURY_PHOTOGRAPHY_PAGE = "نظام إدارة الطباعة والتصوير";
+const LEGACY_TREASURY_PHOTOGRAPHY_PAGE_ID = "page:" + LEGACY_TREASURY_PHOTOGRAPHY_PAGE;
+const RENAMED_TREASURY_PHOTOGRAPHY_PAGE_ID = "page:" + RENAMED_TREASURY_PHOTOGRAPHY_PAGE;
+const LEGACY_TREASURY_PHOTOGRAPHY_LABELS = new Set([
+  LEGACY_TREASURY_PHOTOGRAPHY_DOMAIN_NAME,
+  LEGACY_TREASURY_PHOTOGRAPHY_PAGE
+]);
+const migrateTreasuryPhotographyPageId = (pageId: string) =>
+  pageId === LEGACY_TREASURY_PHOTOGRAPHY_PAGE_ID ? RENAMED_TREASURY_PHOTOGRAPHY_PAGE_ID : pageId;
+const migrateTreasuryPhotographyPageLabel = (label: string) =>
+  label === LEGACY_TREASURY_PHOTOGRAPHY_PAGE ? RENAMED_TREASURY_PHOTOGRAPHY_PAGE :
+  label === LEGACY_TREASURY_PHOTOGRAPHY_DOMAIN_NAME ? RENAMED_TREASURY_PHOTOGRAPHY_DOMAIN_NAME : label;
 
 const idForPage = (page: string) => "page:" + page;
 
@@ -141,7 +157,7 @@ const systemDefinitions: Array<{ key: string; name: string; target: string; page
   { key: "supermarket", name: "مجال السوبر ماركت", target: "نظام إدارة السوبر ماركت", pages: ["نظام إدارة السوبر ماركت", "نظام الكاشير", "نقاط البيع", "المخزون", "المنتجات", "المبيعات", "المشتريات", "إضافة طلب شراء", "العملاء", "الخزينة", "المصروفات والإيرادات", "مركز التقارير"] },
   { key: "farms", name: "مجال المزارع", target: "نظام إدارة المزارع", pages: ["نظام إدارة المزارع", "المخزون", "المنتجات", "المشتريات", "إضافة طلب شراء", "العملاء", "نظام إدارة الموارد البشرية (HRMS)", "المصروفات والإيرادات", "المشاريع والمهام", "مركز التقارير"] },
   { key: "fruits-vegetables", name: "مجال الفواكه والخضروات", target: "نظام إدارة الفواكه والخضروات", pages: ["نظام إدارة الفواكه والخضروات", "نظام الكاشير", "نقاط البيع", "المخزون", "المنتجات", "المبيعات", "المشتريات", "إضافة طلب شراء", "الموردون", "العملاء", "الخزينة", "المصروفات والإيرادات", "مركز التقارير"] },
-  { key: "treasury-photography", name: "مجال الخزينة والتصوير", target: "نظام إدارة الخزينة والتصوير", pages: ["نظام إدارة الخزينة والتصوير", "الحجوزات", "العملاء", "نقاط البيع", "المبيعات", "الخزينة", "المصروفات والإيرادات", "مركز التقارير"] },
+  { key: "treasury-photography", name: "مجال الطباعة والتصوير", target: "نظام إدارة الطباعة والتصوير", pages: ["نظام إدارة الطباعة والتصوير", "الحجوزات", "العملاء", "نقاط البيع", "المبيعات", "الخزينة", "المصروفات والإيرادات", "مركز التقارير"] },
   { key: "factories", name: "مجال المصانع", target: "نظام إدارة المصانع", pages: ["نظام إدارة المصانع", "المخزون", "المنتجات", "المشتريات", "إضافة طلب شراء", "نظام إدارة الموارد البشرية (HRMS)", "الورديات", "الموافقات", "المصروفات والإيرادات", "مركز التقارير"] },
   { key: "pharmacy", name: "نظام إدارة الصيدليات", target: "نظام إدارة الصيدليات", pages: ["نظام إدارة الصيدليات", ...common, "نقاط البيع", "المشتريات"] },
   { key: "gym", name: "نظام إدارة الجيمات", target: "نظام إدارة الجيمات", pages: ["نظام إدارة الجيمات", "الحجوزات", ...common, "نقاط البيع"] },
@@ -240,9 +256,10 @@ function normalisePageLabels(value: unknown, pageIds: string[], pages: PlatformP
   const validPageIds = new Set(pages.map(page => page.id));
   const labels: Record<string, string> = {};
   for (const [pageId, rawLabel] of Object.entries(value as Record<string, unknown>)) {
-    if (!assignedPageIds.has(pageId) || !validPageIds.has(pageId) || typeof rawLabel !== "string") continue;
-    const label = rawLabel.trim().slice(0, 80);
-    if (label) labels[pageId] = label;
+    const migratedPageId = migrateTreasuryPhotographyPageId(pageId);
+    if (!assignedPageIds.has(migratedPageId) || !validPageIds.has(migratedPageId) || typeof rawLabel !== "string") continue;
+    const label = migrateTreasuryPhotographyPageLabel(rawLabel.trim().slice(0, 80));
+    if (label) labels[migratedPageId] = label;
   }
   return labels;
 }
@@ -269,8 +286,13 @@ export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
   const savedSystems = Array.isArray(source.systems) ? source.systems : [];
   const savedRules = Array.isArray(source.customDomains) ? source.customDomains : [];
   const pages = defaults.pages.map((item) => {
-    const saved = savedPages.find((entry) => entry && typeof entry === "object" && String((entry as PlatformPage).id) === item.id) as Partial<PlatformPage> | undefined;
-    return saved ? { ...item, ...saved, enabled: ALWAYS_AVAILABLE_PAGE_IDS.has(item.id) ? true : saved.enabled, id: item.id, label: item.targetPage === "ملاحظاتي" ? "ملاحظاتي" : (String(saved.label || item.label).trim() || item.label), targetPage: item.targetPage, group: item.group, sortOrder: Number.isFinite(Number(saved.sortOrder)) ? Number(saved.sortOrder) : defaults.pages.indexOf(item), contentLabels: saved.contentLabels && typeof saved.contentLabels === "object" ? saved.contentLabels : {} } as PlatformPage : { ...item, sortOrder: defaults.pages.indexOf(item), contentLabels: {} };
+    const saved = savedPages.find((entry) => {
+      if (!entry || typeof entry !== "object") return false;
+      const savedId = String((entry as PlatformPage).id);
+      return savedId === item.id || (item.id === RENAMED_TREASURY_PHOTOGRAPHY_PAGE_ID && savedId === LEGACY_TREASURY_PHOTOGRAPHY_PAGE_ID);
+    }) as Partial<PlatformPage> | undefined;
+    const savedLabel = migrateTreasuryPhotographyPageLabel(String(saved?.label || item.label).trim() || item.label);
+    return saved ? { ...item, ...saved, enabled: ALWAYS_AVAILABLE_PAGE_IDS.has(item.id) ? true : saved.enabled, id: item.id, label: item.targetPage === "ملاحظاتي" ? "ملاحظاتي" : savedLabel, targetPage: item.targetPage, group: item.group, sortOrder: Number.isFinite(Number(saved.sortOrder)) ? Number(saved.sortOrder) : defaults.pages.indexOf(item), contentLabels: saved.contentLabels && typeof saved.contentLabels === "object" ? saved.contentLabels : {} } as PlatformPage : { ...item, sortOrder: defaults.pages.indexOf(item), contentLabels: {} };
   });
   for (const raw of savedPages) {
     if (!raw || typeof raw !== "object") continue;
@@ -289,13 +311,15 @@ export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
     const enabledSharedPageIds = SHARED_BUSINESS_PAGE_IDS.filter((id) =>
       pages.some((page) => page.id === id && page.enabled !== false)
     );
-    const requestedIds = Array.isArray(candidate) ? candidate.filter((id): id is string => {
-      if (typeof id !== "string") return false;
-      const page = pages.find((entry) => entry.id === id);
-      if (!page || page.enabled === false) return false;
-      if (page.group === "الأنظمة المتخصصة" && allowedSpecialized && !allowedSpecialized.has(id)) return false;
-      return true;
-    }) : [];
+    const requestedIds = Array.isArray(candidate) ? candidate
+      .filter((id): id is string => typeof id === "string")
+      .map(migrateTreasuryPhotographyPageId)
+      .filter((id) => {
+        const page = pages.find((entry) => entry.id === id);
+        if (!page || page.enabled === false) return false;
+        if (page.group === "الأنظمة المتخصصة" && allowedSpecialized && !allowedSpecialized.has(id)) return false;
+        return true;
+      }) : [];
     return [...new Set(["page:الرئيسية", ...enabledSharedPageIds, ...requestedIds])];
   };
   const normaliseCustomAssignedPageIds = (candidate: unknown): string[] => {
@@ -321,7 +345,15 @@ export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
     const identityLabels = defaultBusinessIdentityLabels(item.key);
     const pageLabels = { ...(item.pageLabels || {}), ...normalisePageLabels(saved?.pageLabels, pageIds, pages) };
     if (!saved) return { ...item, pageIds, businessNameLabel: identityLabels.name, businessSpecializationLabel: identityLabels.specialization, pageLabels };
-    return { ...item, ...saved, key: item.key, targetPage: item.targetPage, maintenanceMode: saved.maintenanceMode === true, maintenanceMessage: typeof saved.maintenanceMessage === "string" ? saved.maintenanceMessage : "", pageIds, businessNameLabel: String(saved.businessNameLabel || identityLabels.name).trim().slice(0, 60) || identityLabels.name, businessSpecializationLabel: String(saved.businessSpecializationLabel || identityLabels.specialization).trim().slice(0, 60) || identityLabels.specialization, pageLabels, dashboardCards: Array.isArray(saved.dashboardCards) ? saved.dashboardCards.filter((card) => card && typeof card.id === "string" && typeof card.label === "string" && typeof card.targetPage === "string" && card.targetPage !== "المنيو الإلكتروني").map((card) => ({ ...card, icon: String(card.icon || "▣"), enabled: card.enabled !== false })) : item.dashboardCards };
+    const savedName = String(saved.name || item.name).trim();
+    const systemName = item.key === "treasury-photography" && savedName === LEGACY_TREASURY_PHOTOGRAPHY_DOMAIN_NAME
+      ? RENAMED_TREASURY_PHOTOGRAPHY_DOMAIN_NAME
+      : savedName || item.name;
+    return { ...item, ...saved, key: item.key, name: systemName, targetPage: item.targetPage, maintenanceMode: saved.maintenanceMode === true, maintenanceMessage: typeof saved.maintenanceMessage === "string" ? saved.maintenanceMessage : "", pageIds, businessNameLabel: String(saved.businessNameLabel || identityLabels.name).trim().slice(0, 60) || identityLabels.name, businessSpecializationLabel: String(saved.businessSpecializationLabel || identityLabels.specialization).trim().slice(0, 60) || identityLabels.specialization, pageLabels, dashboardCards: Array.isArray(saved.dashboardCards) ? saved.dashboardCards.filter((card) => card && typeof card.id === "string" && typeof card.label === "string" && typeof card.targetPage === "string" && card.targetPage !== "المنيو الإلكتروني").map((card) => {
+      const legacyTarget = card.targetPage === LEGACY_TREASURY_PHOTOGRAPHY_PAGE;
+      const label = migrateTreasuryPhotographyPageLabel(card.label);
+      return { ...card, label, targetPage: legacyTarget ? RENAMED_TREASURY_PHOTOGRAPHY_PAGE : card.targetPage, icon: String(card.icon || "▣"), enabled: card.enabled !== false };
+    }) : item.dashboardCards };
   });
   for (const raw of savedSystems) {
     if (!raw || typeof raw !== "object") continue;
