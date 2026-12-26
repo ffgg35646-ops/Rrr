@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { withDesktopCors, desktopCorsOptions } from "@/lib/desktop-cors";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { bearerToken, verifySession } from "@/lib/auth";
@@ -45,7 +46,7 @@ async function authorize(request: Request) {
   return { db, accountId, storeId, deviceId };
 }
 
-export async function GET(request: Request) {
+async function getstaffSync(request: Request) {
   try {
     const access = await authorize(request);
     if ("error" in access) return NextResponse.json({ error: access.error }, { status: access.status });
@@ -84,7 +85,7 @@ export async function GET(request: Request) {
   }
 }
 
-export async function POST(request: Request) {
+async function poststaffSync(request: Request) {
   try {
     const access = await authorize(request);
     if ("error" in access) return NextResponse.json({ error: access.error }, { status: access.status });
@@ -185,3 +186,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "تعذر رفع حسابات الموظفين إلى الموقع." }, { status: 503 });
   }
 }
+
+
+export const GET = withDesktopCors(getstaffSync);
+export const POST = withDesktopCors(poststaffSync);
+export function OPTIONS(request: Request) { return desktopCorsOptions(request); }
