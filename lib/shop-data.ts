@@ -3119,10 +3119,6 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           throw new Error("الشكوى يجب أن ترتبط بشحنة موجودة وبالتاجر المسجل لها.");
         }
         record.merchantUsername = String(merchant.portalUsername || merchant.username || "");
-        const assignedTo = String(record.assignedTo || "").trim();
-        if (assignedTo && !relatedRows("module-08").some((row) => String(row.name || "").trim() === assignedTo && String(row.status || "نشط") === "نشط")) {
-          throw new Error("المسؤول عن الشكوى يجب أن يكون مندوبًا أو موظف متابعة مسجلًا.");
-        }
         const status = String(record.status || "جديدة");
         const previousStatus = String(previousRecord?.status || "");
         const transitions: Record<string, string[]> = {
