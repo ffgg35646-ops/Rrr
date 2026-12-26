@@ -47,6 +47,23 @@ jobs:
       - name: Install Electron packaging dependencies
         run: npm install --prefix desktop --no-audit --no-fund
 
+      - name: Verify the NSIS installer avoids the known System.dll access violation
+        shell: pwsh
+        run: |
+          $builder = Get-Content -LiteralPath "desktop/node_modules/electron-builder/package.json" -Raw | ConvertFrom-Json
+          if ($builder.version -ne "26.18.1") {
+            throw "Expected electron-builder 26.18.1, found $($builder.version)."
+          }
+          $templatePath = "desktop/node_modules/app-builder-lib/templates/nsis/multiUser.nsh"
+          if (-not (Test-Path -LiteralPath $templatePath)) {
+            throw "The electron-builder NSIS multi-user template was not found."
+          }
+          $template = Get-Content -LiteralPath $templatePath -Raw
+          if ($template -match "System::Store") {
+            throw "The NSIS template still contains the System::Store call that caused installer access violations."
+          }
+          Write-Host "electron-builder $($builder.version) NSIS template passed the System::Store regression check."
+
       - name: Prepare the complete offline app bundle
         run: node desktop/build-app.mjs
 
@@ -74,7 +91,7 @@ jobs:
 
             $installDir = Join-Path $env:RUNNER_TEMP ("RRR-Windows7-Smoke-" + $arch)
             if (Test-Path $installDir) { Remove-Item -LiteralPath $installDir -Recurse -Force }
-            $installerProcess = Start-Process -FilePath $setup.FullName -ArgumentList "/S /D=`"$installDir`"" -PassThru -Wait -NoNewWindow
+            $installerProcess = Start-Process -FilePath $setup.FullName -ArgumentList "/S /D=$installDir" -PassThru -Wait -NoNewWindow
             if ($installerProcess.ExitCode -ne 0) { throw "$arch silent installer exited with code $($installerProcess.ExitCode)." }
 
             $searchRoots = @($installDir, (Join-Path $env:LOCALAPPDATA "Programs"))
