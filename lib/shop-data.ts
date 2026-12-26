@@ -2962,7 +2962,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (!region) throw new Error("اختر منطقة شحن مسجلة ونشطة.");
         if (!previousRecord && Number(record.shippingFee || 0) === 0) {
           const weight = Math.max(0, Number(record.weight || 0));
-          const baseWeight = Math.max(0, Number(region.baseWeight || 0));
+          const baseWeight = Math.max(0, Number(region.baseWeight ?? 1));
           const extraWeight = Math.max(0, Math.ceil(weight - baseWeight));
           record.shippingFee = Math.round((Number(region.shippingFee || 0) + extraWeight * Number(region.extraWeightFee || 0)) * 100) / 100;
         }
@@ -3054,10 +3054,12 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         } else if (String(record.kind) === "تسوية تاجر") {
           const merchant = relatedRows("module-06").find((row) => String(row.name || "") === String(record.merchant || ""));
           if (!merchant) throw new Error("اختر تاجرًا مسجلًا لعمل التسوية.");
-          const shipments = relatedRows("module-02").filter((row) => String(row.merchant || "") === String(record.merchant || "") && inRange(row.createdAt) && ["تم التسليم","تسليم جزئي"].includes(String(row.status || "")));
-          const collected = shipments.reduce((sum, row) => sum + Number(row.collectedAmount ?? row.collectionAmount ?? 0), 0);
+          const shipments = relatedRows("module-02").filter((row) => String(row.merchant || "") === String(record.merchant || "") && inRange(row.createdAt) && ["تم التسليم","تسليم جزئي","مرتجع"].includes(String(row.status || "")));
+          const deliveredShipments = shipments.filter((row) => ["تم التسليم","تسليم جزئي"].includes(String(row.status || "")));
+          const returnedShipments = shipments.filter((row) => String(row.status || "") === "مرتجع");
+          const collected = deliveredShipments.reduce((sum, row) => sum + Number(row.collectedAmount ?? row.collectionAmount ?? 0), 0);
           const fees = shipments.reduce((sum, row) => sum + Number(row.shippingFee || 0), 0);
-          const returns = shipments.reduce((sum, row) => sum + Number(row.returnFee || 0), 0);
+          const returns = returnedShipments.reduce((sum, row) => sum + Number(row.returnFee || 0), 0);
           Object.assign(record, {
             deliveredCount: shipments.length,
             collectionTotal: Math.round(collected * 100) / 100,
