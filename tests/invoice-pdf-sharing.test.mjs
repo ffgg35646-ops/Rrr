@@ -10,15 +10,14 @@ const createShareRoute = read("app/api/invoice/share/route.ts");
 const pdfRoute = read("app/api/invoice/[token]/pdf/route.ts");
 const publicJsonRoute = read("app/api/invoice/[token]/route.ts");
 
-test("invoice sharing uploads the same invoice print template as a PDF", () => {
-  assert.ok(invoiceUi.includes('import { createInvoicePdf } from "@/lib/invoice-pdf";'));
+test("invoice sharing creates a public invoice page without rasterizing a canvas", () => {
+  assert.doesNotMatch(invoiceUi, /createInvoicePdf|pdfBase64|rrr-invoice-share-pdf-host/);
+  assert.match(createShareRoute, /new URL\("\/invoice\/" \+ token, request\.url\)/);
+  assert.doesNotMatch(createShareRoute, /pdfBase64|new Binary/);
   assert.ok(invoiceUi.includes("partyName: party?.n || String("));
   assert.match(invoiceUi, /navigator\.share\(\{ title: "فاتورة " \+ \(sharePdfDoc\.code \|\| sharePdfDoc\.id\), url: result\.url \}\)/);
   assert.match(invoiceUi, /"مشاركة الفاتورة"/);
-  assert.ok(invoiceUi.includes("createInvoicePdf(pdfElement)"));
   assert.match(invoiceUi, /pdfBase64/);
-  assert.match(invoiceUi, /rrr-invoice-share-pdf-host/);
-  assert.ok(invoiceUi.slice(invoiceUi.indexOf("const shareInvoice"), invoiceUi.indexOf("const recordReceipt")).includes("createInvoicePdf(pdfElement)"));
   assert.match(workspace, /accessToken=\{authSession\?\.localUser[\s\S]*?deviceToken/);
 });
 
@@ -136,11 +135,12 @@ test("shared invoice PDF totals keep Arabic labels and currency values aligned w
   assert.match(totalsLayout, /unicode-bidi: isolate !important/);
 });
 
-test("invoice sharing no longer depends on a hidden canvas capture", () => {
-  assert.doesNotMatch(invoiceUi, /rrr-invoice-pdf-capture/);
-  assert.ok(invoiceUi.includes("createInvoicePdf(pdfElement)"));
-  assert.match(invoiceUi, /pdfBase64/);
-  assert.match(invoiceUi, /const apiPath = "\/api\/invoice\/share"/);
+test("invoice sharing posts invoice data directly and opens the printable public invoice page", () => {
+  const shareFlow = invoiceUi.slice(invoiceUi.indexOf("const shareInvoice"), invoiceUi.indexOf("const recordReceipt"));
+  assert.match(shareFlow, /const apiPath = "\/api\/invoice\/share"/);
+  assert.match(shareFlow, /invoiceId: sharePdfDoc\.id/);
+  assert.doesNotMatch(shareFlow, /canvas|pdfBase64|toBlob/);
+  assert.match(read("app/invoice/[token]/page.tsx"), /window\.print\(\)/);
 });
 
 test("sales invoices always use the generic customer label regardless of business specialization overrides", () => {
