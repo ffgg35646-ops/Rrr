@@ -2949,6 +2949,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const courierName = String(record.courier || "").trim();
         const courier = relatedRows("module-08").find((row) => String(row.name || "").trim() === courierName && String(row.status || "نشط") === "نشط");
         if (courierName && !courier) throw new Error("اختر مندوبًا مسجلًا ونشطًا من دليل المناديب.");
+        if (status === "مع المندوب" && !courier) throw new Error("لا يمكن تسليم الشحنة للمندوب قبل اختيار مندوب نشط.");
         if (courier) record.courierUsername = String(courier.portalUsername || courier.username || "");
         const merchantName = String(record.merchant || "").trim();
         const merchant = relatedRows("module-06").find((row) => String(row.name || "").trim() === merchantName && String(row.status || "نشط") === "نشط");
@@ -2985,9 +2986,31 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           throw new Error("اختر منطقة مسجلة ونشطة في بيان التوزيع.");
         }
         const trackingNos = String(record.trackingNo || "").split(/[，,\n]+/).map((value) => value.trim()).filter(Boolean);
-        if (!trackingNos.length || trackingNos.some((trackingNo) => !relatedRows("module-02").some((row) => String(row.trackingNo || "").trim() === trackingNo))) {
-          throw new Error("بيان التوزيع يجب أن يحتوي على أرقام تتبع لشحنات مسجلة.");
+        if (!trackingNos.length || new Set(trackingNos).size !== trackingNos.length || trackingNos.some((trackingNo) => !relatedRows("module-02").some((row) => String(row.trackingNo || "").trim() === trackingNo))) {
+          throw new Error("بيان التوزيع يجب أن يحتوي على أرقام تتبع صحيحة وغير مكررة لشحنات مسجلة.");
         }
+        const courier = relatedRows("module-08").find((row) => String(row.name || "").trim() === String(record.courier || "").trim());
+        const shipmentRows = relatedRows("module-02").map((shipment) => {
+          if (!trackingNos.includes(String(shipment.trackingNo || "").trim())) return shipment;
+          const currentStatus = String(shipment.status || "");
+          if (currentStatus !== "جاهزة للتوزيع" && !(currentStatus === "مع المندوب" && String(shipment.courier || "") === String(record.courier || ""))) {
+            throw new Error("كل الشحنات في كشف التوزيع يجب أن تكون جاهزة للتوزيع أو مسندة بالفعل لنفس المندوب.");
+          }
+          if (currentStatus === "مع المندوب") return shipment;
+          const changedAt = nowIso();
+          const oldHistory = Array.isArray(shipment.statusHistory) ? shipment.statusHistory : [];
+          return {
+            ...shipment,
+            courier: String(record.courier || ""),
+            courierUsername: String(courier?.portalUsername || courier?.username || ""),
+            status: "مع المندوب",
+            assignedAt: String(record.assignedAt || ""),
+            statusHistory: [...oldHistory, { from: currentStatus, to: "مع المندوب", at: changedAt, by: String(record.assignedBy || "مستخدم النظام"), reason: "كشف توزيع " + String(record.deliverySheetNo || "") }],
+            movementHistory: [...(Array.isArray(shipment.movementHistory) ? shipment.movementHistory : []), { at: changedAt, from: currentStatus, to: "مع المندوب", action: "إسناد بكشف توزيع " + String(record.deliverySheetNo || "") }]
+          };
+        });
+        system["module-02"] = shipmentRows;
+        record.shipmentCount = trackingNos.length;
       }
       if (systemKey === "shipping" && moduleKey === "module-08") {
         const rate = Number(record.commissionRate || 0);
