@@ -15,7 +15,7 @@ import SyncWorkspaceScreen from "@/components/sync-workspace-screen";
 import SystemLogo from "@/components/system-logo";
 import LicenseGate, { type LicenseStatus } from "@/components/license-gate";
 import LicenseHomeCard from "@/components/license-home-card";
-import { licenseApiUrl, LICENSE_SERVER_BASE_URL } from "@/lib/license-server";
+import { apiUrl, licenseApiUrl, LICENSE_SERVER_BASE_URL } from "@/lib/license-server";
 import { DEFAULT_PLATFORM_CATALOG, normalisePlatformCatalog, pagesForDomain, PAGE_GROUPS, type PlatformCatalog } from "@/lib/platform-catalog";
 import { getBusinessNavigationLabel, getBusinessTerminology, getBusinessTerminologyOverrides } from "@/lib/business-terminology";
 
@@ -328,7 +328,7 @@ export default function HomePage() {
       if (pending.length) {
         const batches = chunkSyncOperations(pending, deviceId);
         for (const batch of batches) {
-          const response = await fetch("/api/sync", {
+          const response = await fetch(apiUrl("/api/sync"), {
             method: "POST",
             headers: { ...headers, "Content-Type": "application/json" },
             body: JSON.stringify({
@@ -355,7 +355,7 @@ export default function HomePage() {
       }
 
       const readCloud = async () => {
-        const response = await fetch("/api/sync?bootstrap=1" + (canReplaceTenantSnapshot(session) ? "&full=1" : ""), { headers, cache: "no-store" });
+        const response = await fetch(apiUrl("/api/sync?bootstrap=1") + (canReplaceTenantSnapshot(session) ? "&full=1" : ""), { headers, cache: "no-store" });
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || "تعذر تحميل بيانات الحساب من السحابة.");
         applySnapshotSizeMetadata(result);
@@ -376,7 +376,7 @@ export default function HomePage() {
         if (session.user.businessDomainName) outgoing.businessDomainName = session.user.businessDomainName;
         if (session.user.businessStoreName) outgoing.businessStoreName = session.user.businessStoreName;
         if (session.user.businessSpecialization) outgoing.businessSpecialization = session.user.businessSpecialization;
-        const response = await fetch("/api/sync", {
+        const response = await fetch(apiUrl("/api/sync"), {
           method: "POST",
           headers: { ...headers, "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -681,7 +681,7 @@ export default function HomePage() {
         return;
       }
       const clientId = await getLocalClientId();
-      const response = await fetch("/api/sync/mode", {
+      const response = await fetch(apiUrl("/api/sync/mode"), {
         headers: { Authorization: "Bearer " + bearer, "x-rrr-client-id": clientId }
       });
       const data = await response.json();
@@ -717,7 +717,7 @@ export default function HomePage() {
     setSyncModeLoading(true);
     try {
       const clientId = await getLocalClientId();
-      const response = await fetch("/api/sync/mode", {
+      const response = await fetch(apiUrl("/api/sync/mode"), {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: "Bearer " + bearer, "x-rrr-client-id": clientId },
         body: JSON.stringify({ mode, intervalSeconds })
@@ -765,7 +765,7 @@ export default function HomePage() {
         if (session.user.businessDomainName) outgoing.businessDomainName = session.user.businessDomainName;
         if (session.user.businessStoreName) outgoing.businessStoreName = session.user.businessStoreName;
         if (session.user.businessSpecialization) outgoing.businessSpecialization = session.user.businessSpecialization;
-        const response = await fetch("/api/sync", {
+        const response = await fetch(apiUrl("/api/sync"), {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -809,7 +809,7 @@ export default function HomePage() {
       let latestSnapshotVersion: number | null = null;
 
       for (const batch of batches) {
-        const response = await fetch("/api/sync", {
+        const response = await fetch(apiUrl("/api/sync"), {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -822,7 +822,7 @@ export default function HomePage() {
         });
         const data = await response.json();
         if (!response.ok && data.resetRequired) {
-          const bootstrap = await fetch("/api/sync?bootstrap=1", {
+          const bootstrap = await fetch(apiUrl("/api/sync?bootstrap=1"), {
             headers: {
               Authorization: "Bearer " + bearer,
               "x-rrr-client-id": deviceId,
@@ -862,7 +862,7 @@ export default function HomePage() {
         // Pull the authoritative cloud state, then re-apply the still-pending
         // local operations as an overlay. This keeps the user's edits visible
         // while preserving every unaccepted operation for review/retry.
-        const bootstrap = await fetch("/api/sync?bootstrap=1", {
+        const bootstrap = await fetch(apiUrl("/api/sync?bootstrap=1"), {
           headers: {
             Authorization: "Bearer " + bearer,
             "x-rrr-client-id": deviceId,
@@ -923,7 +923,7 @@ export default function HomePage() {
     const bearer = syncBearerForSession(session);
     if (!bearer || !navigator.onLine) return "يلزم اتصال الجهاز بالإنترنت لإرسال طلب التحديث.";
     const deviceId = await getLocalClientId();
-    const response = await fetch("/api/sync/transfer", {
+    const response = await fetch(apiUrl("/api/sync/transfer"), {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + bearer, "x-rrr-client-id": deviceId, ...(session.remoteStaff ? { "x-rrr-device-id": deviceId } : {}) },
       body: JSON.stringify({ action: "request" })
@@ -952,7 +952,7 @@ export default function HomePage() {
         };
         let remoteStaffIds = new Set<string>();
         if (session.localUser && session.deviceOwner) {
-          const staffResponse = await fetch("/api/staff-users/sync", { headers: syncHeaders });
+          const staffResponse = await fetch(apiUrl("/api/staff-users/sync"), { headers: syncHeaders });
           const staffData = await staffResponse.json();
           if (!staffResponse.ok) throw new Error(staffData.error || "تعذر استلام حسابات الموظفين من الموقع.");
           const remoteStaff = Array.isArray(staffData.users) ? staffData.users as Array<{
@@ -999,7 +999,7 @@ export default function HomePage() {
         }
         let counterpartReplacedSnapshot = typeof cursorCheck?.value !== "number";
         if (typeof cursorCheck?.value === "number") {
-          const probe = await fetch("/api/sync?since=" + encodeURIComponent(String(cursorCheck.value)), { headers: syncHeaders });
+          const probe = await fetch(apiUrl("/api/sync?since=") + encodeURIComponent(String(cursorCheck.value)), { headers: syncHeaders });
           const probeData = await probe.json();
           if (!probe.ok) throw new Error(probeData.error || "تعذر فحص تحديثات النسخة الكاملة.");
           const probeEvents = Array.isArray(probeData.events) ? probeData.events : [];
@@ -1007,7 +1007,7 @@ export default function HomePage() {
           if (probeData.complete === true && probeEvents.length === 0 &&
               Number(probeData.cursor) === cursorCheck.value) return true;
         }
-        const bootstrap = await fetch("/api/sync?bootstrap=1&full=1", {
+        const bootstrap = await fetch(apiUrl("/api/sync?bootstrap=1&full=1"), {
           headers: syncHeaders
         });
         const data = await bootstrap.json();
@@ -1063,7 +1063,7 @@ export default function HomePage() {
             await Promise.all(users.map(user => db.localUsers.update(user.id, { ...profile, updatedAt: new Date().toISOString() })));
             setLocalUsers(await db.localUsers.toArray());
           } else {
-            const domainResponse = await fetch("/api/auth/domain", {
+            const domainResponse = await fetch(apiUrl("/api/auth/domain"), {
               method: "PATCH",
               headers: { "Content-Type": "application/json", Authorization: "Bearer " + bearer },
               body: JSON.stringify({ domainKey, customDomainName: domainKey === "custom" ? domainName : "" })
@@ -1082,7 +1082,7 @@ export default function HomePage() {
 
       let cursor = await db.kv.get("syncCursor");
       if (typeof cursor?.value !== "number") {
-        const bootstrap = await fetch("/api/sync?bootstrap=1", {
+        const bootstrap = await fetch(apiUrl("/api/sync?bootstrap=1"), {
           headers: { Authorization: "Bearer " + bearer, "x-rrr-client-id": deviceId, ...(session.remoteStaff ? { "x-rrr-device-id": deviceId } : {}), "x-rrr-sync-purpose": "passive-pull" }
         });
         const initial = await bootstrap.json();
@@ -1123,7 +1123,7 @@ export default function HomePage() {
         setPendingCount(await db.pending.count());
         return false;
       }
-      const response = await fetch("/api/sync?since=" + encodeURIComponent(String(cursor.value)), {
+      const response = await fetch(apiUrl("/api/sync?since=") + encodeURIComponent(String(cursor.value)), {
         headers: { Authorization: "Bearer " + bearer, "x-rrr-client-id": deviceId, ...(session.remoteStaff ? { "x-rrr-device-id": deviceId } : {}), "x-rrr-sync-purpose": "passive-pull" }
       });
       const data = await response.json();
@@ -1137,7 +1137,7 @@ export default function HomePage() {
       const events = Array.isArray(data.events) ? data.events as Array<{ type?: string; sequence: number; deviceId?: string; operation?: LocalOperation }> : [];
       const replacementEvent = events.find(event => event.type === "snapshot.replace");
       if ((replacementEvent && replacementEvent.deviceId !== deviceId) || receivedResetVersion > previousResetVersion) {
-        const bootstrap = await fetch("/api/sync?bootstrap=1", {
+        const bootstrap = await fetch(apiUrl("/api/sync?bootstrap=1"), {
           headers: {
             Authorization: "Bearer " + bearer,
             "x-rrr-client-id": deviceId,
@@ -1279,7 +1279,7 @@ export default function HomePage() {
           // navigation/settings arrive in the background and are cached for next time.
           void (async () => {
             try {
-              const catalogResponse = await fetch("/api/platform/catalog", { cache: "no-store" });
+              const catalogResponse = await fetch(apiUrl("/api/platform/catalog"), { cache: "no-store" });
               const catalogData = await catalogResponse.json();
               if (catalogResponse.ok && catalogData.systemCatalog) {
                 const nextCatalog = normalisePlatformCatalog(catalogData.systemCatalog);
@@ -1386,7 +1386,7 @@ export default function HomePage() {
         const cachedFacebook = await db.kv.get("ownerFacebook");
         if (typeof cachedWhatsapp?.value === "string") setWhatsappNumber(cachedWhatsapp.value);
         if (typeof cachedFacebook?.value === "string") setFacebookUrl(cachedFacebook.value);
-        const response = await fetch("/api/license/contact");
+        const response = await fetch(apiUrl("/api/license/contact"));
         const data = await response.json();
         const value = String(data.whatsapp || "");
         const facebook = String(data.facebookUrl || "");
@@ -1490,13 +1490,13 @@ export default function HomePage() {
         if (!bearer) return;
         const deviceId = await getLocalClientId();
         const headers = { Authorization: "Bearer " + bearer, "x-rrr-client-id": deviceId, ...(auth.remoteStaff ? { "x-rrr-device-id": deviceId } : {}) };
-        const response = await fetch("/api/sync/transfer", { headers });
+        const response = await fetch(apiUrl("/api/sync/transfer"), { headers });
         const data = await response.json();
         if (!response.ok || !data.linked || !data.request || data.request.sourceSide === side) return;
         setSyncMessage("وصل طلب تحديث من " + (data.request.sourceSide === "web" ? "الموقع" : "برنامج Windows") + " — جارٍ تطبيق التغييرات...");
         const received = await pullRemoteOnly(auth);
         if (!received) return;
-        const completed = await fetch("/api/sync/transfer", {
+        const completed = await fetch(apiUrl("/api/sync/transfer"), {
           method: "POST",
           headers: { ...headers, "Content-Type": "application/json" },
           body: JSON.stringify({ action: "complete", requestId: data.request.id })
@@ -1553,7 +1553,7 @@ export default function HomePage() {
       let resetVersion = Number((await localDb().kv.get("dataResetVersion"))?.value || 0);
       if (changingExistingDomain) {
         if (auth.token && !auth.offline && navigator.onLine) {
-          const resetResponse = await fetch("/api/data/reset", {
+          const resetResponse = await fetch(apiUrl("/api/data/reset"), {
             method: "POST",
             headers: { "Content-Type": "application/json", Authorization: "Bearer " + auth.token },
             body: JSON.stringify({ confirm: "RESTORE_DEFAULT_DATA" })
@@ -1588,7 +1588,7 @@ export default function HomePage() {
         }
       }
       if (auth.token && !auth.offline && navigator.onLine) {
-        const response = await fetch("/api/auth/domain", {
+        const response = await fetch(apiUrl("/api/auth/domain"), {
           method: "PATCH",
           headers: { "Content-Type": "application/json", Authorization: "Bearer " + auth.token },
           body: JSON.stringify({ domainKey: selectedDomainKey, customDomainName: selectedDomainKey === "custom" ? domainName : "", businessStoreName: profile.businessStoreName, businessSpecialization: profile.businessSpecialization })
@@ -1625,7 +1625,7 @@ export default function HomePage() {
   async function openDomainChooser() {
     if (auth?.token && !auth.offline && navigator.onLine) {
       try {
-        const response = await fetch("/api/platform/catalog", { cache: "no-store" });
+        const response = await fetch(apiUrl("/api/platform/catalog"), { cache: "no-store" });
         const data = await response.json();
         if (response.ok && data.systemCatalog) {
           const nextCatalog = normalisePlatformCatalog(data.systemCatalog);
@@ -1684,7 +1684,7 @@ export default function HomePage() {
           if (navigator.onLine) {
             let response: Response;
             try {
-              response = await fetch("/api/auth/login", {
+              response = await fetch(apiUrl("/api/auth/login"), {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ username: selected.remoteUsername.trim(), email: selected.email || "", password: loginPassword, loginType: "user", deviceId: installationId })
@@ -1771,7 +1771,7 @@ export default function HomePage() {
         if (pendingDomain?.value && (pendingDomain.value as { businessDomainKey?: string }).businessDomainKey) {
           const pending = pendingDomain.value as { businessDomainKey: string; businessDomainName: string; businessStoreName?: string; businessSpecialization?: string };
           try {
-            const profileResponse = await fetch("/api/auth/domain", { method: "PATCH", headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.token }, body: JSON.stringify({ domainKey: pending.businessDomainKey, customDomainName: pending.businessDomainKey === "custom" ? pending.businessDomainName : "", businessStoreName: pending.businessStoreName || "", businessSpecialization: pending.businessSpecialization || "" }) });
+            const profileResponse = await fetch(apiUrl("/api/auth/domain"), { method: "PATCH", headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.token }, body: JSON.stringify({ domainKey: pending.businessDomainKey, customDomainName: pending.businessDomainKey === "custom" ? pending.businessDomainName : "", businessStoreName: pending.businessStoreName || "", businessSpecialization: pending.businessSpecialization || "" }) });
             if (profileResponse.ok) {
               session.user.businessDomainKey = pending.businessDomainKey;
               session.user.businessDomainName = pending.businessDomainName;
@@ -1939,12 +1939,12 @@ export default function HomePage() {
       if (!bearer) throw new Error("Windows غير مرتبط بعد. فعّل نفس كود الترخيص على الموقع أولًا.");
       const deviceId = await getLocalClientId();
       const headers = { Authorization: "Bearer " + bearer, "x-rrr-client-id": deviceId, ...(syncSession.remoteStaff ? { "x-rrr-device-id": deviceId } : {}) };
-      const linkCheck = await fetch("/api/sync/transfer", { headers });
+      const linkCheck = await fetch(apiUrl("/api/sync/transfer"), { headers });
       const linkData = await linkCheck.json();
       if (!linkCheck.ok || !linkData.linked) throw new Error(linkData.error || "أدخل نفس كود التفعيل على Windows والموقع لإكمال الربط.");
       const sent = await uploadPendingOnly(syncSession, "manual");
       if (!sent) return;
-      const response = await fetch("/api/sync/transfer", {
+      const response = await fetch(apiUrl("/api/sync/transfer"), {
         method: "POST",
         headers: { ...headers, "Content-Type": "application/json" },
         body: JSON.stringify({ action: "request" })
@@ -1981,7 +1981,7 @@ export default function HomePage() {
     if (bearer && navigator.onLine) {
       try {
         const clientId = await getLocalClientId();
-        const response = await fetch("/api/sync?audit=1&limit=100", {
+        const response = await fetch(apiUrl("/api/sync?audit=1&limit=100"), {
           headers: {
             Authorization: "Bearer " + bearer,
             "x-rrr-client-id": clientId,
