@@ -517,3 +517,64 @@ test("all booking-enabled domains receive every booking subpage even from legacy
   }
   assert.equal(pageLabelForDomain(catalog, "teachers", "", "page:الحجوزات"), "حجوزات الطلاب");
 });
+
+
+
+test("printing and photography replaces the old treasury domain in defaults and saved owner catalog", () => {
+  const currentPage = "نظام إدارة الطباعة والتصوير";
+  const legacyPage = "نظام إدارة الخزينة والتصوير";
+  const currentPageId = "page:" + currentPage;
+  const legacyPageId = "page:" + legacyPage;
+
+  const defaults = normalisePlatformCatalog({});
+  const defaultSystem = defaults.systems.find((entry) => entry.key === "treasury-photography");
+  assert.ok(defaultSystem);
+  assert.equal(defaultSystem.name, "مجال الطباعة والتصوير");
+  assert.equal(defaultSystem.targetPage, currentPage);
+  assert.ok(defaultSystem.pageIds.includes(currentPageId));
+  assert.equal(PAGE_GROUPS["الأنظمة المتخصصة"].includes(currentPage), true);
+  assert.equal(PAGE_GROUPS["الأنظمة المتخصصة"].includes(legacyPage), false);
+
+  const migrated = normalisePlatformCatalog({
+    pages: [{
+      id: legacyPageId,
+      label: legacyPage,
+      targetPage: legacyPage,
+      group: "الأنظمة المتخصصة",
+      enabled: true
+    }],
+    systems: [{
+      key: "treasury-photography",
+      name: "مجال الخزينة والتصوير",
+      targetPage: legacyPage,
+      pageIds: [legacyPageId],
+      pageLabels: { [legacyPageId]: legacyPage },
+      dashboardCards: [{
+        id: "legacy-photography-card",
+        label: legacyPage,
+        targetPage: legacyPage,
+        icon: "📷",
+        enabled: true
+      }]
+    }]
+  });
+
+  const migratedSystem = migrated.systems.find((entry) => entry.key === "treasury-photography");
+  assert.ok(migratedSystem);
+  assert.equal(migratedSystem.name, "مجال الطباعة والتصوير");
+  assert.equal(migratedSystem.targetPage, currentPage);
+  assert.ok(migratedSystem.pageIds.includes(currentPageId));
+  assert.equal(migratedSystem.pageIds.includes(legacyPageId), false);
+  assert.equal(migratedSystem.pageLabels[currentPageId], currentPage);
+
+  const migratedPage = migrated.pages.find((entry) => entry.id === currentPageId);
+  assert.ok(migratedPage);
+  assert.equal(migratedPage.label, currentPage);
+  assert.equal(migratedPage.targetPage, currentPage);
+
+  const migratedCard = migratedSystem.dashboardCards.find((card) => card.id === "legacy-photography-card");
+  assert.ok(migratedCard);
+  assert.equal(migratedCard.label, currentPage);
+  assert.equal(migratedCard.targetPage, currentPage);
+  assert.equal(migrated.pages.some((page) => page.id === legacyPageId || page.label === legacyPage), false);
+});
