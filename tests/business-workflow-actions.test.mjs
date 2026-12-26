@@ -192,7 +192,7 @@ test("shipping retries and partial delivery expose only valid next actions", () 
   );
   assert.deepEqual(
     patches(getSpecializedWorkflowActions("shipping","module-02",row({status:"مؤجلة",attempts:2}))),
-    [{status:"مع المندوب"},{status:"مرتجع"}]
+    [{status:"في المخزن"},{status:"مرتجع"}]
   );
   assert.deepEqual(getSpecializedWorkflowActions("shipping","module-02",row({status:"مرتجع"})),[]);
 });
