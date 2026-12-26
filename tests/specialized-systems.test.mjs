@@ -1174,3 +1174,48 @@ test("shipping records validate courier directory, preserve zone prices and enfo
     /الحد الأقصى لمحاولات التوصيل/
   );
 });
+
+test("shipping settlements keep the courier deposit at full COD and calculate the merchant net separately", () => {
+  let state = createDefaultSnapshot();
+  state.businessSystems = { shipping: { "module-02": [], "module-06": [], "module-07": [], "module-08": [], "module-05": [] } };
+  state = saveBusiness(state, "settlement-merchant", "shipping", "module-06", {
+    id: "merchant-1", merchantCode: "M-1", name: "تاجر تجريبي", phone: "01000000000", settlementCycle: "أسبوعي", status: "نشط"
+  });
+  state = saveBusiness(state, "settlement-region", "shipping", "module-07", {
+    id: "region-1", regionCode: "R-1", name: "مدينة نصر", governorate: "القاهرة", city: "القاهرة",
+    shippingFee: 60, baseWeight: 1, extraWeightFee: 0, returnFee: 0, status: "نشطة"
+  });
+  state = saveBusiness(state, "settlement-courier", "shipping", "module-08", {
+    id: "courier-1", courierCode: "C-1", name: "مندوب أحمد", phone: "01100000000",
+    commissionType: "مبلغ ثابت للشحنة", commissionRate: 25, status: "نشط"
+  });
+  const base = {
+    id: "shipment-1", trackingNo: "TRK-2001", createdAt: "2026-12-14", merchant: "تاجر تجريبي",
+    senderName: "الراسل", senderPhone: "01200000000", recipient: "المستلم", recipientPhone: "01011111111",
+    recipientAddress: "مدينة نصر", region: "مدينة نصر", contents: "طلب", weight: 1,
+    collectionAmount: 500, collectedAmount: 500, shippingFee: 60, returnFee: 0, courier: "مندوب أحمد", status: "جديدة"
+  };
+  assert.throws(() => saveBusiness(state, "settlement-invalid-initial", "shipping", "module-02", { ...base, status: "تم التسليم" }), /تبدأ بحالة/);
+  state = saveBusiness(state, "settlement-shipment", "shipping", "module-02", base);
+  for (const [id, status] of [["warehouse","في المخزن"],["ready","جاهزة للتوزيع"],["out","مع المندوب"],["delivered","تم التسليم"]]) {
+    state = saveBusiness(state, "settlement-" + id, "shipping", "module-02", { ...state.businessSystems.shipping["module-02"][0], status });
+  }
+  state = saveBusiness(state, "settlement-courier-close", "shipping", "module-05", {
+    id: "courier-close", settlementNo: "CS-1", kind: "تقفيل مندوب", courier: "مندوب أحمد",
+    fromDate: "2026-12-14", toDate: "2026-12-14", deposited: 500, status: "مسودة"
+  });
+  const courierClose = state.businessSystems.shipping["module-05"].find(row => row.id === "courier-close");
+  assert.equal(courierClose.collectionTotal, 500);
+  assert.equal(courierClose.requiredDeposit, 500);
+  assert.equal(courierClose.commission, 25);
+  assert.equal(courierClose.shortage, 0);
+
+  state = saveBusiness(state, "settlement-merchant-close", "shipping", "module-05", {
+    id: "merchant-close", settlementNo: "MS-1", kind: "تسوية تاجر", merchant: "تاجر تجريبي",
+    fromDate: "2026-12-14", toDate: "2026-12-14", status: "مسودة"
+  });
+  const merchantClose = state.businessSystems.shipping["module-05"].find(row => row.id === "merchant-close");
+  assert.equal(merchantClose.collectionTotal, 500);
+  assert.equal(merchantClose.shippingTotal, 60);
+  assert.equal(merchantClose.netPayable, 440);
+});
