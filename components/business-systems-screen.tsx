@@ -1853,10 +1853,14 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
           const deliveredItems = Number(window.prompt("الكمية التي تم تسليمها:", String(row.deliveredItems || "")) || 0);
           const remainingItems = Number(window.prompt("الكمية المتبقية لإعادتها:", String(row.remainingItems || "")) || 0);
           const collectedAmount = Number(window.prompt("المبلغ المحصل فعليًا:", String(row.collectedAmount ?? row.collectionAmount ?? 0)) || 0);
-          if (deliveredItems <= 0 || remainingItems <= 0 || collectedAmount < 0) throw new Error("أدخل كميات ومبلغ تحصيل صحيحين للتسليم الجزئي.");
-          Object.assign(actionPatch, { deliveredItems, remainingItems, collectedAmount });
+          const proof = window.prompt("أدخل كود تأكيد التسليم أو وصف الإثبات:", String(row.deliveryProof || ""));
+          if (deliveredItems <= 0 || remainingItems <= 0 || collectedAmount < 0 || collectedAmount > Number(row.collectionAmount || 0) || !proof?.trim()) throw new Error("أدخل كميات ومبلغ تحصيل صحيحين وكود إثبات للتسليم الجزئي.");
+          Object.assign(actionPatch, { deliveredItems, remainingItems, collectedAmount, deliveryProof: proof.trim() });
         } else if (nextStatus === "تم التسليم") {
-          actionPatch.collectedAmount = Number(row.collectedAmount ?? row.collectionAmount ?? 0);
+          const collectedAmount = Number(window.prompt("المبلغ المحصل فعليًا من المستلم:", String(row.collectedAmount ?? row.collectionAmount ?? 0)) || 0);
+          const proof = window.prompt("أدخل كود تأكيد التسليم أو وصف الإثبات:", String(row.deliveryProof || ""));
+          if (!Number.isFinite(collectedAmount) || collectedAmount < 0 || collectedAmount > Number(row.collectionAmount || 0) || !proof?.trim()) throw new Error("أدخل مبلغ التحصيل الفعلي وكود إثبات التسليم بشكل صحيح.");
+          Object.assign(actionPatch, { collectedAmount, deliveryProof: proof.trim() });
         }
       }
       const history = Array.isArray(row.movementHistory) ? row.movementHistory as Array<Record<string, unknown>> : [];
