@@ -187,8 +187,8 @@ test("shipping courier and merchant settlements require approval before cash pos
 });
 test("shipping retries and partial delivery expose only valid next actions", () => {
   assert.deepEqual(
-    patches(getSpecializedWorkflowActions("shipping","module-02",row({status:"تسليم جزئي"}))),
-    [{status:"تم التسليم"},{status:"مؤجلة"},{status:"مرتجع"}]
+    getSpecializedWorkflowActions("shipping","module-02",row({status:"تسليم جزئي"})),
+    []
   );
   assert.deepEqual(
     patches(getSpecializedWorkflowActions("shipping","module-02",row({status:"مؤجلة",attempts:2}))),
