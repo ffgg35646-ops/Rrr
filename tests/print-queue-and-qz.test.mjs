@@ -44,8 +44,8 @@ test("visible print buttons export PDFs while automatic Windows printing stays q
   assert.match(printClient, /getSavedPrinterName\(purpose\)/);
   assert.match(printClient, /bridge\.printCurrentPage\(/);
   assert.match(printClient, /export async function saveDocumentPdf/);
-  assert.match(printClient, /window\\.print\\(\\)/);
-  assert.doesNotMatch(printClient.slice(printClient.indexOf("export async function saveDocumentPdf")), /bridge\\.saveCurrentPagePdf/);
+  assert.match(printClient, /window\.print\(\)/);
+  assert.doesNotMatch(printClient.slice(printClient.indexOf("export async function saveDocumentPdf")), /bridge\.saveCurrentPagePdf/);
   assert.match(printClient, /window\.print\(\)/);
   assert.match(printClient, /PRINTED_DOCUMENTS_KEY/);
   assert.match(printClient, /isCopy = previousPrintCount > 0/);
@@ -57,8 +57,8 @@ test("visible print buttons export PDFs while automatic Windows printing stays q
   assert.match(printSettings, /kitchenPrinter/);
   assert.match(printClient, /if \(!options\.purpose && !options\.fileName\)/);
   assert.match(printClient, /export async function saveDocumentPdf/);
-  assert.match(printClient, /window\\.print\\(\\)/);
-  assert.doesNotMatch(printClient.slice(printClient.indexOf("export async function saveDocumentPdf")), /bridge\\.saveCurrentPagePdf/);
+  assert.match(printClient, /window\.print\(\)/);
+  assert.doesNotMatch(printClient.slice(printClient.indexOf("export async function saveDocumentPdf")), /bridge\.saveCurrentPagePdf/);
   assert.match(preload, /saveCurrentPagePdf: \(options\) => ipcRenderer\.invoke\("rrr:print:pdf", options \|\| \{\}\)/);
   assert.match(printer, /purpose: options\.purpose \|\| options\.settings\?\.purpose \|\| "a4"/);
   assert.match(printer, /if \(hasPrintPurpose\) await preparePageForPrinting\(event\.sender, settings\)/);
