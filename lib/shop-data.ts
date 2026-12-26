@@ -2986,6 +2986,26 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           record.movementHistory = lastMovement && String(lastMovement.from || "") === previousStatus && String(lastMovement.to || "") === status
             ? movementHistory
             : [...movementHistory, { at: changedAt, from: previousStatus, to: status, action: "تغيير حالة الشحنة", reason }];
+          if (status === "مرتجع") {
+            const returnRows = relatedRows("module-04");
+            const returnId = "return-" + String(record.id || record.trackingNo || "shipment");
+            const existingReturnIndex = returnRows.findIndex((row) => String(row.id || "") === returnId || String(row.trackingNo || "") === String(record.trackingNo || ""));
+            const returnRecord = {
+              id: returnId,
+              trackingNo: String(record.trackingNo || ""),
+              merchant: String(record.merchant || ""),
+              recipient: String(record.recipient || ""),
+              receivedAt: changedAt.slice(0, 10),
+              returnedQuantity: Math.max(0, Number(record.remainingItems || 0)),
+              returnReason: String(record.returnReason || "").trim(),
+              returnFee: Math.max(0, Number(record.returnFee || 0)),
+              status: "مرتجع قيد الفحص",
+              movementHistory: [{ at: changedAt, from: "", to: "مرتجع قيد الفحص", action: "استلام مرتجع من المندوب" }]
+            };
+            system["module-04"] = existingReturnIndex >= 0
+              ? returnRows.map((row, index) => index === existingReturnIndex ? { ...row, ...returnRecord } : row)
+              : [returnRecord, ...returnRows];
+          }
         } else if (previousRecord) {
           record.statusHistory = oldHistory;
           if (!Array.isArray(record.movementHistory)) record.movementHistory = Array.isArray(previousRecord.movementHistory) ? previousRecord.movementHistory : [];
