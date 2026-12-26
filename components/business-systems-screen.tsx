@@ -1865,15 +1865,19 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
           }
         };
         await ensureAccount("2105","أمانات تحصيل الشحنات للتجار","21");
+        await ensureAccount("2106","عمولات مناديب الشحن المستحقة","21");
         const lines: Array<{account:string;note:string;debit:number;credit:number}> = [];
         if (kind === "تقفيل مندوب" && nextStatus === "تم التوريد") {
           const commission = Math.max(0, Number(row.commission || 0));
-          const requiredDeposit = Math.max(0, collection - commission);
+          const requiredDeposit = Math.max(0, collection);
           const deposited = Math.max(0, Number(row.deposited || 0));
-          if (deposited > requiredDeposit + 0.01) throw new Error("المبلغ المورد أكبر من المطلوب بعد خصم العمولة.");
+          if (deposited > requiredDeposit + 0.01) throw new Error("المبلغ المورد أكبر من إجمالي التحصيل الفعلي.");
           const shortage = Math.max(0, requiredDeposit - deposited);
-          if (deposited > 0) lines.push({account:cashCode,note:"توريد مندوب شحن "+String(row.courier || ""),debit:deposited,credit:0});
-          if (commission > 0) lines.push({account:"5101",note:"عمولة مندوب شحن "+String(row.courier || ""),debit:commission,credit:0});
+          if (deposited > 0) lines.push({account:cashCode,note:"توريد كامل تحصيلات مندوب الشحن "+String(row.courier || ""),debit:deposited,credit:0});
+          if (commission > 0) {
+            lines.push({account:"5101",note:"عمولة مندوب شحن "+String(row.courier || ""),debit:commission,credit:0});
+            lines.push({account:"2106",note:"عمولة مستحقة للمندوب "+String(row.courier || ""),debit:0,credit:commission});
+          }
           if (shortage > 0) {
             await ensureAccount("1207","عهد وعجوزات مندوبي الشحن","12");
             lines.push({account:"1207",note:"عجز مندوب شحن "+String(row.courier || ""),debit:shortage,credit:0});
