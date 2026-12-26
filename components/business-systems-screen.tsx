@@ -2075,8 +2075,8 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
         const late = shipments.filter(row => row.status !== "تم التسليم" && row.status !== "مرتجع" && row.status !== "ملغاة" && String(row.createdAt || "") < todayKey);
         const pendingMerchants = courierSettlements.filter(row => row.kind === "تسوية تاجر" && row.status !== "تم الصرف");
         const deliveredForProfit = shipments.filter(row => ["تم التسليم","تسليم جزئي"].includes(String(row.status || "")));
-        const returnedForProfit = shipments.filter(row => String(row.status || "") === "مرتجع");
-        const shippingRevenue = [...deliveredForProfit, ...returnedForProfit].reduce((sum,row) => sum + Number(row.shippingFee || 0) + (row.status === "مرتجع" ? Number(row.returnFee || 0) : 0),0);
+        const returnedForProfit = shipments.filter(row => String(row.status || "") === "مرتجع" || (String(row.status || "") === "تسليم جزئي" && Number(row.remainingItems || 0) > 0));
+        const shippingRevenue = [...deliveredForProfit.filter(row => row.status !== "تسليم جزئي"), ...returnedForProfit].reduce((sum,row) => sum + Number(row.shippingFee || 0) + (row.status === "مرتجع" || row.status === "تسليم جزئي" ? Number(row.returnFee || 0) : 0),0);
         const courierProfiles = allData.shipping?.["module-08"] || [];
         const courierCommission = deliveredForProfit.reduce((sum,row) => {
           const courier = courierProfiles.find(profile => String(profile.name || "") === String(row.courier || ""));
