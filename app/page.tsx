@@ -1052,9 +1052,6 @@ export default function HomePage() {
           const users = await db.localUsers.toArray();
           setLocalUsers(users.filter(user => user.active).sort((a,b)=>a.username.localeCompare(b.username)));
         }
-        setSnapshot(replacement);
-        setPendingCount(0);
-
         const domainKey = String(replacement.businessDomainKey || "").trim();
         const domainName = String(replacement.businessDomainName || "").trim();
         if (domainKey) {
@@ -1080,6 +1077,10 @@ export default function HomePage() {
             setAuth(nextSession);
           }
         }
+        // Publish the new snapshot only after its matching domain identity is
+        // persisted, so React never renders the new data with the old system.
+        setSnapshot(replacement);
+        setPendingCount(0);
         return true;
       }
 
@@ -1174,7 +1175,6 @@ export default function HomePage() {
             }
           }
         }
-        setSnapshot(replacement);
         const domainKey = String(replacement.businessDomainKey || "").trim();
         if (domainKey) {
           const profile = { businessDomainKey: domainKey, businessDomainName: String(replacement.businessDomainName || "") };
@@ -1189,6 +1189,8 @@ export default function HomePage() {
             setAuth(nextSession);
           }
         }
+        // Commit the visible workspace and its domain identity together.
+        setSnapshot(replacement);
         setPendingCount(await db.pending.count());
         if (!quiet) setSyncMessage("تم استلام النسخة الجديدة كاملة بعد استبدال بيانات المنشأة.");
         return true;
