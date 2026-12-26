@@ -55,7 +55,7 @@ test("visible print buttons export PDFs while automatic Windows printing stays q
   assert.match(printSettings, /a4Printer/);
   assert.match(printSettings, /labelPrinter/);
   assert.match(printSettings, /kitchenPrinter/);
-  assert.match(printClient, /if \(!options\.purpose && !options\.fileName\)/);
+  assert.match(printClient, /const previousTitle = document\.title/);
   assert.match(printClient, /export async function saveDocumentPdf/);
   assert.match(printClient, /window\.print\(\)/);
   assert.doesNotMatch(printClient.slice(printClient.indexOf("export async function saveDocumentPdf")), /bridge\.saveCurrentPagePdf/);
