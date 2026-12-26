@@ -1187,6 +1187,14 @@ test("shipping records validate courier directory, preserve zone prices and enfo
     () => saveBusiness(state, "shipping-delay-4", "shipping", "module-02", { ...state.businessSystems.shipping["module-02"][0], status: "مؤجلة", delayReason: "محاولة إضافية" }),
     /الحد الأقصى لمحاولات التوصيل/
   );
+  state = saveBusiness(state, "shipping-return", "shipping", "module-02", { ...state.businessSystems.shipping["module-02"][0], status: "مرتجع", returnReason: "رفض الاستلام" });
+  let returnRecord = state.businessSystems.shipping["module-04"].find(row => row.trackingNo === "TRK-1001");
+  assert.equal(returnRecord.status, "مرتجع قيد الفحص");
+  assert.equal(returnRecord.returnReason, "رفض الاستلام");
+  state = saveBusiness(state, "shipping-return-to-merchant", "shipping", "module-04", { ...returnRecord, status: "مرتجع للتاجر" });
+  returnRecord = state.businessSystems.shipping["module-04"].find(row => row.trackingNo === "TRK-1001");
+  state = saveBusiness(state, "shipping-return-complete", "shipping", "module-04", { ...returnRecord, status: "تمت الإعادة" });
+  assert.equal(state.businessSystems.shipping["module-04"].find(row => row.trackingNo === "TRK-1001").status, "تمت الإعادة");
 
   const secondShipment = { ...shipment, id: "shipment-2", trackingNo: "TRK-1002", courier: "", status: "جديدة" };
   state = saveBusiness(state, "shipping-second", "shipping", "module-02", secondShipment);
