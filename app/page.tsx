@@ -252,8 +252,17 @@ async function passwordDigest(password: string, salt: string) {
 
 export default function HomePage() {
   const [auth, setAuth] = useState<AuthSession | null>(null);
+  const authRef = useRef<AuthSession | null>(auth);
+  const manualSyncRef = useRef<(() => Promise<void>) | null>(null);
+  const webSnapshotHydrationRef = useRef<string>("");
   const [startupReady, setStartupReady] = useState(false);
   const [snapshot, setSnapshot] = useState<ShopSnapshot>(EMPTY_SNAPSHOT);
+  // Keep long-lived polling callbacks on the newest session without restarting
+  // their intervals whenever the license endpoint rotates a device token.
+  useEffect(() => {
+    authRef.current = auth;
+    manualSyncRef.current = manualSync;
+  });
   const currencyCode = String(snapshot.systemSettings.preferences?.baseCurrency || "EGP");
   const money = (value: number) => formatMoney(value, currencyCode);
   const homeTodayDate = (() => {
@@ -648,9 +657,9 @@ export default function HomePage() {
         status, trialEndsAt: data.trialEndsAt || null, activatedAt: data.activatedAt || null, linkStatus: data.linkStatus || null,
         checkedAt: data.checkedAt || new Date().toISOString()
       } });
-      if (platform === "web" && (status === "trial" || status === "active")) {
-        await refreshWebAccountSnapshot(session);
-      }
+      // Web-account hydration runs once per signed-in user, not on every
+      // license poll. Repeated full bootstraps overwrite the visible snapshot
+      // and compete with the incremental device-to-device receiver.
     } catch (error) {
       await applyCached();
       setLicenseMessage("");
@@ -1376,13 +1385,15 @@ export default function HomePage() {
   useEffect(() => {
     if (!auth) {
       setLicenseStatus("checking");
+      webSnapshotHydrationRef.current = "";
       return;
     }
-    // Keep the workspace available while the license is checked in the background.
-    // A server response that requires activation or blocks the device will still
-    // switch to the license gate as soon as verification completes.
-    void refreshLicense(auth);
-    const check = () => { if (navigator.onLine) void refreshLicense(auth); };
+    // Token rotation updates authRef but must not restart this timer immediately.
+    const check = () => {
+      const current = authRef.current;
+      if (current && navigator.onLine) void refreshLicense(current);
+    };
+    check();
     const interval = window.setInterval(check, 15000);
     window.addEventListener("online", check);
     window.addEventListener("focus", check);
@@ -1391,7 +1402,7 @@ export default function HomePage() {
       window.removeEventListener("online", check);
       window.removeEventListener("focus", check);
     };
-  }, [auth]);
+  }, [auth?.user?.id, Boolean(auth?.localUser), Boolean(auth?.remoteStaff)]);
 
   useEffect(() => {
     if (Boolean((window as Window & { rrrDesktop?: unknown }).rrrDesktop)) return;
@@ -1420,23 +1431,40 @@ export default function HomePage() {
   }, []);
 
   useEffect(() => {
-    if (!auth || licenseStatus === "checking" || licenseStatus === "activation_required" || licenseStatus === "blocked" || licenseStatus === "offline_unverified") return;
-    void refreshSyncMode(auth);
-    const statusPoll = window.setInterval(() => {
-      if (navigator.onLine) void refreshSyncMode(auth, true);
-    }, 15000);
-    return () => window.clearInterval(statusPoll);
-  }, [auth, licenseStatus]);
+    const session = authRef.current;
+    if (!session) {
+      webSnapshotHydrationRef.current = "";
+      return;
+    }
+    if (session.localUser || (licenseStatus !== "trial" && licenseStatus !== "active")) return;
+    const hydrationKey = String(session.user.id || session.user.username || "");
+    if (!hydrationKey || webSnapshotHydrationRef.current === hydrationKey) return;
+    webSnapshotHydrationRef.current = hydrationKey;
+    void refreshWebAccountSnapshot(session);
+  }, [auth?.user?.id, Boolean(auth?.localUser), licenseStatus]);
 
   useEffect(() => {
-    if (!auth || (licenseStatus !== "trial" && licenseStatus !== "active") || syncModeLoading) return;
+    const session = authRef.current;
+    if (!session || licenseStatus === "checking" || licenseStatus === "activation_required" || licenseStatus === "blocked" || licenseStatus === "offline_unverified") return;
+    void refreshSyncMode(session);
+    const statusPoll = window.setInterval(() => {
+      const current = authRef.current;
+      if (current && navigator.onLine) void refreshSyncMode(current, true);
+    }, 15000);
+    return () => window.clearInterval(statusPoll);
+  }, [auth?.user?.id, Boolean(auth?.localUser), Boolean(auth?.remoteStaff), licenseStatus]);
+
+  useEffect(() => {
+    const initialSession = authRef.current;
+    if (!initialSession || (licenseStatus !== "trial" && licenseStatus !== "active") || syncModeLoading) return;
     const isOwner = syncIsOwner;
 
     const runBackgroundCycle = async () => {
-      if (!navigator.onLine) return;
+      const session = authRef.current;
+      if (!session || !navigator.onLine) return;
       if (syncMode === "manual") {
         const queued = await localDb().kv.get("manualSyncRequestedAt");
-        if (queued) await manualSync();
+        if (queued) await manualSyncRef.current?.();
         return;
       }
       if (isOwner) {
@@ -1446,7 +1474,7 @@ export default function HomePage() {
         const syncedVersion = await db.kv.get("autoSnapshotSyncVersion");
         const pendingOperations = await db.pending.count();
         let staffUsersChanged = false;
-        if (auth.localUser && auth.deviceOwner) {
+        if (session.localUser && session.deviceOwner) {
           const localUsers = await db.localUsers.toArray();
           const signature = localStaffSyncSignature(localUsers);
           const previousSignature = await db.kv.get("staffUsersSyncSignature");
@@ -1454,13 +1482,13 @@ export default function HomePage() {
         }
         const snapshotChanged = !syncedVersion || Number(syncedVersion.value) !== localVersion;
         if (pendingOperations || snapshotChanged || staffUsersChanged) {
-          const sent = await uploadPendingOnly(auth, "automatic", true);
+          const sent = await uploadPendingOnly(session, "automatic", true);
           if (sent) {
-            const transferError = await requestCounterpartTransfer(auth);
+            const transferError = await requestCounterpartTransfer(session);
             if (transferError) console.warn("[sync-background] counterpart request failed:", transferError);
           }
         }
-      } else await passiveAutoCycle(auth);
+      } else await passiveAutoCycle(session);
     };
 
     const handleOnline = () => {
@@ -1492,24 +1520,26 @@ export default function HomePage() {
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
     };
-  }, [auth, syncMode, syncIntervalSeconds, syncModeLoading, syncIsOwner, licenseStatus]);
+  }, [auth?.user?.id, Boolean(auth?.localUser), Boolean(auth?.remoteStaff), syncMode, syncIntervalSeconds, syncModeLoading, syncIsOwner, licenseStatus]);
 
   useEffect(() => {
-    if (!auth || (licenseStatus !== "trial" && licenseStatus !== "active")) return;
-    const side: SyncSide = auth.localUser ? "windows" : "web";
+    const initialSession = authRef.current;
+    if (!initialSession || (licenseStatus !== "trial" && licenseStatus !== "active")) return;
     let checking = false;
     const receiveRequestedTransfer = async () => {
-      if (!navigator.onLine || checking) return;
+      const session = authRef.current;
+      if (!session || !navigator.onLine || checking) return;
       checking = true;
       try {
-        const bearer = syncBearerForSession(auth);
+        const side: SyncSide = session.localUser ? "windows" : "web";
+        const bearer = syncBearerForSession(session);
         if (!bearer) return;
         const deviceId = await getLocalClientId();
-        const headers = { Authorization: "Bearer " + bearer, "x-rrr-client-id": deviceId, ...(auth.remoteStaff ? { "x-rrr-device-id": deviceId } : {}) };
+        const headers = { Authorization: "Bearer " + bearer, "x-rrr-client-id": deviceId, ...(session.remoteStaff ? { "x-rrr-device-id": deviceId } : {}) };
         const response = await fetch(apiUrl("/api/sync/transfer"), { headers });
         const data = await response.json();
         if (!response.ok || !data.linked || !data.request || data.request.sourceSide === side) return;
-        const received = await pullRemoteOnly(auth, true);
+        const received = await pullRemoteOnly(session, true);
         if (!received) return;
         const completed = await fetch(apiUrl("/api/sync/transfer"), {
           method: "POST",
@@ -1531,7 +1561,7 @@ export default function HomePage() {
       window.clearInterval(interval);
       window.removeEventListener("online", onOnline);
     };
-  }, [auth, licenseStatus]);
+  }, [auth?.user?.id, Boolean(auth?.localUser), Boolean(auth?.remoteStaff), licenseStatus]);
 
   async function saveBusinessDomain(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -1976,7 +2006,6 @@ export default function HomePage() {
       setManualSyncBusy(false);
     }
   }
-
   async function logout() {
     if (!auth?.pendingRegistration) await localDb().kv.delete("auth");
     const activeLocalUsers = await localDb().localUsers.filter((user) => user.active).toArray();
