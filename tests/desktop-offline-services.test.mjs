@@ -101,7 +101,7 @@ test("Windows release workflow builds and smoke-tests the standalone portable ap
   const desktop = JSON.parse(read("desktop/package.json"));
   const workflow = read(".github/workflows/desktop-release.yml");
   const desktopBuild = read("desktop/build-app.mjs");
-  assert.match(desktopBuild, /"layout-fixes\\.css"/);
+  assert.ok(desktopBuild.includes('"layout-fixes.css"'));
   assert.ok(desktop.build.extraResources.some((item) => item.from === "app-bundle"));
   assert.ok(desktop.build.extraResources.some((item) => item.from === "raw-print.ps1"));
   assert.match(workflow, /Build standalone Windows portable executable/);
