@@ -150,11 +150,20 @@ test("sales invoices always use the generic customer label regardless of busines
 });
 
 test("invoice print button uses the native print dialog on web and Windows", () => {
-  assert.match(invoiceUi, /await saveDocumentPdf\\(\\{ purpose: "a4", fileName: "فاتورة-" \\+ printDocId \\+ "\\.pdf" \\}\\)/);
-  assert.match(read("lib/desktop-print.ts"), /window\\.print\\(\\)/);
-  assert.doesNotMatch(read("lib/desktop-print.ts"), /bridge\\.saveCurrentPagePdf/);
-  assert.doesNotMatch(invoiceUi, /printDocument\\("a4"/);
+  assert.ok(invoiceUi.includes('await saveDocumentPdf({ purpose: "a4", fileName: "فاتورة-" + printDocId + ".pdf" })'));
+  const printModule = read("lib/desktop-print.ts");
+  assert.ok(printModule.includes("window.print()"));
+  assert.ok(!printModule.includes("bridge.saveCurrentPagePdf"));
+  assert.doesNotMatch(invoiceUi, /printDocument\("a4"/);
 });
+
+test("invoice PDF export replaces unsafe cloned canvases and blocks pseudo-element image resources", () => {
+  assert.ok(pdfBuilder.includes('canvas.toDataURL("image/png")'));
+  assert.ok(pdfBuilder.includes("canvas.replaceWith(image)"));
+  assert.ok(pdfBuilder.includes("canvas.remove()"));
+  assert.ok(pdfBuilder.includes("pseudoSafetyStyle"));
+  assert.ok(pdfBuilder.includes("*::before,*::after{background-image:none!important"));
+});;
 
 test("invoice PDF export replaces unsafe cloned canvases and blocks pseudo-element image resources", () => {
   assert.match(pdfBuilder, /canvas\\.toDataURL\\("image\\/png"\\)/);
