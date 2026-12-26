@@ -472,7 +472,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
       "module-04": { merchant:["module-06","name"] },
       "module-05": { merchant:["module-06","name"], courier:["module-08","name"] },
       "module-10": { merchant:["module-06","name"], region:["module-07","name"] },
-      "module-11": { trackingNo:["module-02","trackingNo"], merchant:["module-06","name"], assignedTo:["module-08","name"] }
+      "module-11": { trackingNo:["module-02","trackingNo"], merchant:["module-06","name"] }
     },
     "custom-bookings": {
       "module-06": { customer:["module-03","name"], service:["module-05","name"], resource:["module-04","name"], subscriptionId:["module-11","subscriptionNo"] },
