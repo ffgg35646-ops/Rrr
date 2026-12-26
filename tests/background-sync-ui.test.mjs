@@ -1,0 +1,56 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
+const page = readFileSync(path.resolve(import.meta.dirname, "../app/page.tsx"), "utf8");
+
+function section(startMarker, endMarker, startAt = 0) {
+  const start = page.indexOf(startMarker, startAt);
+  assert.notEqual(start, -1, "Missing source marker: " + startMarker);
+  const end = page.indexOf(endMarker, start + startMarker.length);
+  assert.notEqual(end, -1, "Missing end marker: " + endMarker);
+  return page.slice(start, end);
+}
+
+test("background pulls never navigate away from the page the user is viewing", () => {
+  const pull = section("  async function pullRemoteOnly", "  async function passiveAutoCycle");
+  assert.doesNotMatch(pull, /setActivePage\\s*\\(/);
+  assert.doesNotMatch(pull, /const landing\\s*=/);
+  assert.match(pull, /identityChanged/);
+});
+
+test("idle incremental sync advances its cursor without refreshing the visible snapshot", () => {
+  const pull = section("  async function pullRemoteOnly", "  async function passiveAutoCycle");
+  const idleCheck = pull.indexOf("if (!remoteOperations.length)");
+  const visibleSnapshotUpdate = pull.indexOf("setSnapshot(next)", idleCheck);
+  assert.notEqual(idleCheck, -1);
+  assert.notEqual(visibleSnapshotUpdate, -1);
+  assert.match(pull.slice(idleCheck, visibleSnapshotUpdate), /return true/);
+  assert.match(pull, /const remoteOperations = events.filter/);
+});
+
+test("background sync preserves the same local-user state when remote staff have not changed", () => {
+  const pull = section("  async function pullRemoteOnly", "  async function passiveAutoCycle");
+  assert.match(
+    pull,
+    /setLocalUsers\\(current => JSON\\.stringify\\(current\\) === JSON\\.stringify\\(refreshedLocalUsers\\) \\? current : refreshedLocalUsers\\)/
+  );
+});
+
+test("periodic background pulls and requested transfers are silent in the foreground UI", () => {
+  const passive = section("  async function passiveAutoCycle", "  useEffect(() => {");
+  assert.match(passive, /pullRemoteOnly\\(session, true\\)/);
+
+  const transfer = section("const receiveRequestedTransfer", "  async function saveBusinessDomain");
+  assert.match(transfer, /pullRemoteOnly\\(auth, true\\)/);
+  assert.doesNotMatch(transfer, /setSyncMessage\\s*\\(/);
+});
+
+test("automatic background uploads do not publish progress or errors into the visible sync screen", () => {
+  const runBackground = section("const runBackgroundCycle = async", "const handleOnline");
+  assert.match(runBackground, /uploadPendingOnly\\(auth, "automatic", true\\)/);
+  assert.doesNotMatch(runBackground, /setSyncMessage\\s*\\(/);
+  assert.match(page, /async function uploadPendingOnly\\([\\s\\S]*?quiet = false/);
+  assert.match(page, /if \\(!quiet\\) setSyncMessage\\(friendlyError\\(error, "تعذر إرسال العمليات المحلية."\\)\\)/);
+});
