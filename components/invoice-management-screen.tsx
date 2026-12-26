@@ -3,7 +3,6 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode, type ButtonHTMLAttributes } from "react";
 import { formatMoney, getItemStock, getBranchProductList, getBranchPartnerList, isItemAvailableInBranch, isPartyAvailableInBranch, type InvoiceDoc, type InvoiceDraft, type InvoiceLine, type PaymentPart, type ShopItem, type ShopSnapshot, type CostCenterAllocation } from "@/lib/shop-data";
 import { getPrintProfile, saveDocumentPdf } from "@/lib/desktop-print";
-import { createInvoicePdf } from "@/lib/invoice-pdf";
 import { getUserFacingError } from "@/lib/user-facing-error";
 import { parseScaleBarcode } from "@/lib/barcode";
 import CustomFieldsEditor from "@/components/custom-fields-editor";
@@ -1075,15 +1074,6 @@ export default function InvoiceManagementScreen(props: Props) {
     void (async () => {
       try {
         const party = partyOf(sharePdfDoc);
-        const pdfElement = document.querySelector<HTMLElement>(".rrr-invoice-share-pdf-host .rrr-invoice-print-document");
-        if (!pdfElement) throw new Error("تعذر تجهيز قالب الفاتورة للمشاركة.");
-        const pdfBlob = await createInvoicePdf(pdfElement);
-        const pdfBytes = new Uint8Array(await pdfBlob.arrayBuffer());
-        let binary = "";
-        for (let offset = 0; offset < pdfBytes.length; offset += 0x8000) {
-          binary += String.fromCharCode(...pdfBytes.subarray(offset, offset + 0x8000));
-        }
-        const pdfBase64 = btoa(binary);
         const apiPath = "/api/invoice/share";
         const apiUrl = window.location.protocol === "http:" || window.location.protocol === "https:"
           ? apiPath
@@ -1093,8 +1083,6 @@ export default function InvoiceManagementScreen(props: Props) {
           headers: { "Content-Type": "application/json", Authorization: "Bearer " + accessToken },
           body: JSON.stringify({
             invoiceId: sharePdfDoc.id,
-            pdfBase64,
-            fileName: "فاتورة-" + (sharePdfDoc.code || sharePdfDoc.id) + ".pdf",
             invoice: {
               id: sharePdfDoc.id, name: sharePdfDoc.name, code: sharePdfDoc.code,
               date: sharePdfDoc.date, total: sharePdfDoc.total, disc: sharePdfDoc.disc,
@@ -1691,7 +1679,6 @@ export default function InvoiceManagementScreen(props: Props) {
     </Modal>}
 
     {printDoc && <div className="rrr-invoice-print-host">{renderPrintDocument(printDoc)}</div>}
-    {sharePdfDoc && <div className="rrr-invoice-share-pdf-host" aria-hidden="true" data-share-invoice-id={sharePdfDoc.id}>{renderPrintDocument(sharePdfDoc, true)}</div>}
 
   </div>;
 }

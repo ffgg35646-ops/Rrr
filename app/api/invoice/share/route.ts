@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { Binary, ObjectId } from "mongodb";
+import { ObjectId } from "mongodb";
 import { NextResponse } from "next/server";
 import { bearerToken, verifySession } from "@/lib/auth";
 import { getActiveDevice } from "@/lib/device-sync-auth";
@@ -8,15 +8,12 @@ import { getDb } from "@/lib/mongodb";
 export const runtime = "nodejs";
 
 const SHARE_TTL_DAYS = 30;
-const MAX_SHARED_PDF_BYTES = 12 * 1024 * 1024;
 const INVOICE_NAMES = new Set(["المبيعات", "المشتريات", "مرتجع مبيعات", "مرتجع مشتريات"]);
 
 export async function POST(request: Request) {
   try {
     const body = await request.json().catch(() => null) as {
       invoiceId?: string;
-      pdfBase64?: string;
-      fileName?: string;
       invoice?: {
         id?: string; name?: string; code?: string; date?: string; total?: number; disc?: number;
         partyId?: string; partyName?: string; storeName?: string; currencyCode?: string; branchId?: string; deletedAt?: string | null;
@@ -76,15 +73,6 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "بيانات الفاتورة غير صالحة للمشاركة." }, { status: 400 });
     }
 
-    const pdfBase64 = String(body.pdfBase64 || "");
-    if (!pdfBase64 || pdfBase64.length > Math.ceil(MAX_SHARED_PDF_BYTES * 4 / 3) + 8 || !/^[A-Za-z0-9+/]+={0,2}$/.test(pdfBase64)) {
-      return NextResponse.json({ error: "ملف PDF غير موجود أو حجمه أكبر من الحد المسموح." }, { status: 400 });
-    }
-    const pdfBytes = Buffer.from(pdfBase64, "base64");
-    if (!pdfBytes.byteLength || pdfBytes.byteLength > MAX_SHARED_PDF_BYTES || pdfBytes.subarray(0, 5).toString("ascii") !== "%PDF-") {
-      return NextResponse.json({ error: "ملف PDF غير صالح أو حجمه أكبر من 12 ميجابايت." }, { status: 400 });
-    }
-
     const branchId = String(invoice.branchId || "");
     const userBranchId = String(user.branchId || "");
     if (!privileged && (!userBranchId || userBranchId !== branchId)) {
@@ -113,12 +101,11 @@ export async function POST(request: Request) {
       total: Number(invoice.total || 0),
       discount: Number(invoice.disc || 0),
       customer: String(body.invoice.partyName || party?.n || "عميل نقدي"),
-      currencyCode, lines, pdf: new Binary(pdfBytes),
-      fileName: String(body.fileName || ("invoice-" + code + ".pdf")).replaceAll(String.fromCharCode(13), "_").replaceAll(String.fromCharCode(10), "_").replaceAll('"', "_").slice(0, 180),
+      currencyCode, lines,
       createdAt: new Date(), expiresAt
     });
 
-    const url = new URL("/api/invoice/" + token + "/pdf", request.url).toString();
+    const url = new URL("/invoice/" + token, request.url).toString();
     return NextResponse.json({ url, expiresAt: expiresAt.toISOString() }, {
       headers: { "Cache-Control": "no-store" }
     });
