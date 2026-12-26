@@ -995,7 +995,8 @@ export default function HomePage() {
               });
             }
           });
-          setLocalUsers((await db.localUsers.toArray()).filter(user => user.active).sort((a,b)=>a.username.localeCompare(b.username)));
+          const refreshedLocalUsers = (await db.localUsers.toArray()).filter(user => user.active).sort((a,b)=>a.username.localeCompare(b.username));
+          setLocalUsers(current => JSON.stringify(current) === JSON.stringify(refreshedLocalUsers) ? current : refreshedLocalUsers);
         }
         let counterpartReplacedSnapshot = typeof cursorCheck?.value !== "number";
         if (typeof cursorCheck?.value === "number") {
@@ -1168,7 +1169,8 @@ export default function HomePage() {
               const cleanUser = clearBusinessIdentity({ ...localUser });
               cleanUser.updatedAt = new Date().toISOString();
               await db.localUsers.put(cleanUser);
-              setLocalUsers((await db.localUsers.toArray()).filter(user => user.active).sort((a,b)=>a.username.localeCompare(b.username)));
+              const refreshedLocalUsers = (await db.localUsers.toArray()).filter(user => user.active).sort((a,b)=>a.username.localeCompare(b.username));
+          setLocalUsers(current => JSON.stringify(current) === JSON.stringify(refreshedLocalUsers) ? current : refreshedLocalUsers);
             }
           }
         }
