@@ -2921,7 +2921,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           "جاهزة للتوزيع": ["مع المندوب", "في المخزن"],
           "مع المندوب": ["تم التسليم", "تسليم جزئي", "مؤجلة", "مرتجع"],
           "تسليم جزئي": ["تم التسليم", "مؤجلة", "مرتجع"],
-          "مؤجلة": ["مع المندوب", "مرتجع"],
+          "مؤجلة": ["في المخزن", "مرتجع"],
           "تم التسليم": [],
           "مرتجع": [],
           "ملغاة": []
@@ -2935,6 +2935,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (previousRecord && status === "مؤجلة" && status !== previousStatus) {
           if (attempts >= 3) throw new Error("وصلت الشحنة إلى الحد الأقصى لمحاولات التوصيل (3 محاولات). يجب إرجاعها للتاجر.");
           if (!String(record.delayReason || "").trim()) throw new Error("سبب التأجيل مطلوب قبل إعادة جدولة الشحنة.");
+          if (!validDate(record.nextAttemptDate)) throw new Error("حدد موعد إعادة المحاولة قبل تأجيل الشحنة.");
           record.attempts = attempts + 1;
         }
         if (status === "مرتجع" && !String(record.returnReason || "").trim()) {
