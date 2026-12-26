@@ -2953,6 +2953,10 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
             throw new Error("التسليم الجزئي يتطلب تسجيل الكمية المسلمة والكمية المتبقية.");
           }
         }
+        if (["تم التسليم","تسليم جزئي"].includes(status)) {
+          if (!String(record.deliveryProof || "").trim()) throw new Error("كود أو وصف إثبات التسليم مطلوب.");
+          if (!String(record.deliveredAt || "").trim()) record.deliveredAt = nowIso().slice(0, 16);
+        }
         const courierName = String(record.courier || "").trim();
         const courier = relatedRows("module-08").find((row) => String(row.name || "").trim() === courierName && String(row.status || "نشط") === "نشط");
         if (courierName && !courier) throw new Error("اختر مندوبًا مسجلًا ونشطًا من دليل المناديب.");
