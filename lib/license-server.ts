@@ -8,12 +8,17 @@ export const LICENSE_SERVER_BASE_URL =
     .trim()
     .replace(/\/+$/, "");
 
-export function licenseApiUrl(path: "/api/license/check" | "/api/license/redeem") {
-  if (typeof window !== "undefined" && (window.location.protocol === "http:" || window.location.protocol === "https:")) {
+export function apiUrl(path: `/api/${string}`) {
+  if (typeof window !== "undefined" &&
+      (window.location.protocol === "http:" || window.location.protocol === "https:")) {
     return path;
   }
   if (!LICENSE_SERVER_BASE_URL || LICENSE_SERVER_BASE_URL.includes("YOUR-LICENSE-SERVER-DOMAIN")) {
-    throw new Error("اتصال التراخيص لم يُجهّز بعد. أضف رابط خادم التراخيص في lib/license-server.ts ثم أعد بناء البرنامج.");
+    throw new Error("اتصال خدمات الموقع لم يُجهّز بعد. أضف رابط خادم الموقع في lib/license-server.ts ثم أعد بناء البرنامج.");
   }
   return LICENSE_SERVER_BASE_URL + path;
+}
+
+export function licenseApiUrl(path: "/api/license/check" | "/api/license/redeem") {
+  return apiUrl(path);
 }

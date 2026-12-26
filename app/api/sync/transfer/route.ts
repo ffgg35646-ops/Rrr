@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { withDesktopCors, desktopCorsOptions } from "@/lib/desktop-cors";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { bearerToken, verifySession } from "@/lib/auth";
@@ -79,7 +80,7 @@ async function activeLink(db: Awaited<ReturnType<typeof getDb>>, accountId: stri
   });
 }
 
-export async function GET(request: Request) {
+async function gettransfer(request: Request) {
   try {
     const who = await identity(request);
     if (!who) return NextResponse.json({ error: "سجل الدخول أو اربط الجهاز أولًا." }, { status: 401 });
@@ -103,7 +104,7 @@ export async function GET(request: Request) {
   }
 }
 
-export async function POST(request: Request) {
+async function posttransfer(request: Request) {
   try {
     const who = await identity(request);
     if (!who) return NextResponse.json({ error: "سجل الدخول أو اربط الجهاز أولًا." }, { status: 401 });
@@ -137,3 +138,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "تعذر إنشاء طلب التحديث حاليًا، يمكنك المحاولة لاحقًا." }, { status: 503 });
   }
 }
+
+
+export const GET = withDesktopCors(gettransfer);
+export const POST = withDesktopCors(posttransfer);
+export function OPTIONS(request: Request) { return desktopCorsOptions(request); }

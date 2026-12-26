@@ -27,7 +27,7 @@ test("staff sync transfers only salted password hashes, never plaintext password
 test("Windows uploads local staff credentials and downloads online staff credentials", () => {
   assert.match(page, /mode: "replace", snapshot: outgoing/);
   assert.match(page, /staffUsers \? \{ staffUsers \} : \{\}/);
-  assert.match(page, /fetch\("\/api\/staff-users\/sync", \{ headers: syncHeaders \}\)/);
+  assert.match(page, /fetch\(apiUrl\("\/api\/staff-users\/sync"\), \{ headers: syncHeaders \}\)/);
   assert.match(page, /db\.localUsers\.put\(\{/);
   assert.match(page, /remoteUsername: ""/);
 });

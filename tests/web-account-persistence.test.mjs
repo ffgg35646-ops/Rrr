@@ -16,7 +16,7 @@ test("web account-save writes are tenant-authenticated and independent from Wind
 test("new web browsers can detect whether the tenant already has a cloud snapshot", () => {
   assert.match(route, /const hasCloudActivity = Number\(state\?\.version \|\| 1\) > 1/);
   assert.match(route, /hasCloudActivity,/);
-  assert.match(page, /fetch\("\/api\/sync\?bootstrap=1"/);
+  assert.match(page, /fetch\(apiUrl\("\/api\/sync\?bootstrap=1"\)/);
   assert.match(page, /if \(canReplaceTenantSnapshot\(session\) && !cloud\.hasCloudActivity && local && hasBusinessSnapshotContent\(local\)\)/);
 });
 

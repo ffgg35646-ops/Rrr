@@ -196,3 +196,74 @@ test("Windows icon generator creates a valid multi-size 32-bit BGRA ICO for NSIS
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+
+test("Windows desktop API calls use the hosted web origin while browsers stay same-origin", async () => {
+  const { apiUrl } = await import("../lib/license-server.ts");
+  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+  try {
+    Object.defineProperty(globalThis, "window", {
+      configurable: true,
+      value: { location: { protocol: "rrr:" } }
+    });
+    assert.equal(apiUrl("/api/sync"), "https://rrr-opal-eight.vercel.app/api/sync");
+    assert.equal(apiUrl("/api/sync/transfer"), "https://rrr-opal-eight.vercel.app/api/sync/transfer");
+    Object.defineProperty(globalThis, "window", {
+      configurable: true,
+      value: { location: { protocol: "https:" } }
+    });
+    assert.equal(apiUrl("/api/sync"), "/api/sync");
+  } finally {
+    if (previousWindow) Object.defineProperty(globalThis, "window", previousWindow);
+    else delete globalThis.window;
+  }
+});
+
+test("desktop sync CORS allows only the local RRR origin and required authenticated headers", async () => {
+  const { withDesktopCors } = await import("../lib/desktop-cors.ts");
+  const handler = withDesktopCors(async () => new Response("ok"));
+  const request = new Request("https://rrr-opal-eight.vercel.app/api/sync", {
+    method: "OPTIONS",
+    headers: {
+      Origin: "rrr://app",
+      "Access-Control-Request-Method": "POST",
+      "Access-Control-Request-Headers": "authorization,content-type,x-rrr-client-id,x-rrr-sync-purpose"
+    }
+  });
+  const response = await handler(request);
+  assert.equal(response.status, 204);
+  assert.equal(response.headers.get("Access-Control-Allow-Origin"), "rrr://app");
+  const allowed = String(response.headers.get("Access-Control-Allow-Headers") || "").toLowerCase();
+  for (const header of ["authorization","content-type","x-rrr-client-id","x-rrr-device-id","x-rrr-sync-purpose"]) {
+    assert.ok(allowed.includes(header), "Missing CORS header: " + header);
+  }
+
+  const browser = await handler(new Request("https://rrr-opal-eight.vercel.app/api/sync", {
+    headers: { Origin: "https://rrr-opal-eight.vercel.app" }
+  }));
+  assert.equal(browser.headers.get("Access-Control-Allow-Origin"), null);
+});
+
+test("Windows synchronization routes expose desktop CORS preflight and wrap success and error responses", () => {
+  for (const file of [
+    "app/api/sync/route.ts",
+    "app/api/sync/transfer/route.ts",
+    "app/api/sync/mode/route.ts",
+    "app/api/staff-users/sync/route.ts",
+    "app/api/auth/login/route.ts"
+  ]) {
+    const source = read(file);
+    assert.match(source, /withDesktopCors/);
+    assert.match(source, /desktopCorsOptions/);
+    assert.match(source, /export function OPTIONS/);
+  }
+});
+
+test("Windows sync transport no longer sends API requests to the local rrr://app file protocol", () => {
+  const page = read("app/page.tsx");
+  assert.match(page, /fetch\(apiUrl\("\/api\/sync/);
+  assert.match(page, /fetch\(apiUrl\("\/api\/sync\/transfer/);
+  assert.match(page, /fetch\(apiUrl\("\/api\/sync\/mode/);
+  assert.match(page, /fetch\(apiUrl\("\/api\/staff-users\/sync/);
+  assert.doesNotMatch(page, /fetch\(["'`]\/api\//);
+});
