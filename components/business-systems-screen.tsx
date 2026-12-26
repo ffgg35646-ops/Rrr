@@ -1857,7 +1857,9 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
           if (deliveredItems <= 0 || remainingItems <= 0 || collectedAmount < 0 || collectedAmount > Number(row.collectionAmount || 0) || !proof?.trim()) throw new Error("أدخل كميات ومبلغ تحصيل صحيحين وكود إثبات للتسليم الجزئي.");
           Object.assign(actionPatch, { deliveredItems, remainingItems, collectedAmount, deliveryProof: proof.trim() });
         } else if (nextStatus === "تم التسليم") {
-          const collectedAmount = Number(window.prompt("المبلغ المحصل فعليًا من المستلم:", String(row.collectedAmount ?? row.collectionAmount ?? 0)) || 0);
+          const collectedInput = window.prompt("المبلغ المحصل فعليًا من المستلم:", String(row.collectedAmount ?? row.collectionAmount ?? 0));
+          if (collectedInput === null) throw new Error("تم إلغاء تأكيد التسليم.");
+          const collectedAmount = Number(collectedInput);
           const proof = window.prompt("أدخل كود تأكيد التسليم أو وصف الإثبات:", String(row.deliveryProof || ""));
           if (!Number.isFinite(collectedAmount) || collectedAmount < 0 || collectedAmount > Number(row.collectionAmount || 0) || !proof?.trim()) throw new Error("أدخل مبلغ التحصيل الفعلي وكود إثبات التسليم بشكل صحيح.");
           Object.assign(actionPatch, { collectedAmount, deliveryProof: proof.trim() });
