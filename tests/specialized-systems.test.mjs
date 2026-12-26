@@ -1176,7 +1176,9 @@ test("shipping records validate courier directory, preserve zone prices and enfo
   state = saveBusiness(state, "shipping-delay-1", "shipping", "module-02", { ...state.businessSystems.shipping["module-02"][0], status: "مؤجلة", delayReason: "المستلم غير متاح", nextAttemptDate: "2026-12-15" });
   saved = state.businessSystems.shipping["module-02"][0];
   assert.equal(saved.attempts, 1);
+  assert.equal(saved.nextAttemptDate, "2026-12-15");
   assert.equal(saved.statusHistory.at(-1).reason, "المستلم غير متاح");
+  assert.equal(state.businessSystems.shipping["module-04"].find(row => row.trackingNo === "TRK-1001").status, "مستلمة بالمخزن");
 
   for (let attempt = 2; attempt <= 3; attempt += 1) {
     state = saveBusiness(state, "shipping-retry-warehouse-" + attempt, "shipping", "module-02", { ...state.businessSystems.shipping["module-02"][0], status: "في المخزن" });
