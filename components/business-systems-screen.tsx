@@ -318,6 +318,8 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
   const invoiceCompanyPhone = String(invoiceGeneralSettings.phone || "").trim();
   const invoiceCompanyTaxNumber = String(invoiceGeneralSettings.taxNumber || "").trim();
   const invoiceCompanyRegistration = String(invoiceGeneralSettings.businessRegistrationNumber || "").trim();
+  const shippingNavigationModules: Record<string, string> = { "المناديب": "module-08" };
+  const shippingSystemAliases: Record<string, string> = { "المناديب": "shipping" };
   const bookingNavigationModules: Record<string, string> = {
     "الحجوزات": "module-01",
     "مواعيد الحجوزات": "module-06",
@@ -346,7 +348,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
   const bookingNavigationSystemKey = activeBookingDomain === "playgrounds" ? "playgrounds" : "custom-bookings";
   const selected = (page === "الحجوزات" && activeBookingDomain === "playgrounds" ? systems.find((system) => system.key === "playgrounds") : undefined)
     || systems.find((system) => system.name === page)
-    || systems.find((system) => system.key === (bookingSystemAliases[page] || (bookingNavigationModules[page] ? bookingNavigationSystemKey : "")));
+    || systems.find((system) => system.key === (shippingSystemAliases[page] || bookingSystemAliases[page] || (shippingNavigationModules[page] ? "shipping" : bookingNavigationModules[page] ? bookingNavigationSystemKey : "")));
   const selectedSystemKey = selected?.key || "";
   const isBookingSystem = selectedSystemKey === "custom-bookings" || selectedSystemKey === "playgrounds";
   const isRealEstateViewing = isBookingSystem && activeBookingDomain === "real-estate";
@@ -434,7 +436,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
   const [cashierDiscountLimit, setCashierDiscountLimit] = useState(String(snapshot.systemSettings.preferences?.cashierDiscountLimitPercent ?? 10));
   const [adminCommerceTab, setAdminCommerceTab] = useState<"shipping" | "offers">("offers");
   useEffect(() => {
-    setActiveModule(selectedSystemKey ? (bookingNavigationModules[page] || "module-01") : "");
+    setActiveModule(selectedSystemKey ? (bookingNavigationModules[page] || shippingNavigationModules[page] || "module-01") : "");
     setEditing(null); setForm({}); setRecordFormOpen(false); setQuery(""); setOrderLines([]); setAdminCommerceTab("offers");
   }, [selectedSystemKey, activeBookingDomain, page]);
   const allData = snapshot.businessSystems && typeof snapshot.businessSystems === "object"
