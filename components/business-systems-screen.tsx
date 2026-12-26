@@ -2496,7 +2496,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
       </form></ErpModal>}
       <div className="erp-table-wrap"><table className="erp-table"><thead><tr>{scopedVisibleFields.map((field) => <th key={field.key}>{textOverrides[String(field.label)] || String(field.label)}</th>)}<th>الإجراءات</th></tr></thead><tbody>{filteredRows.length ? filteredRows.map((row) => { const relatedBookingInvoice = isBookingSystem && activeModuleDef.key === "module-06" ? findBookingInvoice(row) : undefined; return <tr key={row.id}>{scopedVisibleFields.map((field) => <td key={field.key}>{String(row[field.key] ?? "—")}</td>)}<td>{selectedSystemKey === "shipping" && activeModuleDef.key === "module-02" && isShippingCourier && <>
         <a className="erp-action secondary" href={`tel:${String(row.recipientPhone || "").replace(/[^0-9+]/g, "")}`}>اتصال</a>
-        <a className="erp-action secondary" href={`https://wa.me/${String(row.recipientPhone || "").replace(/\\D/g, "").replace(/^0/, "20")}`} target="_blank" rel="noreferrer">واتساب</a>
+        <a className="erp-action secondary" href={`https://wa.me/${String(row.recipientPhone || "").replace(/\D/g, "").replace(/^0/, "20")}`} target="_blank" rel="noreferrer">واتساب</a>
         <a className="erp-action secondary" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([row.recipientAddress,row.region,row.city,row.governorate].filter(Boolean).join(", "))}`} target="_blank" rel="noreferrer">الخريطة</a>
       </>}
       {isBookingSystem && activeModuleDef.key === "module-06" && <>
