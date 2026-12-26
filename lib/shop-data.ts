@@ -2876,6 +2876,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         "restaurant:module-03": { fields:["itemCode"], message:"كود الصنف مسجل بالفعل في قائمة الطعام." },
         "restaurant:module-08": { fields:["itemCode"], message:"كود الخامة/الصنف موجود بالفعل في المخزون." },
         "shipping:module-02": { fields:["trackingNo"], message:"رقم التتبع مستخدم بالفعل." },
+        "shipping:module-03": { fields:["deliverySheetNo"], message:"رقم كشف التوزيع مستخدم بالفعل." },
+        "shipping:module-05": { fields:["settlementNo"], message:"رقم التسوية مستخدم بالفعل." },
         "shipping:module-06": { fields:["merchantCode"], message:"كود التاجر مستخدم بالفعل." },
         "shipping:module-07": { fields:["regionCode"], message:"كود المنطقة مستخدم بالفعل." },
         "shipping:module-08": { fields:["courierCode"], message:"كود المندوب مستخدم بالفعل." },
@@ -3082,6 +3084,10 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           const rate = Number(courier.commissionRate || 0);
           const commission = String(courier.commissionType) === "نسبة من رسوم الشحن" ? fees * rate / 100 : rate * shipments.length;
           const requiredDeposit = Math.max(0, collected);
+          const deposited = Number(record.deposited || 0);
+          if (!Number.isFinite(deposited) || deposited < 0 || deposited > requiredDeposit + 0.01) {
+            throw new Error("قيمة توريد المندوب يجب أن تكون بين صفر وإجمالي التحصيل الفعلي.");
+          }
           Object.assign(record, {
             deliveredCount: shipments.length,
             collectionTotal: Math.round(collected * 100) / 100,
