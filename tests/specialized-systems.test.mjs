@@ -1127,7 +1127,7 @@ test("shipping records validate courier directory, preserve zone prices and enfo
   let state = createDefaultSnapshot();
   state.businessSystems = { shipping: { "module-02": [], "module-06": [], "module-07": [], "module-08": [] } };
   state = saveBusiness(state, "shipping-merchant", "shipping", "module-06", {
-    id: "merchant-1", merchantCode: "M-1", name: "تاجر تجريبي", phone: "01000000000",
+    id: "merchant-1", merchantCode: "M-1", name: "تاجر تجريبي", phone: "01000000000", portalUsername: "merchant1",
     settlementCycle: "أسبوعي", status: "نشط"
   });
   state = saveBusiness(state, "shipping-region", "shipping", "module-07", {
@@ -1135,7 +1135,7 @@ test("shipping records validate courier directory, preserve zone prices and enfo
     shippingFee: 20, baseWeight: 1, extraWeightFee: 5, returnFee: 10, status: "نشطة"
   });
   state = saveBusiness(state, "shipping-courier", "shipping", "module-08", {
-    id: "courier-1", courierCode: "C-1", name: "مندوب أحمد", phone: "01100000000",
+    id: "courier-1", courierCode: "C-1", name: "مندوب أحمد", phone: "01100000000", portalUsername: "courier1",
     commissionType: "مبلغ ثابت للشحنة", commissionRate: 5, status: "نشط"
   });
   const shipment = {
@@ -1150,6 +1150,8 @@ test("shipping records validate courier directory, preserve zone prices and enfo
   assert.equal(saved.shippingFee, 30);
   assert.equal(saved.returnFee, 10);
   assert.equal(saved.statusHistory[0].to, "جديدة");
+  assert.equal(saved.courierUsername, "courier1");
+  assert.equal(saved.merchantUsername, "merchant1");
 
   assert.throws(
     () => saveBusiness(state, "shipping-skip", "shipping", "module-02", { ...saved, status: "مع المندوب" }),
@@ -1173,6 +1175,19 @@ test("shipping records validate courier directory, preserve zone prices and enfo
     () => saveBusiness(state, "shipping-delay-4", "shipping", "module-02", { ...state.businessSystems.shipping["module-02"][0], status: "مؤجلة", delayReason: "محاولة إضافية" }),
     /الحد الأقصى لمحاولات التوصيل/
   );
+
+  const secondShipment = { ...shipment, id: "shipment-2", trackingNo: "TRK-1002", courier: "", status: "جديدة" };
+  state = saveBusiness(state, "shipping-second", "shipping", "module-02", secondShipment);
+  state = saveBusiness(state, "shipping-second-warehouse", "shipping", "module-02", { ...state.businessSystems.shipping["module-02"].find(row => row.id === "shipment-2"), status: "في المخزن" });
+  state = saveBusiness(state, "shipping-second-ready", "shipping", "module-02", { ...state.businessSystems.shipping["module-02"].find(row => row.id === "shipment-2"), status: "جاهزة للتوزيع" });
+  state = saveBusiness(state, "shipping-dispatch", "shipping", "module-03", {
+    id: "dispatch-1", region: "مدينة نصر", courier: "مندوب أحمد", trackingNo: "TRK-1002",
+    shipmentCount: 1, assignedAt: "2026-12-14", deliverySheetNo: "D-1", status: "تم التوزيع"
+  });
+  const dispatched = state.businessSystems.shipping["module-02"].find(row => row.id === "shipment-2");
+  assert.equal(dispatched.status, "مع المندوب");
+  assert.equal(dispatched.courier, "مندوب أحمد");
+  assert.equal(dispatched.courierUsername, "courier1");
 });
 
 test("shipping settlements keep the courier deposit at full COD and calculate the merchant net separately", () => {
