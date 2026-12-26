@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { withDesktopCors, desktopCorsOptions } from "@/lib/desktop-cors";
 import { readSyncRequestBody, bsonDocumentByteLength, shouldRejectSnapshotGrowth, SYNC_SNAPSHOT_TOO_LARGE_MESSAGE, SyncRequestBodyTooLargeError, SYNC_REQUEST_MAX_BYTES, SYNC_REQUEST_WARNING_BYTES } from "@/lib/sync-request-body";
 import { ObjectId, type Document } from "mongodb";
 import { getDb, getMongoClient } from "@/lib/mongodb";
@@ -231,7 +232,7 @@ async function readSnapshot(storeId: string, legacyOwner = false): Promise<ShopS
   return snapshot;
 }
 
-export async function GET(request: Request) {
+async function getsync(request: Request) {
   try {
     const identity = await authorized(request);
     if (!identity) {
@@ -376,7 +377,7 @@ export async function GET(request: Request) {
   }
 }
 
-export async function POST(request: Request) {
+async function postsync(request: Request) {
   try {
     const identity = await authorized(request);
     if (!identity) {
@@ -1131,3 +1132,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "تعذر إتمام العملية الآن، يمكنك المحاولة لاحقًا." }, { status: 503 });
   }
 }
+
+
+export const GET = withDesktopCors(getsync);
+export const POST = withDesktopCors(postsync);
+export function OPTIONS(request: Request) { return desktopCorsOptions(request); }
