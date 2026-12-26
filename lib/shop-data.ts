@@ -2811,6 +2811,15 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         "restaurant:module-02": ["tableNo"],
         "restaurant:module-03": ["itemCode","name"],
         "restaurant:module-08": ["itemCode","name"],
+        "shipping:module-02": ["trackingNo","createdAt","merchant","senderName","senderPhone","recipient","recipientPhone","recipientAddress","region","contents","collectionAmount","shippingFee","status"],
+        "shipping:module-03": ["courier","trackingNo","assignedAt","deliverySheetNo"],
+        "shipping:module-04": ["trackingNo","merchant","receivedAt","status"],
+        "shipping:module-05": ["settlementNo","kind","fromDate","toDate","status"],
+        "shipping:module-06": ["merchantCode","name","phone","settlementCycle","status"],
+        "shipping:module-07": ["regionCode","name","governorate","city","shippingFee","status"],
+        "shipping:module-08": ["courierCode","name","phone","commissionType","commissionRate","status"],
+        "shipping:module-10": ["merchant","region","shippingFee","status"],
+        "shipping:module-11": ["complaintNo","trackingNo","merchant","type","description","openedAt","status"],
         "commerce-operations:module-02": ["name","code","phone","status"],
         "commerce-operations:module-03": ["name","code","status"],
         "commerce-operations:module-04": ["governorate","city","district","deliveryEnabled","shippingEnabled"],
@@ -2869,6 +2878,15 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         "restaurant:module-02": { fields:["tableNo"], message:"رقم الطاولة مسجل بالفعل." },
         "restaurant:module-03": { fields:["itemCode"], message:"كود الصنف مسجل بالفعل في قائمة الطعام." },
         "restaurant:module-08": { fields:["itemCode"], message:"كود الخامة/الصنف موجود بالفعل في المخزون." },
+        "shipping:module-02": { fields:["trackingNo"], message:"رقم التتبع مستخدم بالفعل." },
+        "shipping:module-03": { fields:["deliverySheetNo"], message:"رقم كشف التوزيع مستخدم بالفعل." },
+        "shipping:module-04": { fields:["trackingNo"], message:"يوجد سجل مخزن أو مرتجع بالفعل لرقم التتبع." },
+        "shipping:module-05": { fields:["settlementNo"], message:"رقم التسوية مستخدم بالفعل." },
+        "shipping:module-06": { fields:["merchantCode"], message:"كود التاجر مستخدم بالفعل." },
+        "shipping:module-07": { fields:["regionCode"], message:"كود المنطقة مستخدم بالفعل." },
+        "shipping:module-08": { fields:["courierCode"], message:"كود المندوب مستخدم بالفعل." },
+        "shipping:module-10": { fields:["merchant","region"], message:"هناك تعريفة خاصة مسجلة بالفعل لهذا التاجر في هذه المنطقة." },
+        "shipping:module-11": { fields:["complaintNo"], message:"رقم الشكوى مستخدم بالفعل." },
         "commerce-operations:module-02": { fields:["code"], message:"كود المندوب مستخدم بالفعل." },
         "commerce-operations:module-03": { fields:["code"], message:"كود شركة الشحن مستخدم بالفعل." },
         "commerce-operations:module-08": { fields:["code"], message:"كود المسوق مستخدم بالفعل." },
@@ -2896,6 +2914,281 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         return date.length === 10 && date[4] === "-" && date[7] === "-" &&
           Number.isFinite(parsed) && new Date(parsed).toISOString().slice(0, 10) === date;
       };
+      if (systemKey === "shipping" && moduleKey === "module-02") {
+        const status = String(record.status || "جديدة");
+        const previousStatus = String(previousRecord?.status || "");
+        const transitions: Record<string, string[]> = {
+          "جديدة": ["في المخزن", "ملغاة"],
+          "في المخزن": ["جاهزة للتوزيع", "مرتجع"],
+          "جاهزة للتوزيع": ["مع المندوب", "في المخزن"],
+          "مع المندوب": ["تم التسليم", "تسليم جزئي", "مؤجلة", "مرتجع"],
+          "تسليم جزئي": [],
+          "مؤجلة": ["في المخزن", "مرتجع"],
+          "تم التسليم": [],
+          "مرتجع": [],
+          "ملغاة": []
+        };
+        if (!Object.prototype.hasOwnProperty.call(transitions, status)) throw new Error("حالة الشحنة غير صحيحة.");
+        if (!previousRecord && status !== "جديدة") throw new Error("الشحنة الجديدة يجب أن تبدأ بحالة «جديدة».");
+        if (previousRecord && status !== previousStatus && !(transitions[previousStatus] || []).includes(status)) {
+          throw new Error("انتقال حالة الشحنة غير مسموح. اتبع دورة الاستلام والمخزن والتوزيع والتسليم.");
+        }
+        const attempts = Math.max(0, Number(previousRecord?.attempts ?? record.attempts ?? 0));
+        if (previousRecord && status === "مؤجلة" && status !== previousStatus) {
+          if (attempts >= 3) throw new Error("وصلت الشحنة إلى الحد الأقصى لمحاولات التوصيل (3 محاولات). يجب إرجاعها للتاجر.");
+          if (!String(record.delayReason || "").trim()) throw new Error("سبب التأجيل مطلوب قبل إعادة جدولة الشحنة.");
+          if (!validDate(record.nextAttemptDate)) throw new Error("حدد موعد إعادة المحاولة قبل تأجيل الشحنة.");
+          record.attempts = attempts + 1;
+        }
+        if (status === "مرتجع" && !String(record.returnReason || "").trim()) {
+          throw new Error("سبب المرتجع مطلوب قبل إغلاق الشحنة كمرتجع.");
+        }
+        const collectionAmount = Number(record.collectionAmount || 0);
+        const collectedAmount = Number(record.collectedAmount || 0);
+        if (!Number.isFinite(collectionAmount) || collectionAmount < 0 || !Number.isFinite(collectedAmount) || collectedAmount < 0 || collectedAmount > collectionAmount) {
+          throw new Error("راجع مبلغ التحصيل والمبلغ المحصل فعليًا.");
+        }
+        if (status === "تسليم جزئي") {
+          const deliveredItems = Number(record.deliveredItems || 0);
+          const remainingItems = Number(record.remainingItems || 0);
+          if (!Number.isFinite(deliveredItems) || deliveredItems <= 0 || !Number.isFinite(remainingItems) || remainingItems <= 0) {
+            throw new Error("التسليم الجزئي يتطلب تسجيل الكمية المسلمة والكمية المتبقية.");
+          }
+        }
+        if (["تم التسليم","تسليم جزئي"].includes(status)) {
+          if (!String(record.deliveryProof || "").trim()) throw new Error("كود أو وصف إثبات التسليم مطلوب.");
+          if (!String(record.deliveredAt || "").trim()) record.deliveredAt = nowIso().slice(0, 16);
+        }
+        const courierName = String(record.courier || "").trim();
+        const courier = relatedRows("module-08").find((row) => String(row.name || "").trim() === courierName && String(row.status || "نشط") === "نشط");
+        if (courierName && !courier) throw new Error("اختر مندوبًا مسجلًا ونشطًا من دليل المناديب.");
+        if (status === "مع المندوب" && !courier) throw new Error("لا يمكن تسليم الشحنة للمندوب قبل اختيار مندوب نشط.");
+        if (courier) record.courierUsername = String(courier.portalUsername || courier.username || "");
+        const merchantName = String(record.merchant || "").trim();
+        const merchant = relatedRows("module-06").find((row) => String(row.name || "").trim() === merchantName && String(row.status || "نشط") === "نشط");
+        if (!merchant) throw new Error("اختر تاجرًا مسجلًا ونشطًا من دليل التجار.");
+        record.merchantUsername = String(merchant.portalUsername || merchant.username || "");
+        const regionName = String(record.region || "").trim();
+        const region = relatedRows("module-07").find((row) => String(row.name || "").trim() === regionName && String(row.status || "نشطة") === "نشطة");
+        if (!region) throw new Error("اختر منطقة شحن مسجلة ونشطة.");
+        const specialPricing = relatedRows("module-10").find((row) => String(row.merchant || "").trim() === merchantName && String(row.region || "").trim() === regionName && String(row.status || "نشطة") === "نشطة");
+        const pricing = specialPricing || region;
+        if (!previousRecord && Number(record.shippingFee || 0) === 0) {
+          const weight = Math.max(0, Number(record.weight || 0));
+          const baseWeight = Math.max(0, Number(pricing.baseWeight ?? 1));
+          const extraWeight = Math.max(0, Math.ceil(weight - baseWeight));
+          record.shippingFee = Math.round((Number(pricing.shippingFee || 0) + extraWeight * Number(pricing.extraWeightFee || 0)) * 100) / 100;
+        }
+        if (!previousRecord && Number(record.returnFee || 0) === 0) record.returnFee = Math.max(0, Number(pricing.returnFee || 0));
+        const oldHistory = Array.isArray(previousRecord?.statusHistory) ? previousRecord.statusHistory : [];
+        if (previousRecord && status !== previousStatus) {
+          const changedAt = nowIso();
+          const reason = status === "مؤجلة" ? String(record.delayReason || "").trim() : status === "مرتجع" ? String(record.returnReason || "").trim() : status === "تسليم جزئي" ? "باقي التسليم الجزئي يرجع للتاجر" : "";
+          record.statusHistory = [...oldHistory, {
+            from: previousStatus, to: status, at: changedAt,
+            by: String(record.updatedBy || record.createdBy || "مستخدم النظام"), reason
+          }];
+          const movementHistory = Array.isArray(record.movementHistory) ? record.movementHistory : Array.isArray(previousRecord.movementHistory) ? previousRecord.movementHistory : [];
+          const lastMovement = movementHistory[movementHistory.length - 1] as Record<string, unknown> | undefined;
+          record.movementHistory = lastMovement && String(lastMovement.from || "") === previousStatus && String(lastMovement.to || "") === status
+            ? movementHistory
+            : [...movementHistory, { at: changedAt, from: previousStatus, to: status, action: "تغيير حالة الشحنة", reason }];
+          const warehouseStatus: Record<string, string> = {
+            "في المخزن": "مستلمة بالمخزن",
+            "مؤجلة": "مستلمة بالمخزن",
+            "جاهزة للتوزيع": "جاهزة للتوزيع",
+            "مرتجع": "مرتجع قيد الفحص",
+            "تسليم جزئي": "مرتجع قيد الفحص"
+          };
+          if (warehouseStatus[status]) {
+            const warehouseRows = relatedRows("module-04");
+            const warehouseIndex = warehouseRows.findIndex((row) => String(row.trackingNo || "") === String(record.trackingNo || ""));
+            const existingWarehouse = warehouseIndex >= 0 ? warehouseRows[warehouseIndex] : undefined;
+            const warehouseNextStatus = warehouseStatus[status];
+            const warehouseAction = status === "في المخزن" ? "استلام الشحنة بالمخزن" : status === "مؤجلة" ? "إرجاع الشحنة للمخزن بموعد محاولة جديد" : status === "جاهزة للتوزيع" ? "تجهيز الشحنة للتوزيع" : status === "تسليم جزئي" ? "إرجاع الكمية المتبقية للتاجر" : "استلام مرتجع من المندوب";
+            const warehouseRecord = {
+              id: String(existingWarehouse?.id || ("return-" + String(record.id || record.trackingNo || "shipment"))),
+              trackingNo: String(record.trackingNo || ""),
+              merchant: String(record.merchant || ""),
+              recipient: String(record.recipient || ""),
+              receivedAt: status === "في المخزن" ? changedAt.slice(0, 10) : String(existingWarehouse?.receivedAt || changedAt.slice(0, 10)),
+              nextAttemptDate: String(record.nextAttemptDate || existingWarehouse?.nextAttemptDate || ""),
+              returnedQuantity: Math.max(0, Number(record.remainingItems || existingWarehouse?.returnedQuantity || 0)),
+              returnReason: status === "مرتجع" ? String(record.returnReason || "").trim() : status === "تسليم جزئي" ? "باقي التسليم الجزئي يرجع للتاجر" : String(existingWarehouse?.returnReason || ""),
+              returnFee: Math.max(0, Number(record.returnFee || existingWarehouse?.returnFee || 0)),
+              status: warehouseNextStatus,
+              movementHistory: [...(Array.isArray(existingWarehouse?.movementHistory) ? existingWarehouse.movementHistory : []), {
+                at: changedAt, from: String(existingWarehouse?.status || ""), to: warehouseNextStatus, action: warehouseAction
+              }]
+            };
+            system["module-04"] = warehouseIndex >= 0
+              ? warehouseRows.map((row, index) => index === warehouseIndex ? warehouseRecord : row)
+              : [warehouseRecord, ...warehouseRows];
+          }
+        } else if (previousRecord) {
+          record.statusHistory = oldHistory;
+          if (!Array.isArray(record.movementHistory)) record.movementHistory = Array.isArray(previousRecord.movementHistory) ? previousRecord.movementHistory : [];
+        } else {
+          const createdAt = nowIso();
+          record.statusHistory = [{ from: "", to: status, at: createdAt, by: String(record.createdBy || "مستخدم النظام"), reason: "" }];
+          if (!Array.isArray(record.movementHistory)) record.movementHistory = [{ at: createdAt, from: "", to: status, action: "تسجيل شحنة جديدة" }];
+        }
+      }
+      if (systemKey === "shipping" && moduleKey === "module-03") {
+        const dispatchStatus = String(record.status || "قيد التجهيز");
+        const previousDispatchStatus = String(previousRecord?.status || "");
+        const dispatchTransitions: Record<string, string[]> = {
+          "قيد التجهيز": ["تم التوزيع"],
+          "تم التوزيع": ["تم التسليم للمندوب", "مغلق"],
+          "تم التسليم للمندوب": ["مغلق"],
+          "مغلق": []
+        };
+        if (!Object.prototype.hasOwnProperty.call(dispatchTransitions, dispatchStatus)) throw new Error("حالة كشف التوزيع غير صحيحة.");
+        if (!previousRecord && dispatchStatus !== "قيد التجهيز") throw new Error("كشف التوزيع الجديد يبدأ بحالة قيد التجهيز.");
+        if (previousRecord && dispatchStatus !== previousDispatchStatus && !(dispatchTransitions[previousDispatchStatus] || []).includes(dispatchStatus)) {
+          throw new Error("لا يمكن تخطي مراحل تجهيز كشف التوزيع وتسليم الشحنات للمندوب.");
+        }
+        const courier = relatedRows("module-08").find((row) => String(row.name || "").trim() === String(record.courier || "").trim() && String(row.status || "نشط") === "نشط");
+        if (!courier) throw new Error("اختر مندوبًا مسجلًا ونشطًا من دليل المناديب.");
+        if (!relatedRows("module-07").some((row) => String(row.name || "").trim() === String(record.region || "").trim() && String(row.status || "نشطة") === "نشطة")) {
+          throw new Error("اختر منطقة مسجلة ونشطة في بيان التوزيع.");
+        }
+        const trackingNos = String(record.trackingNo || "").split(/[，,\n]+/).map((value) => value.trim()).filter(Boolean);
+        if (!trackingNos.length || new Set(trackingNos).size !== trackingNos.length || trackingNos.some((trackingNo) => !relatedRows("module-02").some((row) => String(row.trackingNo || "").trim() === trackingNo))) {
+          throw new Error("بيان التوزيع يجب أن يحتوي على أرقام تتبع صحيحة وغير مكررة لشحنات مسجلة.");
+        }
+        const selectedShipments = relatedRows("module-02").filter((shipment) => trackingNos.includes(String(shipment.trackingNo || "").trim()));
+        if (dispatchStatus === "مغلق" && selectedShipments.some((shipment) => !["تم التسليم","تسليم جزئي","مرتجع","ملغاة"].includes(String(shipment.status || "")))) {
+          throw new Error("لا يمكن إغلاق كشف التوزيع قبل إنهاء كل الشحنات أو إرجاعها.");
+        }
+        if (dispatchStatus === "تم التوزيع") {
+          const shipmentRows = relatedRows("module-02").map((shipment) => {
+            if (!trackingNos.includes(String(shipment.trackingNo || "").trim())) return shipment;
+            const currentStatus = String(shipment.status || "");
+            if (currentStatus !== "جاهزة للتوزيع" && !(currentStatus === "مع المندوب" && String(shipment.courier || "") === String(record.courier || ""))) {
+              throw new Error("كل الشحنات في كشف التوزيع يجب أن تكون جاهزة للتوزيع أو مسندة بالفعل لنفس المندوب.");
+            }
+            if (currentStatus === "مع المندوب") return shipment;
+            const changedAt = nowIso();
+            const oldHistory = Array.isArray(shipment.statusHistory) ? shipment.statusHistory : [];
+            return {
+              ...shipment,
+              courier: String(record.courier || ""),
+              courierUsername: String(courier.portalUsername || courier.username || ""),
+              status: "مع المندوب",
+              assignedAt: String(record.assignedAt || ""),
+              statusHistory: [...oldHistory, { from: currentStatus, to: "مع المندوب", at: changedAt, by: String(record.assignedBy || "مستخدم النظام"), reason: "كشف توزيع " + String(record.deliverySheetNo || "") }],
+              movementHistory: [...(Array.isArray(shipment.movementHistory) ? shipment.movementHistory : []), { at: changedAt, from: currentStatus, to: "مع المندوب", action: "إسناد بكشف توزيع " + String(record.deliverySheetNo || "") }]
+            };
+          });
+          system["module-02"] = shipmentRows;
+        }
+        record.shipmentCount = trackingNos.length;
+      }
+      if (systemKey === "shipping" && moduleKey === "module-04") {
+        const shipment = relatedRows("module-02").find((row) => String(row.trackingNo || "").trim() === String(record.trackingNo || "").trim());
+        if (!shipment || String(shipment.merchant || "") !== String(record.merchant || "")) {
+          throw new Error("سجل المخزن أو المرتجع يجب أن يرتبط بشحنة وتاجر مسجلين.");
+        }
+        const status = String(record.status || "مستلمة بالمخزن");
+        const previousStatus = String(previousRecord?.status || "");
+        const transitions: Record<string, string[]> = {
+          "مستلمة بالمخزن": ["جاهزة للتوزيع", "مرتجع قيد الفحص"],
+          "جاهزة للتوزيع": ["مرتجع قيد الفحص"],
+          "مرتجع قيد الفحص": ["مرتجع للتاجر"],
+          "مرتجع للتاجر": ["تمت الإعادة"],
+          "تمت الإعادة": []
+        };
+        if (!Object.prototype.hasOwnProperty.call(transitions, status)) throw new Error("حالة المخزن أو المرتجع غير صحيحة.");
+        if (!previousRecord && !["مستلمة بالمخزن","مرتجع قيد الفحص"].includes(status)) throw new Error("سجل المخزن يبدأ بالاستلام أو فحص المرتجع.");
+        if (previousRecord && status !== previousStatus && !(transitions[previousStatus] || []).includes(status)) {
+          throw new Error("انتقال حالة المخزن أو المرتجع غير مسموح.");
+        }
+        if (status === "مرتجع قيد الفحص" && !String(record.returnReason || "").trim()) {
+          throw new Error("سبب المرتجع مطلوب قبل فحص الشحنة المرتجعة.");
+        }
+        if (previousRecord && status !== previousStatus) {
+          const history = Array.isArray(previousRecord.movementHistory) ? previousRecord.movementHistory : [];
+          record.movementHistory = [...history, { at: nowIso(), from: previousStatus, to: status, action: "تحديث حالة المخزن / المرتجع" }];
+        }
+      }
+      if (systemKey === "shipping" && moduleKey === "module-11") {
+        const shipment = relatedRows("module-02").find((row) => String(row.trackingNo || "").trim() === String(record.trackingNo || "").trim());
+        const merchant = relatedRows("module-06").find((row) => String(row.name || "").trim() === String(record.merchant || "").trim() && String(row.status || "نشط") === "نشط");
+        if (!shipment || !merchant || String(shipment.merchant || "") !== String(record.merchant || "")) {
+          throw new Error("الشكوى يجب أن ترتبط بشحنة موجودة وبالتاجر المسجل لها.");
+        }
+        record.merchantUsername = String(merchant.portalUsername || merchant.username || "");
+        const status = String(record.status || "جديدة");
+        const previousStatus = String(previousRecord?.status || "");
+        const transitions: Record<string, string[]> = {
+          "جديدة": ["قيد المتابعة"],
+          "قيد المتابعة": ["تم الحل"],
+          "تم الحل": ["مغلقة"],
+          "مغلقة": []
+        };
+        if (!Object.prototype.hasOwnProperty.call(transitions, status)) throw new Error("حالة الشكوى غير صحيحة.");
+        if (!previousRecord && status !== "جديدة") throw new Error("الشكوى الجديدة تبدأ بحالة جديدة.");
+        if (previousRecord && status !== previousStatus && !(transitions[previousStatus] || []).includes(status)) {
+          throw new Error("انتقال حالة الشكوى غير مسموح.");
+        }
+        if (status === "تم الحل" && !String(record.resolution || "").trim()) {
+          throw new Error("سجل الإجراء الذي تم لحل الشكوى قبل اعتمادها.");
+        }
+      }
+      if (systemKey === "shipping" && moduleKey === "module-08") {
+        const rate = Number(record.commissionRate || 0);
+        if (!Number.isFinite(rate) || rate < 0 || (String(record.commissionType) === "نسبة من رسوم الشحن" && rate > 100)) {
+          throw new Error("قيمة عمولة المندوب غير صحيحة.");
+        }
+      }
+      if (systemKey === "shipping" && moduleKey === "module-05") {
+        if (!validDate(record.fromDate) || !validDate(record.toDate) || String(record.fromDate) > String(record.toDate)) {
+          throw new Error("راجع تاريخ بداية ونهاية التسوية.");
+        }
+        const from = String(record.fromDate), to = String(record.toDate);
+        const inRange = (value: unknown) => validDate(value) && String(value) >= from && String(value) <= to;
+        if (String(record.kind) === "تقفيل مندوب") {
+          const courier = relatedRows("module-08").find((row) => String(row.name || "") === String(record.courier || ""));
+          if (!courier) throw new Error("اختر مندوبًا مسجلًا لعمل التقفيل.");
+          const shipments = relatedRows("module-02").filter((row) => String(row.courier || "") === String(record.courier || "") && inRange(row.createdAt) && ["تم التسليم","تسليم جزئي"].includes(String(row.status || "")));
+          const collected = shipments.reduce((sum, row) => sum + Number(row.collectedAmount ?? row.collectionAmount ?? 0), 0);
+          const fees = shipments.reduce((sum, row) => sum + Number(row.shippingFee || 0), 0);
+          const rate = Number(courier.commissionRate || 0);
+          const commission = String(courier.commissionType) === "نسبة من رسوم الشحن" ? fees * rate / 100 : rate * shipments.length;
+          const requiredDeposit = Math.max(0, collected);
+          const deposited = Number(record.deposited || 0);
+          if (!Number.isFinite(deposited) || deposited < 0 || deposited > requiredDeposit + 0.01) {
+            throw new Error("قيمة توريد المندوب يجب أن تكون بين صفر وإجمالي التحصيل الفعلي.");
+          }
+          Object.assign(record, {
+            deliveredCount: shipments.length,
+            collectionTotal: Math.round(collected * 100) / 100,
+            shippingTotal: Math.round(fees * 100) / 100,
+            commission: Math.round(commission * 100) / 100,
+            requiredDeposit: Math.round(requiredDeposit * 100) / 100,
+            shortage: Math.round((requiredDeposit - Number(record.deposited || 0)) * 100) / 100
+          });
+        } else if (String(record.kind) === "تسوية تاجر") {
+          const merchant = relatedRows("module-06").find((row) => String(row.name || "") === String(record.merchant || ""));
+          if (!merchant) throw new Error("اختر تاجرًا مسجلًا لعمل التسوية.");
+          const shipments = relatedRows("module-02").filter((row) => String(row.merchant || "") === String(record.merchant || "") && inRange(row.createdAt) && ["تم التسليم","تسليم جزئي","مرتجع"].includes(String(row.status || "")));
+          const deliveredShipments = shipments.filter((row) => ["تم التسليم","تسليم جزئي"].includes(String(row.status || "")));
+          const returnedShipments = shipments.filter((row) => String(row.status || "") === "مرتجع" || (String(row.status || "") === "تسليم جزئي" && Number(row.remainingItems || 0) > 0));
+          const collected = deliveredShipments.reduce((sum, row) => sum + Number(row.collectedAmount ?? row.collectionAmount ?? 0), 0);
+          const fees = shipments.reduce((sum, row) => sum + Number(row.shippingFee || 0), 0);
+          const returns = returnedShipments.reduce((sum, row) => sum + Number(row.returnFee || 0), 0);
+          Object.assign(record, {
+            deliveredCount: shipments.length,
+            collectionTotal: Math.round(collected * 100) / 100,
+            shippingTotal: Math.round(fees * 100) / 100,
+            returnFees: Math.round(returns * 100) / 100,
+            netPayable: Math.round(Math.max(0, collected - fees - returns) * 100) / 100
+          });
+        } else {
+          throw new Error("حدد نوع التسوية: تقفيل مندوب أو تسوية تاجر.");
+        }
+      }
       const timeMinutes = (value: unknown) => {
         const parts = String(value || "").split(":");
         if (parts.length !== 2 || parts[0].length !== 2 || parts[1].length !== 2) return -1;

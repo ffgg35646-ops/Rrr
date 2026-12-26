@@ -45,7 +45,7 @@ const systems: System[] = [
   { key: "fruits-vegetables", name: "نظام إدارة الفواكه والخضروات", english: "Fruits & Vegetables Management", description: "إدارة الفواكه والخضروات والأصناف الموسمية والأوزان والمخزون والتالف والمبيعات والمشتريات.", modules: moduleNames(["لوحة نشاط الفواكه والخضروات","الأصناف والأنواع","الأوزان ووحدات البيع","المخزون والجرد","المشتريات والموردون","المبيعات ونقاط البيع","التالف والفاقد","الأسعار والعروض","الخزينة والمصروفات","تقارير النشاط"]), fields: [{key:"code",label:"كود الصنف"},{key:"name",label:"اسم الصنف"},{key:"category",label:"النوع/التصنيف"},{key:"variety",label:"الصنف/النوع الفرعي"},{key:"unit",label:"وحدة البيع",options:["كيلو","جرام","صندوق","كرتونة","قطعة"]},{key:"quantity",label:"الكمية",type:"number"},{key:"cost",label:"سعر الشراء",type:"number"},{key:"price",label:"سعر البيع",type:"number"},{key:"waste",label:"التالف/الفاقد",type:"number"},{key:"supplier",label:"المورد"},{key:"status",label:"الحالة",options:["متاح","قارب على التلف","تالف","موقوف"]}] },
   { key: "treasury-photography", name: "نظام إدارة الخزينة والتصوير", english: "Treasury & Photography Management", description: "إدارة الخزينة والحركات المالية والعملاء وخدمات وجلسات التصوير والحجوزات وتسليم الصور.", modules: moduleNames(["لوحة النشاط","الخزينة والأرصدة","سندات القبض والصرف","الحركات والتحويلات المالية","العملاء","خدمات وباقات التصوير","حجوزات وجلسات التصوير","المصورون والاستوديوهات","الصور والملفات والتسليم","تقارير الإيرادات والمصروفات"]), fields: [{key:"code",label:"رقم العملية/الحجز"},{key:"name",label:"اسم العميل"},{key:"phone",label:"هاتف العميل",type:"tel"},{key:"service",label:"خدمة التصوير"},{key:"photographer",label:"المصور"},{key:"date",label:"التاريخ",type:"date"},{key:"time",label:"الوقت",type:"time"},{key:"amount",label:"القيمة",type:"number"},{key:"paid",label:"المدفوع",type:"number"},{key:"paymentType",label:"نوع الحركة",options:["قبض","صرف","تحويل","حجز تصوير"]},{key:"status",label:"الحالة",options:["جديد","مؤكد","تم التصوير","تم التسليم","ملغي"]},{key:"notes",label:"ملاحظات"}] },
   { key: "commerce-operations", name: "إدارة التجارة والتشغيل", english: "Commerce Operations", description: "إدارة التوصيل والشحن والمسوقين والولاء والعروض وخدمة العملاء وتسويات التشغيل.", modules: moduleNames(["لوحة متابعة التجارة والتشغيل","مناديب التوصيل","شركات الشحن","المحافظات والمدن والمناطق","طلبات التوصيل والشحن","تسويات مناديب التوصيل","تسويات شركات الشحن","المسوقون بالعمولة","أهداف المسوقين على الأصناف","تسوية عمولات المسوقين","حركات نقاط الولاء","العروض والخصومات والبونص","كوبونات الخصم","شرائح الأسعار حسب الكمية","الشركات المنتجة","شكاوى وخدمة العملاء","متابعة العميل بعد الطلب","الأصناف الراكدة والنافدة","الجرد الجزئي والكلي","توزيع تكاليف المشتريات","مشتريات الموظفين وخصوماتهم","المنتجات المفضلة للموردين","طلبات استبدال الأصناف","تجميعات المنتجات"]), fields: [{key:"name",label:"الاسم"},{key:"code",label:"الكود"},{key:"date",label:"التاريخ",type:"date"},{key:"status",label:"الحالة"}] },
-  { key: "shipping", name: "نظام إدارة الشحن", english: "Shipping Management", description: "إدارة دورة الشحنة من التسجيل والاستلام والتوزيع والتسليم حتى التحصيل وتسوية حساب التاجر.", modules: moduleNames(["لوحة المتابعة","الشحنات","التوزيع على المناديب","المخزن والمرتجعات","التحصيل والتسويات","التجار","المناطق والأسعار","التقارير"]), fields: [f("trackingNo","رقم التتبع"),f("merchant","التاجر"),f("recipient","المستلم"),f("recipientPhone","موبايل المستلم","tel"),f("region","المنطقة"),f("collectionAmount","مبلغ التحصيل","number"),f("shippingFee","رسوم الشحن","number"),f("courier","المندوب"),f("status","الحالة")] },
+  { key: "shipping", name: "نظام إدارة الشحن", english: "Shipping Management", description: "إدارة دورة الشحنة من التسجيل والاستلام والتوزيع والتسليم حتى التحصيل وتسوية حساب التاجر.", modules: moduleNames(["لوحة المتابعة","الشحنات","التوزيع على المناديب","المخزن والمرتجعات","التحصيل والتسويات","التجار","المناطق وتعريفة الشحن","المناديب","التقارير","تعريفات التجار الخاصة","الشكاوى"]), fields: [f("trackingNo","رقم التتبع"),f("merchant","التاجر"),f("recipient","المستلم"),f("recipientPhone","موبايل المستلم","tel"),f("region","المنطقة"),f("collectionAmount","مبلغ التحصيل","number"),f("shippingFee","رسوم الشحن","number"),f("courier","المندوب"),f("status","الحالة")] },
   { key: "custom-bookings", name: "الحجوزات", english: "Bookings", description: "إدارة إعدادات الحجز والعملاء والموارد والخدمات والمواعيد والاشتراكات والتحصيل.", modules: moduleNames(["ملخص الحجوزات","إعدادات الحجز","العملاء","الموارد ومقدمو الخدمة","الخدمات والأسعار","جدول الحجوزات","الباقات","المدفوعات والعربون","الإلغاء والاسترداد","تقارير الحجوزات","اشتراكات العملاء"]), fields: [f("customer","اسم العميل"),f("phone","الهاتف","tel"),f("service","الخدمة"),f("description","وصف الحجز","textarea"),f("date","تاريخ الحجز","date"),f("time","وقت الحجز","time"),f("duration","المدة بالدقائق","number"),f("price","السعر","number"),f("discount","الخصم","number"),f("paid","المدفوع","number"),f("total","إجمالي الخدمة","number"),f("invoiceTotal","إجمالي الفاتورة","number"),f("remaining","المتبقي","number"),f("paymentMethod","طريقة الدفع","select",["نقدي","بطاقة","تحويل","محفظة"]),f("status","الحالة","select",["مبدئي","مؤكد","حضر","منتهي","مؤجل","ملغي","لم يحضر"])] },
   { key: "playgrounds", name: "نظام إدارة الملاعب", english: "Sports Facilities Management", description: "إدارة الملاعب والحجوزات الرياضية والعملاء والموارد والخدمات والباقات والتحصيل، مع جميع صفحات إدارة النشاط.", modules: moduleNames(["لوحة إدارة الملاعب","إعدادات الحجز وساعات العمل","العملاء والفرق","الملاعب والملاعب الفرعية","أنواع الحجز والأسعار","جدول حجوزات الملاعب","الباقات والاشتراكات","المدفوعات والعربون","الإلغاء والاسترداد","تقارير الحجوزات والإشغال","اشتراكات العملاء"]), fields: [f("customer","اسم العميل/الفريق"),f("phone","الهاتف","tel"),f("service","نوع الحجز"),f("description","تفاصيل الحجز","textarea"),f("date","تاريخ الحجز","date"),f("time","وقت الحجز","time"),f("duration","مدة اللعب بالدقائق","number"),f("price","السعر","number"),f("discount","الخصم","number"),f("paid","المدفوع","number"),f("total","إجمالي الحجز","number"),f("invoiceTotal","إجمالي الفاتورة","number"),f("remaining","المتبقي","number"),f("paymentMethod","طريقة الدفع","select",["نقدي","بطاقة","تحويل","محفظة"]),f("status","الحالة","select",["مبدئي","مؤكد","حضر","منتهي","مؤجل","ملغي","لم يحضر"])] },
 
@@ -289,13 +289,16 @@ moduleFields.playgrounds = moduleFields["custom-bookings"].map((fields, index) =
 }));
 moduleFields.shipping = [
   [],
-  [f("trackingNo","رقم التتبع"),f("createdAt","تاريخ التسجيل","date"),f("merchant","التاجر"),f("senderName","اسم الراسل"),f("senderPhone","هاتف الراسل","tel"),f("senderAddress","عنوان الراسل","textarea"),f("recipient","اسم المستلم"),f("recipientPhone","موبايل المستلم","tel"),f("recipientAddress","عنوان المستلم","textarea"),f("region","المنطقة"),f("contents","المحتوى"),f("weight","الوزن بالكيلو","number"),f("collectionAmount","مبلغ التحصيل","number"),f("shippingFee","سعر الشحن","number"),f("returnFee","رسوم المرتجع","number"),f("courier","المندوب"),f("status","الحالة","select",["جديدة","في المخزن","جاهزة للتوزيع","مع المندوب","تم التسليم","تسليم جزئي","مؤجلة","مرتجع","ملغاة"]),f("notes","ملاحظات","textarea")],
+  [f("trackingNo","رقم التتبع / الباركود"),f("createdAt","تاريخ التسجيل","date"),f("merchant","التاجر"),f("senderName","اسم الراسل"),f("senderPhone","هاتف الراسل","tel"),f("senderAddress","عنوان الراسل","textarea"),f("recipient","اسم المستلم"),f("recipientPhone","موبايل المستلم","tel"),f("recipientPhone2","هاتف بديل للمستلم","tel"),f("recipientAddress","عنوان المستلم بالتفصيل","textarea"),f("governorate","المحافظة"),f("city","المدينة / المركز"),f("region","المنطقة / الحي"),f("contents","محتويات الشحنة"),f("weight","الوزن بالكيلو","number"),f("collectionAmount","مبلغ التحصيل عند الاستلام","number"),f("collectedAmount","المبلغ المحصل فعليًا","number"),f("deliveredItems","الكمية المسلمة","number"),f("remainingItems","الكمية المتبقية","number"),f("shippingFee","سعر الشحن المحفوظ وقت التسجيل","number"),f("returnFee","رسوم المرتجع المحفوظة","number"),f("courier","المندوب"),f("attempts","عدد محاولات التوصيل","number"),f("delayReason","سبب التأجيل","textarea"),f("nextAttemptDate","موعد إعادة المحاولة","date"),f("returnReason","سبب المرتجع","textarea"),f("deliveryProof","كود / وصف إثبات التسليم"),f("deliveredAt","تاريخ ووقت التسليم","datetime-local"),f("status","الحالة","select",["جديدة","في المخزن","جاهزة للتوزيع","مع المندوب","تم التسليم","تسليم جزئي","مؤجلة","مرتجع","ملغاة"]),f("notes","ملاحظات","textarea")],
   [f("region","المنطقة"),f("courier","المندوب"),f("trackingNo","رقم التتبع / الباركود"),f("shipmentCount","عدد الشحنات","number"),f("assignedAt","تاريخ التوزيع","date"),f("deliverySheetNo","رقم كشف التسليم"),f("status","الحالة","select",["قيد التجهيز","تم التوزيع","تم التسليم للمندوب","مغلق"])],
-  [f("trackingNo","رقم التتبع"),f("merchant","التاجر"),f("recipient","المستلم"),f("receivedAt","تاريخ الاستلام","date"),f("warehouseLocation","مكان التخزين"),f("returnReason","سبب المرتجع","textarea"),f("returnFee","رسوم المرتجع","number"),f("status","الحالة","select",["مستلمة بالمخزن","جاهزة للتوزيع","مرتجع قيد الفحص","مرتجع للتاجر","تمت الإعادة"])],
+  [f("trackingNo","رقم التتبع / الباركود"),f("merchant","التاجر"),f("recipient","المستلم"),f("receivedAt","تاريخ الاستلام","date"),f("nextAttemptDate","موعد إعادة المحاولة","date"),f("warehouseLocation","مكان التخزين"),f("returnedQuantity","الكمية المرتجعة / المتبقية","number"),f("returnReason","سبب المرتجع","textarea"),f("returnFee","رسوم المرتجع المحفوظة","number"),f("status","الحالة","select",["مستلمة بالمخزن","جاهزة للتوزيع","مرتجع قيد الفحص","مرتجع للتاجر","تمت الإعادة"])],
   [f("settlementNo","رقم التسوية"),f("kind","نوع التسوية","select",["تقفيل مندوب","تسوية تاجر"]),f("courier","المندوب"),f("merchant","التاجر"),f("fromDate","من تاريخ","date"),f("toDate","إلى تاريخ","date"),f("deliveredCount","عدد الشحنات المسلمة","number"),f("collectionTotal","إجمالي التحصيل","number"),f("shippingTotal","رسوم الشحن","number"),f("returnFees","رسوم المرتجعات","number"),f("commission","العمولة","number"),f("requiredDeposit","المطلوب توريده","number"),f("deposited","المورد فعليًا","number"),f("shortage","العجز","number"),f("netPayable","صافي مستحق التاجر","number"),f("voucherNo","رقم سند/قيد الصرف"),f("status","الحالة","select",["مسودة","بانتظار الاعتماد","معتمدة","تم التوريد","تم الصرف"])],
   [f("merchantCode","كود التاجر"),f("name","اسم التاجر"),f("phone","الهاتف","tel"),f("address","العنوان","textarea"),f("settlementCycle","دورية التسوية","select",["يومي","أسبوعي","نصف شهري","شهري"]),f("portalUsername","اسم دخول التاجر"),f("balance","الرصيد المستحق","number"),f("status","الحالة","select",["نشط","موقوف"])],
-  [f("regionCode","كود المنطقة"),f("name","اسم المنطقة"),f("governorate","المحافظة"),f("city","المدينة"),f("shippingFee","سعر الشحن الأساسي","number"),f("extraWeightFee","رسوم الكيلو الإضافي","number"),f("returnFee","رسوم المرتجع","number"),f("estimatedDays","مدة التوصيل بالأيام","number"),f("status","الحالة","select",["نشطة","موقوفة"])],
-  [f("reportName","اسم التقرير"),f("fromDate","من تاريخ","date"),f("toDate","إلى تاريخ","date"),f("region","المنطقة"),f("merchant","التاجر"),f("courier","المندوب"),f("notes","ملاحظات","textarea")]
+  [f("regionCode","كود المنطقة"),f("name","اسم المنطقة"),f("governorate","المحافظة"),f("city","المدينة"),f("shippingFee","سعر الشحن الأساسي","number"),f("baseWeight","الوزن الأساسي بالكيلو","number"),f("extraWeightFee","رسوم كل كيلو إضافي","number"),f("returnFee","رسوم المرتجع","number"),f("estimatedDays","مدة التوصيل بالأيام","number"),f("status","الحالة","select",["نشطة","موقوفة"])],
+  [f("courierCode","كود المندوب"),f("name","اسم المندوب"),f("phone","رقم الهاتف","tel"),f("portalUsername","اسم مستخدم حساب المندوب"),f("nationalId","الرقم القومي"),f("governorate","المحافظة"),f("regions","مناطق التغطية"),f("vehicleType","وسيلة التوصيل","select",["موتوسيكل","سيارة","دراجة","سيرًا على الأقدام","أخرى"]),f("vehicleNo","رقم المركبة"),f("commissionType","طريقة العمولة","select",["مبلغ ثابت للشحنة","نسبة من رسوم الشحن"]),f("commissionRate","قيمة العمولة","number"),f("status","الحالة","select",["نشط","موقوف"])],
+  [f("reportName","اسم التقرير"),f("fromDate","من تاريخ","date"),f("toDate","إلى تاريخ","date"),f("region","المنطقة"),f("merchant","التاجر"),f("courier","المندوب"),f("notes","ملاحظات","textarea")],
+  [f("merchant","التاجر"),f("region","المنطقة"),f("shippingFee","سعر الشحن الخاص","number"),f("baseWeight","الوزن الأساسي بالكيلو","number"),f("extraWeightFee","رسوم كل كيلو إضافي","number"),f("returnFee","رسوم المرتجع الخاصة","number"),f("status","الحالة","select",["نشطة","موقوفة"])],
+  [f("complaintNo","رقم الشكوى"),f("trackingNo","رقم التتبع"),f("merchant","التاجر"),f("customerName","اسم مقدم الشكوى"),f("phone","رقم التواصل","tel"),f("type","نوع الشكوى","select",["تأخير التوصيل","تلف الشحنة","فقد الشحنة","مبلغ التحصيل","سلوك المندوب","رسوم الشحن","أخرى"]),f("description","تفاصيل الشكوى","textarea"),f("priority","الأولوية","select",["عادية","عاجلة","حرجة"]),f("assignedTo","المسؤول عن المتابعة"),f("openedAt","تاريخ الشكوى","date"),f("resolution","الإجراء والحل","textarea"),f("status","الحالة","select",["جديدة","قيد المتابعة","تم الحل","مغلقة"])]
 ];
 const EMPTY_ROWS: RecordRow[] = [];
 const makeId = () => typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : "biz-" + Date.now() + "-" + Math.random().toString(16).slice(2);
@@ -316,6 +319,8 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
   const invoiceCompanyPhone = String(invoiceGeneralSettings.phone || "").trim();
   const invoiceCompanyTaxNumber = String(invoiceGeneralSettings.taxNumber || "").trim();
   const invoiceCompanyRegistration = String(invoiceGeneralSettings.businessRegistrationNumber || "").trim();
+  const shippingNavigationModules: Record<string, string> = { "المناديب": "module-08" };
+  const shippingSystemAliases: Record<string, string> = { "المناديب": "shipping" };
   const bookingNavigationModules: Record<string, string> = {
     "الحجوزات": "module-01",
     "مواعيد الحجوزات": "module-06",
@@ -344,7 +349,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
   const bookingNavigationSystemKey = activeBookingDomain === "playgrounds" ? "playgrounds" : "custom-bookings";
   const selected = (page === "الحجوزات" && activeBookingDomain === "playgrounds" ? systems.find((system) => system.key === "playgrounds") : undefined)
     || systems.find((system) => system.name === page)
-    || systems.find((system) => system.key === (bookingSystemAliases[page] || (bookingNavigationModules[page] ? bookingNavigationSystemKey : "")));
+    || systems.find((system) => system.key === (shippingSystemAliases[page] || bookingSystemAliases[page] || (shippingNavigationModules[page] ? "shipping" : bookingNavigationModules[page] ? bookingNavigationSystemKey : "")));
   const selectedSystemKey = selected?.key || "";
   const isBookingSystem = selectedSystemKey === "custom-bookings" || selectedSystemKey === "playgrounds";
   const isRealEstateViewing = isBookingSystem && activeBookingDomain === "real-estate";
@@ -432,7 +437,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
   const [cashierDiscountLimit, setCashierDiscountLimit] = useState(String(snapshot.systemSettings.preferences?.cashierDiscountLimitPercent ?? 10));
   const [adminCommerceTab, setAdminCommerceTab] = useState<"shipping" | "offers">("offers");
   useEffect(() => {
-    setActiveModule(selectedSystemKey ? (bookingNavigationModules[page] || "module-01") : "");
+    setActiveModule(selectedSystemKey ? (bookingNavigationModules[page] || shippingNavigationModules[page] || "module-01") : "");
     setEditing(null); setForm({}); setRecordFormOpen(false); setQuery(""); setOrderLines([]); setAdminCommerceTab("offers");
   }, [selectedSystemKey, activeBookingDomain, page]);
   const allData = snapshot.businessSystems && typeof snapshot.businessSystems === "object"
@@ -462,10 +467,12 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
       "module-08": { memberNo:["module-02","memberNo"] }
     },
     shipping: {
-      "module-02": { merchant:["module-06","name"], region:["module-07","name"] },
-      "module-03": { region:["module-07","name"] },
+      "module-02": { merchant:["module-06","name"], region:["module-07","name"], courier:["module-08","name"] },
+      "module-03": { region:["module-07","name"], courier:["module-08","name"] },
       "module-04": { merchant:["module-06","name"] },
-      "module-05": { merchant:["module-06","name"] }
+      "module-05": { merchant:["module-06","name"], courier:["module-08","name"] },
+      "module-10": { merchant:["module-06","name"], region:["module-07","name"] },
+      "module-11": { trackingNo:["module-02","trackingNo"], merchant:["module-06","name"] }
     },
     "custom-bookings": {
       "module-06": { customer:["module-03","name"], service:["module-05","name"], resource:["module-04","name"], subscriptionId:["module-11","subscriptionNo"] },
@@ -572,7 +579,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
       if (isBookingSystem && activeModuleDef.key === "module-05" && field.key === "resourceKind") return { ...field, label: `نوع ${bookingSettings.resourceLabel} المطلوب` };
       if (isBookingSystem && activeModuleDef.key === "module-10" && field.key === "resource") return { ...field, label: bookingSettings.resourceLabel };
       if (isBookingSystem && activeModuleDef.key === "module-04" && field.key === "seller") return { ...field, options: snapshot.sellers.filter((seller) => !seller.off).map((seller) => seller.n) };
-      if (selectedSystemKey === "shipping" && field.key === "courier") return { ...field, options: (snapshot.hrms?.employees || []).filter((employee) => { const data = employee as unknown as Record<string, unknown>; return data.status !== "موقوف" && (data.isCourier === true || /مندوب/.test(String(data.jobTitle || data.position || data.role || data.title || ""))); }).map((employee) => { const data = employee as unknown as Record<string, unknown>; return String(data.name || data.code || ""); }).filter(Boolean) };
+
       return field;
     }
     const clinicCustomerReference = isPartyDirectoryBooking && field.key === "customer" && reference[0] === "module-03";
@@ -778,11 +785,12 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
   const isShippingMerchant = selectedSystemKey === "shipping" && /تاجر|merchant/.test(shippingRole);
   const shippingAllowedModules = !selected || selected.key !== "shipping" || /مدير|owner|admin/.test(shippingRole)
     ? selected?.modules || []
-    : /خدمة العملاء|customer/.test(shippingRole) ? selected.modules.filter((item) => ["module-01","module-02"].includes(item.key))
-    : /أمين المخزن|مخزن|warehouse/.test(shippingRole) ? selected.modules.filter((item) => ["module-01","module-03","module-04"].includes(item.key))
-    : /محاسب|accountant|حسابات/.test(shippingRole) ? selected.modules.filter((item) => ["module-01","module-05","module-07","module-08"].includes(item.key))
+    : /خدمة العملاء|customer/.test(shippingRole) ? selected.modules.filter((item) => ["module-01","module-02","module-11"].includes(item.key))
+    : /عمليات|operation/.test(shippingRole) ? selected.modules.filter((item) => ["module-01","module-02","module-03","module-11"].includes(item.key))
+    : /أمين المخزن|مخزن|warehouse/.test(shippingRole) ? selected.modules.filter((item) => ["module-01","module-02","module-03","module-04"].includes(item.key))
+    : /محاسب|accountant|حسابات/.test(shippingRole) ? selected.modules.filter((item) => ["module-01","module-05","module-07","module-08","module-09","module-10"].includes(item.key))
     : isShippingCourier ? selected.modules.filter((item) => item.key === "module-02")
-    : isShippingMerchant ? selected.modules.filter((item) => item.key === "module-02")
+    : isShippingMerchant ? selected.modules.filter((item) => ["module-02","module-11"].includes(item.key))
     : selected.modules;
   const filteredRows = useMemo(() => rows.filter((row) => {
     if (selectedSystemKey === "shipping") {
@@ -905,11 +913,14 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
   }, [selected, allData, isReportModule, activeModuleDef, reportFrom, reportTo, reportSection]);
   const setValue = (key: string, value: string) => setForm((current) => {
     const next = { ...current, [key]: value };
-    if (selectedSystemKey === "shipping" && activeModuleDef?.key === "module-02" && ["region","weight"].includes(key)) {
+    if (selectedSystemKey === "shipping" && activeModuleDef?.key === "module-02" && ["merchant","region","weight"].includes(key)) {
       const region = (allData.shipping?.["module-07"] || []).find((entry) => String(entry.name || "") === String(next.region || ""));
-      if (region) {
-        next.shippingFee = String(Number(region.shippingFee || 0) + Math.max(0, Number(next.weight || 0) - 1) * Number(region.extraWeightFee || 0));
-        next.returnFee = String(Number(region.returnFee || 0));
+      const special = (allData.shipping?.["module-10"] || []).find((entry) => String(entry.merchant || "") === String(next.merchant || "") && String(entry.region || "") === String(next.region || "") && String(entry.status || "نشطة") === "نشطة");
+      const pricing = special || region;
+      if (pricing) {
+        const baseWeight = Math.max(0, Number(pricing.baseWeight ?? 1));
+        next.shippingFee = String(Number(pricing.shippingFee || 0) + Math.max(0, Math.ceil(Number(next.weight || 0) - baseWeight)) * Number(pricing.extraWeightFee || 0));
+        next.returnFee = String(Number(pricing.returnFee || 0));
       }
     }
     return next;
@@ -919,7 +930,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     const initial = Object.fromEntries(scopedActiveFields.map((field) => [field.key, field.type === "date" ? today() : ""]));
     initial.branchId = snapshot.branches.find((branch) => !branch.off)?.id || "";
     if (selected?.key === "shipping" && activeModuleDef?.key === "module-02") { initial.trackingNo = "SH-" + String(Date.now()).slice(-10); initial.createdAt = today(); initial.status = "جديدة"; initial.weight = "1"; }
-    if (selected?.key === "shipping" && activeModuleDef?.key === "module-03") initial.assignedAt = today();
+    if (selected?.key === "shipping" && activeModuleDef?.key === "module-03") { initial.assignedAt = today(); initial.status = "قيد التجهيز"; }
     if (selected?.key === "clinic" && activeModuleDef?.key === "module-04") initial.status = "جديد";
     if (selected?.key === "gym" && activeModuleDef?.key === "module-04") initial.status = "نشط";
     if (selected?.key === "salon" && activeModuleDef?.key === "module-03") initial.status = "محجوز";
@@ -1825,6 +1836,37 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     try {
       const changedAt = new Date().toISOString();
       const nextStatus = String(action.patch.status || row.status || "");
+      const actionPatch: Record<string, unknown> = { ...action.patch };
+      if (selected.key === "shipping" && activeModuleDef.key === "module-02") {
+        if (nextStatus === "مؤجلة") {
+          const reason = window.prompt("اكتب سبب تأجيل تسليم الشحنة:", String(row.delayReason || ""));
+          if (!reason?.trim()) throw new Error("سبب التأجيل مطلوب.");
+          actionPatch.delayReason = reason.trim();
+          const nextDate = window.prompt("حدد موعد إعادة محاولة التوصيل:", String(row.nextAttemptDate || ""));
+          if (!nextDate?.trim()) throw new Error("موعد إعادة المحاولة مطلوب.");
+          actionPatch.nextAttemptDate = nextDate.trim();
+        }
+        if (nextStatus === "مرتجع") {
+          const reason = window.prompt("اكتب سبب إرجاع الشحنة:", String(row.returnReason || ""));
+          if (!reason?.trim()) throw new Error("سبب المرتجع مطلوب.");
+          actionPatch.returnReason = reason.trim();
+        }
+        if (nextStatus === "تسليم جزئي") {
+          const deliveredItems = Number(window.prompt("الكمية التي تم تسليمها:", String(row.deliveredItems || "")) || 0);
+          const remainingItems = Number(window.prompt("الكمية المتبقية لإعادتها:", String(row.remainingItems || "")) || 0);
+          const collectedAmount = Number(window.prompt("المبلغ المحصل فعليًا:", String(row.collectedAmount ?? row.collectionAmount ?? 0)) || 0);
+          const proof = window.prompt("أدخل كود تأكيد التسليم أو وصف الإثبات:", String(row.deliveryProof || ""));
+          if (deliveredItems <= 0 || remainingItems <= 0 || collectedAmount < 0 || collectedAmount > Number(row.collectionAmount || 0) || !proof?.trim()) throw new Error("أدخل كميات ومبلغ تحصيل صحيحين وكود إثبات للتسليم الجزئي.");
+          Object.assign(actionPatch, { deliveredItems, remainingItems, collectedAmount, deliveryProof: proof.trim() });
+        } else if (nextStatus === "تم التسليم") {
+          const collectedInput = window.prompt("المبلغ المحصل فعليًا من المستلم:", String(row.collectedAmount ?? row.collectionAmount ?? 0));
+          if (collectedInput === null) throw new Error("تم إلغاء تأكيد التسليم.");
+          const collectedAmount = Number(collectedInput);
+          const proof = window.prompt("أدخل كود تأكيد التسليم أو وصف الإثبات:", String(row.deliveryProof || ""));
+          if (!Number.isFinite(collectedAmount) || collectedAmount < 0 || collectedAmount > Number(row.collectionAmount || 0) || !proof?.trim()) throw new Error("أدخل مبلغ التحصيل الفعلي وكود إثبات التسليم بشكل صحيح.");
+          Object.assign(actionPatch, { collectedAmount, deliveryProof: proof.trim() });
+        }
+      }
       const history = Array.isArray(row.movementHistory) ? row.movementHistory as Array<Record<string, unknown>> : [];
       let postedSettlementVoucherNo = "";
       if (selected.key === "shipping" && activeModuleDef.key === "module-05" && ["تم التوريد","تم الصرف"].includes(nextStatus)) {
@@ -1842,15 +1884,19 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
           }
         };
         await ensureAccount("2105","أمانات تحصيل الشحنات للتجار","21");
+        await ensureAccount("2106","عمولات مناديب الشحن المستحقة","21");
         const lines: Array<{account:string;note:string;debit:number;credit:number}> = [];
         if (kind === "تقفيل مندوب" && nextStatus === "تم التوريد") {
           const commission = Math.max(0, Number(row.commission || 0));
-          const requiredDeposit = Math.max(0, collection - commission);
+          const requiredDeposit = Math.max(0, collection);
           const deposited = Math.max(0, Number(row.deposited || 0));
-          if (deposited > requiredDeposit + 0.01) throw new Error("المبلغ المورد أكبر من المطلوب بعد خصم العمولة.");
+          if (deposited > requiredDeposit + 0.01) throw new Error("المبلغ المورد أكبر من إجمالي التحصيل الفعلي.");
           const shortage = Math.max(0, requiredDeposit - deposited);
-          if (deposited > 0) lines.push({account:cashCode,note:"توريد مندوب شحن "+String(row.courier || ""),debit:deposited,credit:0});
-          if (commission > 0) lines.push({account:"5101",note:"عمولة مندوب شحن "+String(row.courier || ""),debit:commission,credit:0});
+          if (deposited > 0) lines.push({account:cashCode,note:"توريد كامل تحصيلات مندوب الشحن "+String(row.courier || ""),debit:deposited,credit:0});
+          if (commission > 0) {
+            lines.push({account:"5101",note:"عمولة مندوب شحن "+String(row.courier || ""),debit:commission,credit:0});
+            lines.push({account:"2106",note:"عمولة مستحقة للمندوب "+String(row.courier || ""),debit:0,credit:commission});
+          }
           if (shortage > 0) {
             await ensureAccount("1207","عهد وعجوزات مندوبي الشحن","12");
             lines.push({account:"1207",note:"عجز مندوب شحن "+String(row.courier || ""),debit:shortage,credit:0});
@@ -1878,7 +1924,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
         systemKey: dataSystemKey,
         moduleKey: activeModuleDef.key,
         record: {
-          ...row, ...action.patch, updatedAt: changedAt,
+          ...row, ...actionPatch, updatedAt: changedAt,
           ...(postedSettlementVoucherNo ? { voucherNo: postedSettlementVoucherNo, journalId: "shipping-journal-" + row.id } : {}),
           ...(selected.key === "shipping" ? {
             ...(nextStatus === "تم التسليم" || nextStatus === "تسليم جزئي" ? { deliveredAt: changedAt } : {}),
@@ -2022,15 +2068,37 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
         const delivered = shipments.filter(row => row.status === "تم التسليم");
         const withCouriers = shipments.filter(row => ["مع المندوب","تم التوزيع"].includes(String(row.status || "")));
         const returned = shipments.filter(row => row.status === "مرتجع");
-        const unremitted = shipments.reduce((sum,row) => sum + Math.max(0, Number(row.collectionAmount || 0) - Number(row.deposited || 0) - Number(row.commissionDeducted || 0)),0);
+        const courierSettlements = allData.shipping?.["module-05"] || [];
+        const collectedTotal = shipments.filter(row => ["تم التسليم","تسليم جزئي"].includes(String(row.status || ""))).reduce((sum,row) => sum + Number(row.collectedAmount ?? row.collectionAmount ?? 0),0);
+        const depositedTotal = courierSettlements.filter(row => row.kind === "تقفيل مندوب" && row.status === "تم التوريد").reduce((sum,row) => sum + Number(row.deposited || 0),0);
+        const unremitted = Math.max(0, collectedTotal - depositedTotal);
+        const delayed = shipments.filter(row => row.status === "مؤجلة");
+        const partial = shipments.filter(row => row.status === "تسليم جزئي");
         const late = shipments.filter(row => row.status !== "تم التسليم" && row.status !== "مرتجع" && row.status !== "ملغاة" && String(row.createdAt || "") < todayKey);
-        const pendingMerchants = (allData.shipping?.["module-05"] || []).filter(row => row.kind === "تسوية تاجر" && !["معتمدة","تم الصرف"].includes(String(row.status || "")));
+        const pendingMerchants = courierSettlements.filter(row => row.kind === "تسوية تاجر" && row.status !== "تم الصرف");
+        const deliveredForProfit = shipments.filter(row => ["تم التسليم","تسليم جزئي"].includes(String(row.status || "")));
+        const returnedForProfit = shipments.filter(row => String(row.status || "") === "مرتجع" || (String(row.status || "") === "تسليم جزئي" && Number(row.remainingItems || 0) > 0));
+        const shippingRevenue = [...deliveredForProfit.filter(row => row.status !== "تسليم جزئي"), ...returnedForProfit].reduce((sum,row) => sum + Number(row.shippingFee || 0) + (row.status === "مرتجع" || row.status === "تسليم جزئي" ? Number(row.returnFee || 0) : 0),0);
+        const courierProfiles = allData.shipping?.["module-08"] || [];
+        const courierCommission = deliveredForProfit.reduce((sum,row) => {
+          const courier = courierProfiles.find(profile => String(profile.name || "") === String(row.courier || ""));
+          const rate = Math.max(0, Number(courier?.commissionRate || 0));
+          return sum + (String(courier?.commissionType || "") === "نسبة من رسوم الشحن" ? Number(row.shippingFee || 0) * rate / 100 : rate);
+        },0);
+        const grossShippingProfit = shippingRevenue - courierCommission;
+        const pendingMerchantPayable = pendingMerchants.reduce((sum,row) => sum + Number(row.netPayable || 0),0);
+        const openComplaints = (allData.shipping?.["module-11"] || []).filter(row => String(row.status || "") !== "مغلقة");
         return <><h3>مؤشرات التشغيل اليومية</h3><div className="erp-summary-grid">
           <article className="erp-summary"><small>شحنات النهارده</small><strong>{shipments.filter(row => String(row.createdAt || "") === todayKey).length}</strong></article>
           <article className="erp-summary"><small>مع المناديب</small><strong>{withCouriers.length}</strong></article>
           <article className="erp-summary"><small>تم التسليم</small><strong>{delivered.length}</strong></article>
+          <article className="erp-summary"><small>تسليم جزئي</small><strong>{partial.length}</strong></article>
+          <article className="erp-summary"><small>مؤجلة</small><strong>{delayed.length}</strong></article>
           <article className="erp-summary"><small>مرتجع</small><strong>{returned.length}</strong></article>
           <article className="erp-summary"><small>تحصيل لم يورد</small><strong>{unremitted.toLocaleString("ar-EG")} {currencyLabel}</strong></article>
+          <article className="erp-summary"><small>مستحقات التجار غير المصروفة</small><strong>{pendingMerchantPayable.toLocaleString("ar-EG")} {currencyLabel}</strong></article>
+          <article className="erp-summary"><small>هامش الشحن قبل المصروفات العامة</small><strong>{grossShippingProfit.toLocaleString("ar-EG")} {currencyLabel}</strong></article>
+          <article className="erp-summary"><small>شكاوى مفتوحة</small><strong>{openComplaints.length}</strong></article>
         </div><h3>التنبيهات</h3><div className="erp-summary-grid">
           <article className="erp-summary"><small>شحنات متأخرة</small><strong>{late.length}</strong></article>
           <article className="erp-summary"><small>تجار بانتظار التسوية</small><strong>{pendingMerchants.length}</strong></article>
@@ -2439,7 +2507,12 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
         </section>}
         <div className="erp-form-actions"><button type="button" className="erp-action secondary" disabled={busy} onClick={() => { setRecordFormOpen(false); setEditing(null); setForm({}); }}>إلغاء</button><button className="erp-action primary" disabled={busy}>{editing ? "حفظ التعديلات" : "حفظ السجل"}</button></div>
       </form></ErpModal>}
-      <div className="erp-table-wrap"><table className="erp-table"><thead><tr>{scopedVisibleFields.map((field) => <th key={field.key}>{textOverrides[String(field.label)] || String(field.label)}</th>)}<th>الإجراءات</th></tr></thead><tbody>{filteredRows.length ? filteredRows.map((row) => { const relatedBookingInvoice = isBookingSystem && activeModuleDef.key === "module-06" ? findBookingInvoice(row) : undefined; return <tr key={row.id}>{scopedVisibleFields.map((field) => <td key={field.key}>{String(row[field.key] ?? "—")}</td>)}<td>{isBookingSystem && activeModuleDef.key === "module-06" && <>
+      <div className="erp-table-wrap"><table className="erp-table"><thead><tr>{scopedVisibleFields.map((field) => <th key={field.key}>{textOverrides[String(field.label)] || String(field.label)}</th>)}<th>الإجراءات</th></tr></thead><tbody>{filteredRows.length ? filteredRows.map((row) => { const relatedBookingInvoice = isBookingSystem && activeModuleDef.key === "module-06" ? findBookingInvoice(row) : undefined; return <tr key={row.id}>{scopedVisibleFields.map((field) => <td key={field.key}>{String(row[field.key] ?? "—")}</td>)}<td>{selectedSystemKey === "shipping" && activeModuleDef.key === "module-02" && isShippingCourier && <>
+        <a className="erp-action secondary" href={`tel:${String(row.recipientPhone || "").replace(/[^0-9+]/g, "")}`}>اتصال</a>
+        <a className="erp-action secondary" href={`https://wa.me/${String(row.recipientPhone || "").replace(/\D/g, "").replace(/^0/, "20")}`} target="_blank" rel="noreferrer">واتساب</a>
+        <a className="erp-action secondary" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([row.recipientAddress,row.region,row.city,row.governorate].filter(Boolean).join(", "))}`} target="_blank" rel="noreferrer">الخريطة</a>
+      </>}
+      {isBookingSystem && activeModuleDef.key === "module-06" && <>
         {!relatedBookingInvoice && <button type="button" className="erp-action primary" disabled={busy} onClick={() => void createBookingInvoice(row)}>{row.invoiceId ? "إعادة ربط / إصدار الفاتورة" : "إصدار فاتورة (اختياري)"}</button>}
         {relatedBookingInvoice && <>
           <button type="button" className="erp-action primary" disabled={busy} onClick={() => setBookingInvoicePreview({ row, invoice: relatedBookingInvoice })}>عرض الفاتورة</button>

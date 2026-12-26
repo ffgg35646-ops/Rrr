@@ -1122,3 +1122,162 @@ test("booking page is a dedicated workflow, not an invoice screen renamed", () =
   assert.match(screen, /معاينات العملاء/);
   assert.match(screen, /إصدار فاتورة \(اختياري\)/);
 });
+
+test("shipping supplier navigation opens the courier directory rather than the purchasing supplier form", () => {
+  const workspace = read("../components/erp-workspace.tsx");
+  const screen = read("../components/business-systems-screen.tsx");
+  assert.match(workspace, /page === "الموردون" && snapshot\.businessDomainKey === "shipping"[^\n]*page="المناديب"/);
+  assert.match(screen, /shippingNavigationModules[^;]*"المناديب": "module-08"/);
+  assert.match(screen, /shippingSystemAliases[^;]*"المناديب": "shipping"/);
+});
+
+test("shipping records validate courier directory, preserve zone prices and enforce retry and status history", () => {
+  let state = createDefaultSnapshot();
+  state.businessSystems = { shipping: { "module-02": [], "module-06": [], "module-07": [], "module-08": [], "module-10": [] } };
+  state = saveBusiness(state, "shipping-merchant", "shipping", "module-06", {
+    id: "merchant-1", merchantCode: "M-1", name: "تاجر تجريبي", phone: "01000000000", portalUsername: "merchant1",
+    settlementCycle: "أسبوعي", status: "نشط"
+  });
+  state = saveBusiness(state, "shipping-region", "shipping", "module-07", {
+    id: "region-1", regionCode: "R-1", name: "مدينة نصر", governorate: "القاهرة", city: "القاهرة",
+    shippingFee: 20, baseWeight: 1, extraWeightFee: 5, returnFee: 10, status: "نشطة"
+  });
+  state = saveBusiness(state, "shipping-courier", "shipping", "module-08", {
+    id: "courier-1", courierCode: "C-1", name: "مندوب أحمد", phone: "01100000000", portalUsername: "courier1",
+    commissionType: "مبلغ ثابت للشحنة", commissionRate: 5, status: "نشط"
+  });
+  state = saveBusiness(state, "shipping-special-rate", "shipping", "module-10", {
+    id: "special-rate-1", merchant: "تاجر تجريبي", region: "مدينة نصر",
+    shippingFee: 40, baseWeight: 1, extraWeightFee: 10, returnFee: 15, status: "نشطة"
+  });
+  const shipment = {
+    id: "shipment-1", trackingNo: "TRK-1001", createdAt: "2026-12-14", merchant: "تاجر تجريبي",
+    senderName: "الراسل", senderPhone: "01200000000", recipient: "المستلم", recipientPhone: "01011111111",
+    recipientAddress: "شارع النصر، مدينة نصر", region: "مدينة نصر", contents: "ملابس", weight: 2.4,
+    collectionAmount: 500, collectedAmount: 0, shippingFee: 0, returnFee: 0, courier: "مندوب أحمد",
+    status: "جديدة", notes: ""
+  };
+  state = saveBusiness(state, "shipping-shipment", "shipping", "module-02", shipment);
+  let saved = state.businessSystems.shipping["module-02"][0];
+  assert.equal(saved.shippingFee, 60);
+  assert.equal(saved.returnFee, 15);
+  assert.equal(saved.statusHistory[0].to, "جديدة");
+  assert.equal(saved.courierUsername, "courier1");
+  assert.equal(saved.merchantUsername, "merchant1");
+
+  assert.throws(
+    () => saveBusiness(state, "shipping-skip", "shipping", "module-02", { ...saved, status: "مع المندوب" }),
+    /انتقال حالة الشحنة غير مسموح/
+  );
+
+  state = saveBusiness(state, "shipping-warehouse", "shipping", "module-02", { ...saved, status: "في المخزن" });
+  state = saveBusiness(state, "shipping-ready", "shipping", "module-02", { ...state.businessSystems.shipping["module-02"][0], status: "جاهزة للتوزيع" });
+  state = saveBusiness(state, "shipping-courier-out", "shipping", "module-02", { ...state.businessSystems.shipping["module-02"][0], status: "مع المندوب" });
+  state = saveBusiness(state, "shipping-delay-1", "shipping", "module-02", { ...state.businessSystems.shipping["module-02"][0], status: "مؤجلة", delayReason: "المستلم غير متاح", nextAttemptDate: "2026-12-15" });
+  saved = state.businessSystems.shipping["module-02"][0];
+  assert.equal(saved.attempts, 1);
+  assert.equal(saved.nextAttemptDate, "2026-12-15");
+  assert.equal(saved.statusHistory.at(-1).reason, "المستلم غير متاح");
+  assert.equal(state.businessSystems.shipping["module-04"].find(row => row.trackingNo === "TRK-1001").status, "مستلمة بالمخزن");
+
+  for (let attempt = 2; attempt <= 3; attempt += 1) {
+    state = saveBusiness(state, "shipping-retry-warehouse-" + attempt, "shipping", "module-02", { ...state.businessSystems.shipping["module-02"][0], status: "في المخزن" });
+    state = saveBusiness(state, "shipping-retry-ready-" + attempt, "shipping", "module-02", { ...state.businessSystems.shipping["module-02"][0], status: "جاهزة للتوزيع" });
+    state = saveBusiness(state, "shipping-retry-" + attempt, "shipping", "module-02", { ...state.businessSystems.shipping["module-02"][0], status: "مع المندوب" });
+    state = saveBusiness(state, "shipping-delay-" + attempt, "shipping", "module-02", { ...state.businessSystems.shipping["module-02"][0], status: "مؤجلة", delayReason: "إعادة محاولة", nextAttemptDate: "2026-12-" + String(14 + attempt).padStart(2,"0") });
+  }
+  state = saveBusiness(state, "shipping-retry-4-warehouse", "shipping", "module-02", { ...state.businessSystems.shipping["module-02"][0], status: "في المخزن" });
+  state = saveBusiness(state, "shipping-retry-4-ready", "shipping", "module-02", { ...state.businessSystems.shipping["module-02"][0], status: "جاهزة للتوزيع" });
+  state = saveBusiness(state, "shipping-retry-4", "shipping", "module-02", { ...state.businessSystems.shipping["module-02"][0], status: "مع المندوب" });
+  assert.throws(
+    () => saveBusiness(state, "shipping-delay-4", "shipping", "module-02", { ...state.businessSystems.shipping["module-02"][0], status: "مؤجلة", delayReason: "محاولة إضافية", nextAttemptDate: "2026-12-20" }),
+    /الحد الأقصى لمحاولات التوصيل/
+  );
+  state = saveBusiness(state, "shipping-return", "shipping", "module-02", { ...state.businessSystems.shipping["module-02"][0], status: "مرتجع", returnReason: "رفض الاستلام" });
+  let returnRecord = state.businessSystems.shipping["module-04"].find(row => row.trackingNo === "TRK-1001");
+  assert.equal(returnRecord.status, "مرتجع قيد الفحص");
+  assert.equal(returnRecord.returnReason, "رفض الاستلام");
+  state = saveBusiness(state, "shipping-return-to-merchant", "shipping", "module-04", { ...returnRecord, status: "مرتجع للتاجر" });
+  returnRecord = state.businessSystems.shipping["module-04"].find(row => row.trackingNo === "TRK-1001");
+  state = saveBusiness(state, "shipping-return-complete", "shipping", "module-04", { ...returnRecord, status: "تمت الإعادة" });
+  assert.equal(state.businessSystems.shipping["module-04"].find(row => row.trackingNo === "TRK-1001").status, "تمت الإعادة");
+
+  const secondShipment = { ...shipment, id: "shipment-2", trackingNo: "TRK-1002", courier: "", status: "جديدة" };
+  state = saveBusiness(state, "shipping-second", "shipping", "module-02", secondShipment);
+  state = saveBusiness(state, "shipping-second-warehouse", "shipping", "module-02", { ...state.businessSystems.shipping["module-02"].find(row => row.id === "shipment-2"), status: "في المخزن" });
+  state = saveBusiness(state, "shipping-second-ready", "shipping", "module-02", { ...state.businessSystems.shipping["module-02"].find(row => row.id === "shipment-2"), status: "جاهزة للتوزيع" });
+  state = saveBusiness(state, "shipping-dispatch-draft", "shipping", "module-03", {
+    id: "dispatch-1", region: "مدينة نصر", courier: "مندوب أحمد", trackingNo: "TRK-1002",
+    shipmentCount: 1, assignedAt: "2026-12-14", deliverySheetNo: "D-1", status: "قيد التجهيز"
+  });
+  state = saveBusiness(state, "shipping-dispatch-assign", "shipping", "module-03", {
+    ...state.businessSystems.shipping["module-03"].find(row => row.id === "dispatch-1"), status: "تم التوزيع"
+  });
+  const dispatched = state.businessSystems.shipping["module-02"].find(row => row.id === "shipment-2");
+  assert.equal(dispatched.status, "مع المندوب");
+  assert.equal(dispatched.courier, "مندوب أحمد");
+  assert.equal(dispatched.courierUsername, "courier1");
+
+  const partialShipment = { ...shipment, id: "shipment-3", trackingNo: "TRK-1003", courier: "مندوب أحمد", status: "جديدة", collectionAmount: 500, collectedAmount: 200, deliveredItems: 2, remainingItems: 1, deliveryProof: "OTP-1003" };
+  state = saveBusiness(state, "shipping-partial-create", "shipping", "module-02", partialShipment);
+  for (const [id, status] of [["partial-warehouse","في المخزن"],["partial-ready","جاهزة للتوزيع"],["partial-courier","مع المندوب"]]) {
+    state = saveBusiness(state, "shipping-" + id, "shipping", "module-02", { ...state.businessSystems.shipping["module-02"].find(row => row.id === "shipment-3"), status });
+  }
+  state = saveBusiness(state, "shipping-partial-delivered", "shipping", "module-02", { ...state.businessSystems.shipping["module-02"].find(row => row.id === "shipment-3"), status: "تسليم جزئي" });
+  const partialReturn = state.businessSystems.shipping["module-04"].find(row => row.trackingNo === "TRK-1003");
+  assert.equal(partialReturn.status, "مرتجع قيد الفحص");
+  assert.equal(partialReturn.returnedQuantity, 1);
+  assert.equal(partialReturn.returnReason, "باقي التسليم الجزئي يرجع للتاجر");
+});
+
+test("shipping settlements keep the courier deposit at full COD and calculate the merchant net separately", () => {
+  let state = createDefaultSnapshot();
+  state.businessSystems = { shipping: { "module-02": [], "module-06": [], "module-07": [], "module-08": [], "module-05": [] } };
+  state = saveBusiness(state, "settlement-merchant", "shipping", "module-06", {
+    id: "merchant-1", merchantCode: "M-1", name: "تاجر تجريبي", phone: "01000000000", settlementCycle: "أسبوعي", status: "نشط"
+  });
+  state = saveBusiness(state, "settlement-region", "shipping", "module-07", {
+    id: "region-1", regionCode: "R-1", name: "مدينة نصر", governorate: "القاهرة", city: "القاهرة",
+    shippingFee: 60, baseWeight: 1, extraWeightFee: 0, returnFee: 0, status: "نشطة"
+  });
+  state = saveBusiness(state, "settlement-courier", "shipping", "module-08", {
+    id: "courier-1", courierCode: "C-1", name: "مندوب أحمد", phone: "01100000000",
+    commissionType: "مبلغ ثابت للشحنة", commissionRate: 25, status: "نشط"
+  });
+  const base = {
+    id: "shipment-1", trackingNo: "TRK-2001", createdAt: "2026-12-14", merchant: "تاجر تجريبي",
+    senderName: "الراسل", senderPhone: "01200000000", recipient: "المستلم", recipientPhone: "01011111111",
+    recipientAddress: "مدينة نصر", region: "مدينة نصر", contents: "طلب", weight: 1,
+    collectionAmount: 500, collectedAmount: 500, shippingFee: 60, returnFee: 0, courier: "مندوب أحمد", deliveryProof: "OTP-2001", status: "جديدة"
+  };
+  assert.throws(() => saveBusiness(state, "settlement-invalid-initial", "shipping", "module-02", { ...base, status: "تم التسليم" }), /تبدأ بحالة/);
+  state = saveBusiness(state, "settlement-shipment", "shipping", "module-02", base);
+  for (const [id, status] of [["warehouse","في المخزن"],["ready","جاهزة للتوزيع"],["out","مع المندوب"],["delivered","تم التسليم"]]) {
+    state = saveBusiness(state, "settlement-" + id, "shipping", "module-02", { ...state.businessSystems.shipping["module-02"][0], status });
+  }
+  const returnedShipment = { ...base, id: "shipment-returned", trackingNo: "TRK-2002", collectionAmount: 0, collectedAmount: 0, returnFee: 10, status: "جديدة" };
+  state = saveBusiness(state, "settlement-returned-create", "shipping", "module-02", returnedShipment);
+  for (const [id, status] of [["return-warehouse","في المخزن"],["return-ready","جاهزة للتوزيع"],["return-out","مع المندوب"]]) {
+    state = saveBusiness(state, "settlement-" + id, "shipping", "module-02", { ...state.businessSystems.shipping["module-02"].find(row => row.id === "shipment-returned"), status });
+  }
+  state = saveBusiness(state, "settlement-returned", "shipping", "module-02", { ...state.businessSystems.shipping["module-02"].find(row => row.id === "shipment-returned"), status: "مرتجع", returnReason: "رفض الاستلام" });
+  state = saveBusiness(state, "settlement-courier-close", "shipping", "module-05", {
+    id: "courier-close", settlementNo: "CS-1", kind: "تقفيل مندوب", courier: "مندوب أحمد",
+    fromDate: "2026-12-14", toDate: "2026-12-14", deposited: 500, status: "مسودة"
+  });
+  const courierClose = state.businessSystems.shipping["module-05"].find(row => row.id === "courier-close");
+  assert.equal(courierClose.collectionTotal, 500);
+  assert.equal(courierClose.requiredDeposit, 500);
+  assert.equal(courierClose.commission, 25);
+  assert.equal(courierClose.shortage, 0);
+
+  state = saveBusiness(state, "settlement-merchant-close", "shipping", "module-05", {
+    id: "merchant-close", settlementNo: "MS-1", kind: "تسوية تاجر", merchant: "تاجر تجريبي",
+    fromDate: "2026-12-14", toDate: "2026-12-14", status: "مسودة"
+  });
+  const merchantClose = state.businessSystems.shipping["module-05"].find(row => row.id === "merchant-close");
+  assert.equal(merchantClose.collectionTotal, 500);
+  assert.equal(merchantClose.shippingTotal, 120);
+  assert.equal(merchantClose.returnFees, 10);
+  assert.equal(merchantClose.netPayable, 370);
+});

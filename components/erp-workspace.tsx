@@ -55,7 +55,7 @@ const PageTextOverridesContext = createContext<Record<string, string>>({});
 const usePageText = (value: string) => useContext(PageTextOverridesContext)[value] || value;
 
 const ACCOUNTS = ["الخزينة", "البنك", "المحفظة"];
-const BUSINESS_SYSTEM_PAGES = ["نظام الكاشير", "نظام إدارة العيادات", "نظام إدارة المدرسين", "نظام إدارة السوبر ماركت", "نظام إدارة المزارع", "نظام إدارة المصانع", "نظام إدارة الصيدليات", "نظام إدارة الجيمات", "نظام إدارة العقارات", "نظام إدارة محلات الكمبيوتر", "نظام إدارة مكاتب المحاماة", "نظام إدارة قطع الغيار", "نظام إدارة صالونات الحلاقة", "نظام إدارة حجز الطيران", "نظام إدارة مدارس تعليم القيادة", "نظام إدارة الملاعب", "نظام إدارة المطاعم", "نظام إدارة الفواكه والخضروات", "نظام إدارة الخزينة والتصوير", "إدارة التجارة والتشغيل", "الحجوزات", "مواعيد الحجوزات", "عملاء الحجوزات", "مقدمو الخدمة", "خدمات الحجوزات", "باقات الحجوزات", "اشتراكات الحجوزات", "مدفوعات الحجوزات", "إلغاء واسترداد الحجوزات", "تقارير الحجوزات", "إعدادات الحجز", "نظام إدارة الشحن"];
+const BUSINESS_SYSTEM_PAGES = ["نظام الكاشير", "نظام إدارة العيادات", "نظام إدارة المدرسين", "نظام إدارة السوبر ماركت", "نظام إدارة المزارع", "نظام إدارة المصانع", "نظام إدارة الصيدليات", "نظام إدارة الجيمات", "نظام إدارة العقارات", "نظام إدارة محلات الكمبيوتر", "نظام إدارة مكاتب المحاماة", "نظام إدارة قطع الغيار", "نظام إدارة صالونات الحلاقة", "نظام إدارة حجز الطيران", "نظام إدارة مدارس تعليم القيادة", "نظام إدارة الملاعب", "نظام إدارة المطاعم", "نظام إدارة الفواكه والخضروات", "نظام إدارة الطباعة والتصوير", "إدارة التجارة والتشغيل", "الحجوزات", "مواعيد الحجوزات", "عملاء الحجوزات", "مقدمو الخدمة", "خدمات الحجوزات", "باقات الحجوزات", "اشتراكات الحجوزات", "مدفوعات الحجوزات", "إلغاء واسترداد الحجوزات", "تقارير الحجوزات", "إعدادات الحجز", "نظام إدارة الشحن"];
 const makeId = () => typeof crypto !== "undefined" && "randomUUID" in crypto
   ? crypto.randomUUID()
   : "id-" + Date.now() + "-" + Math.random().toString(16).slice(2);
@@ -8218,6 +8218,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     if (contentPage === "مدفوعات الموردين") return <Stable.ExpensesScreen supplierOnly />;
     if (contentPage === "إضافة عملية دفع عميل") return <Stable.CustomerPaymentScreen />;
     if (page === "المنتجات") return <Stable.ItemsScreen />;
+    if (page === "الموردون" && snapshot.businessDomainKey === "shipping") return <BusinessSystemsScreen page="المناديب" businessDomainKey={snapshot.businessDomainKey || ""} snapshot={snapshot} onCommit={onCommit} onNavigate={onNavigate || (() => undefined)} allowedSystemKeys={allowedSystemKeys} textOverrides={textOverrides} userRole={userRole || ""} username={username || ""} />;
     if (page === "الموردون") return <Stable.SupplierAddScreen />;
     if (page === "إضافة مورد") return <Stable.SupplierAddScreen />;
     if (page === "العملاء") return <Stable.CustomerAddScreen />;
