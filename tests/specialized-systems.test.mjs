@@ -1238,6 +1238,12 @@ test("shipping settlements keep the courier deposit at full COD and calculate th
   for (const [id, status] of [["warehouse","في المخزن"],["ready","جاهزة للتوزيع"],["out","مع المندوب"],["delivered","تم التسليم"]]) {
     state = saveBusiness(state, "settlement-" + id, "shipping", "module-02", { ...state.businessSystems.shipping["module-02"][0], status });
   }
+  const returnedShipment = { ...base, id: "shipment-returned", trackingNo: "TRK-2002", collectionAmount: 0, collectedAmount: 0, returnFee: 10, status: "جديدة" };
+  state = saveBusiness(state, "settlement-returned-create", "shipping", "module-02", returnedShipment);
+  for (const [id, status] of [["return-warehouse","في المخزن"],["return-ready","جاهزة للتوزيع"],["return-out","مع المندوب"]]) {
+    state = saveBusiness(state, "settlement-" + id, "shipping", "module-02", { ...state.businessSystems.shipping["module-02"].find(row => row.id === "shipment-returned"), status });
+  }
+  state = saveBusiness(state, "settlement-returned", "shipping", "module-02", { ...state.businessSystems.shipping["module-02"].find(row => row.id === "shipment-returned"), status: "مرتجع", returnReason: "رفض الاستلام" });
   state = saveBusiness(state, "settlement-courier-close", "shipping", "module-05", {
     id: "courier-close", settlementNo: "CS-1", kind: "تقفيل مندوب", courier: "مندوب أحمد",
     fromDate: "2026-12-14", toDate: "2026-12-14", deposited: 500, status: "مسودة"
@@ -1254,6 +1260,7 @@ test("shipping settlements keep the courier deposit at full COD and calculate th
   });
   const merchantClose = state.businessSystems.shipping["module-05"].find(row => row.id === "merchant-close");
   assert.equal(merchantClose.collectionTotal, 500);
-  assert.equal(merchantClose.shippingTotal, 60);
-  assert.equal(merchantClose.netPayable, 440);
+  assert.equal(merchantClose.shippingTotal, 120);
+  assert.equal(merchantClose.returnFees, 10);
+  assert.equal(merchantClose.netPayable, 370);
 });
