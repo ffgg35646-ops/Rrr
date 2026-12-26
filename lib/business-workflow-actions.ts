@@ -104,6 +104,13 @@ export function getSpecializedWorkflowActions(
     else if (status === "قيد التجهيز") addStatus(["خروج للتوصيل", "خرج للتوصيل"], ["إلغاء الطلب", "ملغي"]);
     else if (status === "خرج للتوصيل") addStatus(["تأكيد التسليم", "تم التسليم"]);
   }
+  if (systemKey === "shipping" && moduleKey === "module-11") {
+    const status = String(row.status || "جديدة");
+    if (status === "جديدة") addStatus(["بدء متابعة الشكوى", "قيد المتابعة"]);
+    else if (status === "قيد المتابعة") addStatus(["تسجيل الحل", "تم الحل"]);
+    else if (status === "تم الحل") addStatus(["إغلاق الشكوى", "مغلقة"]);
+    return actions;
+  }
   if (systemKey === "shipping" && moduleKey === "module-02") {
     if (status === "جديدة") addStatus(["استلام الشحنة بالمخزن", "في المخزن"], ["إلغاء الشحنة", "ملغاة"]);
     else if (status === "في المخزن") addStatus(["إدراج الشحنة للتوزيع", "جاهزة للتوزيع"]);
