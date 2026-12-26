@@ -784,7 +784,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     : /خدمة العملاء|customer/.test(shippingRole) ? selected.modules.filter((item) => ["module-01","module-02"].includes(item.key))
     : /عمليات|operation/.test(shippingRole) ? selected.modules.filter((item) => ["module-01","module-02","module-03"].includes(item.key))
     : /أمين المخزن|مخزن|warehouse/.test(shippingRole) ? selected.modules.filter((item) => ["module-01","module-02","module-03","module-04"].includes(item.key))
-    : /محاسب|accountant|حسابات/.test(shippingRole) ? selected.modules.filter((item) => ["module-01","module-05","module-07","module-08","module-09"].includes(item.key))
+    : /محاسب|accountant|حسابات/.test(shippingRole) ? selected.modules.filter((item) => ["module-01","module-05","module-07","module-08","module-09","module-10"].includes(item.key))
     : isShippingCourier ? selected.modules.filter((item) => item.key === "module-02")
     : isShippingMerchant ? selected.modules.filter((item) => item.key === "module-02")
     : selected.modules;
@@ -926,7 +926,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     const initial = Object.fromEntries(scopedActiveFields.map((field) => [field.key, field.type === "date" ? today() : ""]));
     initial.branchId = snapshot.branches.find((branch) => !branch.off)?.id || "";
     if (selected?.key === "shipping" && activeModuleDef?.key === "module-02") { initial.trackingNo = "SH-" + String(Date.now()).slice(-10); initial.createdAt = today(); initial.status = "جديدة"; initial.weight = "1"; }
-    if (selected?.key === "shipping" && activeModuleDef?.key === "module-03") initial.assignedAt = today();
+    if (selected?.key === "shipping" && activeModuleDef?.key === "module-03") { initial.assignedAt = today(); initial.status = "قيد التجهيز"; }
     if (selected?.key === "clinic" && activeModuleDef?.key === "module-04") initial.status = "جديد";
     if (selected?.key === "gym" && activeModuleDef?.key === "module-04") initial.status = "نشط";
     if (selected?.key === "salon" && activeModuleDef?.key === "module-03") initial.status = "محجوز";
