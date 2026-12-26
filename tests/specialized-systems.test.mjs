@@ -1235,7 +1235,7 @@ test("shipping settlements keep the courier deposit at full COD and calculate th
     id: "shipment-1", trackingNo: "TRK-2001", createdAt: "2026-12-14", merchant: "تاجر تجريبي",
     senderName: "الراسل", senderPhone: "01200000000", recipient: "المستلم", recipientPhone: "01011111111",
     recipientAddress: "مدينة نصر", region: "مدينة نصر", contents: "طلب", weight: 1,
-    collectionAmount: 500, collectedAmount: 500, shippingFee: 60, returnFee: 0, courier: "مندوب أحمد", status: "جديدة"
+    collectionAmount: 500, collectedAmount: 500, shippingFee: 60, returnFee: 0, courier: "مندوب أحمد", deliveryProof: "OTP-2001", status: "جديدة"
   };
   assert.throws(() => saveBusiness(state, "settlement-invalid-initial", "shipping", "module-02", { ...base, status: "تم التسليم" }), /تبدأ بحالة/);
   state = saveBusiness(state, "settlement-shipment", "shipping", "module-02", base);
