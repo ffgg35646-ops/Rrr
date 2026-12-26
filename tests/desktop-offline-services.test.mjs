@@ -97,16 +97,17 @@ test("backup screen exposes the running version and a manual update action while
   assert.match(main, /setInterval\(checkWindowsUpdates, 60 \* 60 \* 1000\)/);
 });
 
-test("offline Windows installer packages the local app bundle and native printing resources", () => {
+test("Windows release workflow builds and smoke-tests the standalone portable app bundle", () => {
   const desktop = JSON.parse(read("desktop/package.json"));
   const workflow = read(".github/workflows/desktop-release.yml");
   const desktopBuild = read("desktop/build-app.mjs");
-  assert.match(desktopBuild, /"layout-fixes\.css"/);
+  assert.ok(desktopBuild.includes('"layout-fixes.css"'));
   assert.ok(desktop.build.extraResources.some((item) => item.from === "app-bundle"));
   assert.ok(desktop.build.extraResources.some((item) => item.from === "raw-print.ps1"));
-  assert.match(workflow, /ia32/);
-  assert.match(workflow, /x64/);
+  assert.match(workflow, /Build standalone Windows portable executable/);
+  assert.match(workflow, /RRR-Windows-Portable/);
   assert.match(workflow, /RRR_PORTABLE_SMOKE_TEST/);
+  assert.match(workflow, /Portable data-folder configuration verified/);
 });
 
 test("portable Windows EXE supports both Windows architectures and stores its local profile beside the EXE", () => {

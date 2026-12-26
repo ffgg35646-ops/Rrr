@@ -120,21 +120,13 @@ export async function printDocument(purpose: PrintPurpose = "a4", options: { doc
 }
 
 export async function saveDocumentPdf(options: { purpose?: PrintPurpose; fileName?: string } = {}): Promise<void> {
-  const bridge = desktopBridge();
-  if (!bridge?.saveCurrentPagePdf) {
-    const previousTitle = document.title;
-    if (options.fileName) document.title = options.fileName.replace(/\\.pdf$/i, "");
+  // Keep the document in the browser's native print flow on both web and Electron.
+  // The user can choose a physical printer or "Save as PDF" from the same dialog.
+  const previousTitle = document.title;
+  if (options.fileName) document.title = options.fileName.replace(/\\.pdf$/i, "");
+  try {
     window.print();
+  } finally {
     if (options.fileName) window.setTimeout(() => { document.title = previousTitle; }, 1000);
-    return;
   }
-  let result;
-  if (!options.purpose && !options.fileName) {
-    result = await bridge.saveCurrentPagePdf();
-  } else {
-    const purpose = options.purpose || "a4";
-    const settings = { ...getPrintProfile(), purpose };
-    result = await bridge.saveCurrentPagePdf({ purpose, settings, fileName: options.fileName });
-  }
-  if (!result.ok && !result.canceled) window.alert(result.error || "تعذر حفظ ملف PDF.");
 }

@@ -67,6 +67,11 @@ async function fetchImageDataUrl(source: string): Promise<string> {
 }
 
 async function inlineOrRemoveExternalImages(element: HTMLElement) {
+  // Canvas bitmaps are not reliably cloned by cloneNode(), and a copied
+  // tainted bitmap can poison the export canvas in Chromium/Electron. The
+  // invoice's printable DOM is the source of truth, so discard nested canvases.
+  element.querySelectorAll("canvas").forEach((canvas) => canvas.remove());
+
   const images = Array.from(element.querySelectorAll("img"));
   await Promise.all(images.map(async (image) => {
     const source = image.getAttribute("src") || "";
@@ -94,6 +99,16 @@ async function inlineOrRemoveExternalImages(element: HTMLElement) {
       }
     }
   }));
+
+  // Pseudo-elements can paint cross-origin CSS resources without exposing a URL
+  // in the cloned DOM. Disable their resource painting in the export clone.
+  const pseudoSafetyStyle = document.createElement("style");
+  pseudoSafetyStyle.textContent = [
+    "*::before,*::after{background-image:none!important;border-image-source:none!important;",
+    "mask-image:none!important;-webkit-mask-image:none!important;list-style-image:none!important;",
+    "content:none!important;}"
+  ].join("");
+  element.prepend(pseudoSafetyStyle);
 
   // Remove embedded browsing/plugin surfaces from the export clone.
   element.querySelectorAll("iframe, object, embed, video, audio").forEach((node) => node.remove());
