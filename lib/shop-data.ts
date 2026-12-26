@@ -2906,6 +2906,90 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         return date.length === 10 && date[4] === "-" && date[7] === "-" &&
           Number.isFinite(parsed) && new Date(parsed).toISOString().slice(0, 10) === date;
       };
+      if (systemKey === "shipping" && moduleKey === "module-02") {
+        const status = String(record.status || "جديدة");
+        const previousStatus = String(previousRecord?.status || "");
+        const transitions: Record<string, string[]> = {
+          "جديدة": ["في المخزن", "ملغاة"],
+          "في المخزن": ["جاهزة للتوزيع", "مرتجع"],
+          "جاهزة للتوزيع": ["مع المندوب", "في المخزن"],
+          "مع المندوب": ["تم التسليم", "تسليم جزئي", "مؤجلة", "مرتجع"],
+          "تسليم جزئي": ["تم التسليم", "مؤجلة", "مرتجع"],
+          "مؤجلة": ["مع المندوب", "مرتجع"],
+          "تم التسليم": [],
+          "مرتجع": [],
+          "ملغاة": []
+        };
+        if (!Object.prototype.hasOwnProperty.call(transitions, status)) throw new Error("حالة الشحنة غير صحيحة.");
+        if (previousRecord && status !== previousStatus && !(transitions[previousStatus] || []).includes(status)) {
+          throw new Error("انتقال حالة الشحنة غير مسموح. اتبع دورة الاستلام والمخزن والتوزيع والتسليم.");
+        }
+        const attempts = Math.max(0, Number(previousRecord?.attempts ?? record.attempts ?? 0));
+        if (previousRecord && status === "مؤجلة" && status !== previousStatus) {
+          if (attempts >= 3) throw new Error("وصلت الشحنة إلى الحد الأقصى لمحاولات التوصيل (3 محاولات). يجب إرجاعها للتاجر.");
+          if (!String(record.delayReason || "").trim()) throw new Error("سبب التأجيل مطلوب قبل إعادة جدولة الشحنة.");
+          record.attempts = attempts + 1;
+        }
+        if (status === "مرتجع" && !String(record.returnReason || "").trim()) {
+          throw new Error("سبب المرتجع مطلوب قبل إغلاق الشحنة كمرتجع.");
+        }
+        const collectionAmount = Number(record.collectionAmount || 0);
+        const collectedAmount = Number(record.collectedAmount || 0);
+        if (!Number.isFinite(collectionAmount) || collectionAmount < 0 || !Number.isFinite(collectedAmount) || collectedAmount < 0 || collectedAmount > collectionAmount) {
+          throw new Error("راجع مبلغ التحصيل والمبلغ المحصل فعليًا.");
+        }
+        if (status === "تسليم جزئي") {
+          const deliveredItems = Number(record.deliveredItems || 0);
+          const remainingItems = Number(record.remainingItems || 0);
+          if (!Number.isFinite(deliveredItems) || deliveredItems <= 0 || !Number.isFinite(remainingItems) || remainingItems <= 0) {
+            throw new Error("التسليم الجزئي يتطلب تسجيل الكمية المسلمة والكمية المتبقية.");
+          }
+        }
+        const courierName = String(record.courier || "").trim();
+        if (courierName && !relatedRows("module-08").some((row) => String(row.name || "").trim() === courierName && String(row.status || "نشط") === "نشط")) {
+          throw new Error("اختر مندوبًا مسجلًا ونشطًا من دليل المناديب.");
+        }
+        const regionName = String(record.region || "").trim();
+        const region = relatedRows("module-07").find((row) => String(row.name || "").trim() === regionName && String(row.status || "نشطة") === "نشطة");
+        if (!region) throw new Error("اختر منطقة شحن مسجلة ونشطة.");
+        if (!previousRecord && Number(record.shippingFee || 0) === 0) {
+          const weight = Math.max(0, Number(record.weight || 0));
+          const baseWeight = Math.max(0, Number(region.baseWeight || 0));
+          const extraWeight = Math.max(0, Math.ceil(weight - baseWeight));
+          record.shippingFee = Math.round((Number(region.shippingFee || 0) + extraWeight * Number(region.extraWeightFee || 0)) * 100) / 100;
+        }
+        if (!previousRecord && Number(record.returnFee || 0) === 0) record.returnFee = Math.max(0, Number(region.returnFee || 0));
+        const oldHistory = Array.isArray(previousRecord?.statusHistory) ? previousRecord.statusHistory : [];
+        if (previousRecord && status !== previousStatus) {
+          record.statusHistory = [...oldHistory, {
+            from: previousStatus, to: status, at: nowIso(),
+            by: String(record.updatedBy || record.createdBy || "مستخدم النظام"),
+            reason: status === "مؤجلة" ? String(record.delayReason || "").trim() : status === "مرتجع" ? String(record.returnReason || "").trim() : ""
+          }];
+        } else if (previousRecord) {
+          record.statusHistory = oldHistory;
+        } else {
+          record.statusHistory = [{ from: "", to: status, at: nowIso(), by: String(record.createdBy || "مستخدم النظام"), reason: "" }];
+        }
+      }
+      if (systemKey === "shipping" && moduleKey === "module-03") {
+        if (!relatedRows("module-08").some((row) => String(row.name || "").trim() === String(record.courier || "").trim() && String(row.status || "نشط") === "نشط")) {
+          throw new Error("اختر مندوبًا مسجلًا ونشطًا من دليل المناديب.");
+        }
+        if (!relatedRows("module-07").some((row) => String(row.name || "").trim() === String(record.region || "").trim() && String(row.status || "نشطة") === "نشطة")) {
+          throw new Error("اختر منطقة مسجلة ونشطة في بيان التوزيع.");
+        }
+        const trackingNos = String(record.trackingNo || "").split(/[，,\n]+/).map((value) => value.trim()).filter(Boolean);
+        if (!trackingNos.length || trackingNos.some((trackingNo) => !relatedRows("module-02").some((row) => String(row.trackingNo || "").trim() === trackingNo))) {
+          throw new Error("بيان التوزيع يجب أن يحتوي على أرقام تتبع لشحنات مسجلة.");
+        }
+      }
+      if (systemKey === "shipping" && moduleKey === "module-08") {
+        const rate = Number(record.commissionRate || 0);
+        if (!Number.isFinite(rate) || rate < 0 || (String(record.commissionType) === "نسبة من رسوم الشحن" && rate > 100)) {
+          throw new Error("قيمة عمولة المندوب غير صحيحة.");
+        }
+      }
       const timeMinutes = (value: unknown) => {
         const parts = String(value || "").split(":");
         if (parts.length !== 2 || parts[0].length !== 2 || parts[1].length !== 2) return -1;
