@@ -2072,7 +2072,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
           const rate = Math.max(0, Number(courier?.commissionRate || 0));
           return sum + (String(courier?.commissionType || "") === "نسبة من رسوم الشحن" ? Number(row.shippingFee || 0) * rate / 100 : rate);
         },0);
-        const grossShippingProfit = Math.max(0, shippingRevenue - courierCommission);
+        const grossShippingProfit = shippingRevenue - courierCommission;
         const pendingMerchantPayable = pendingMerchants.reduce((sum,row) => sum + Number(row.netPayable || 0),0);
         return <><h3>مؤشرات التشغيل اليومية</h3><div className="erp-summary-grid">
           <article className="erp-summary"><small>شحنات النهارده</small><strong>{shipments.filter(row => String(row.createdAt || "") === todayKey).length}</strong></article>
