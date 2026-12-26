@@ -2921,6 +2921,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           "ملغاة": []
         };
         if (!Object.prototype.hasOwnProperty.call(transitions, status)) throw new Error("حالة الشحنة غير صحيحة.");
+        if (!previousRecord && status !== "جديدة") throw new Error("الشحنة الجديدة يجب أن تبدأ بحالة «جديدة».");
         if (previousRecord && status !== previousStatus && !(transitions[previousStatus] || []).includes(status)) {
           throw new Error("انتقال حالة الشحنة غير مسموح. اتبع دورة الاستلام والمخزن والتوزيع والتسليم.");
         }
