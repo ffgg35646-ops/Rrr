@@ -2994,9 +2994,21 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         }
       }
       if (systemKey === "shipping" && moduleKey === "module-03") {
-        if (!relatedRows("module-08").some((row) => String(row.name || "").trim() === String(record.courier || "").trim() && String(row.status || "نشط") === "نشط")) {
-          throw new Error("اختر مندوبًا مسجلًا ونشطًا من دليل المناديب.");
+        const dispatchStatus = String(record.status || "قيد التجهيز");
+        const previousDispatchStatus = String(previousRecord?.status || "");
+        const dispatchTransitions: Record<string, string[]> = {
+          "قيد التجهيز": ["تم التوزيع"],
+          "تم التوزيع": ["تم التسليم للمندوب", "مغلق"],
+          "تم التسليم للمندوب": ["مغلق"],
+          "مغلق": []
+        };
+        if (!Object.prototype.hasOwnProperty.call(dispatchTransitions, dispatchStatus)) throw new Error("حالة كشف التوزيع غير صحيحة.");
+        if (!previousRecord && dispatchStatus !== "قيد التجهيز") throw new Error("كشف التوزيع الجديد يبدأ بحالة قيد التجهيز.");
+        if (previousRecord && dispatchStatus !== previousDispatchStatus && !(dispatchTransitions[previousDispatchStatus] || []).includes(dispatchStatus)) {
+          throw new Error("لا يمكن تخطي مراحل تجهيز كشف التوزيع وتسليم الشحنات للمندوب.");
         }
+        const courier = relatedRows("module-08").find((row) => String(row.name || "").trim() === String(record.courier || "").trim() && String(row.status || "نشط") === "نشط");
+        if (!courier) throw new Error("اختر مندوبًا مسجلًا ونشطًا من دليل المناديب.");
         if (!relatedRows("module-07").some((row) => String(row.name || "").trim() === String(record.region || "").trim() && String(row.status || "نشطة") === "نشطة")) {
           throw new Error("اختر منطقة مسجلة ونشطة في بيان التوزيع.");
         }
@@ -3004,27 +3016,32 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (!trackingNos.length || new Set(trackingNos).size !== trackingNos.length || trackingNos.some((trackingNo) => !relatedRows("module-02").some((row) => String(row.trackingNo || "").trim() === trackingNo))) {
           throw new Error("بيان التوزيع يجب أن يحتوي على أرقام تتبع صحيحة وغير مكررة لشحنات مسجلة.");
         }
-        const courier = relatedRows("module-08").find((row) => String(row.name || "").trim() === String(record.courier || "").trim());
-        const shipmentRows = relatedRows("module-02").map((shipment) => {
-          if (!trackingNos.includes(String(shipment.trackingNo || "").trim())) return shipment;
-          const currentStatus = String(shipment.status || "");
-          if (currentStatus !== "جاهزة للتوزيع" && !(currentStatus === "مع المندوب" && String(shipment.courier || "") === String(record.courier || ""))) {
-            throw new Error("كل الشحنات في كشف التوزيع يجب أن تكون جاهزة للتوزيع أو مسندة بالفعل لنفس المندوب.");
-          }
-          if (currentStatus === "مع المندوب") return shipment;
-          const changedAt = nowIso();
-          const oldHistory = Array.isArray(shipment.statusHistory) ? shipment.statusHistory : [];
-          return {
-            ...shipment,
-            courier: String(record.courier || ""),
-            courierUsername: String(courier?.portalUsername || courier?.username || ""),
-            status: "مع المندوب",
-            assignedAt: String(record.assignedAt || ""),
-            statusHistory: [...oldHistory, { from: currentStatus, to: "مع المندوب", at: changedAt, by: String(record.assignedBy || "مستخدم النظام"), reason: "كشف توزيع " + String(record.deliverySheetNo || "") }],
-            movementHistory: [...(Array.isArray(shipment.movementHistory) ? shipment.movementHistory : []), { at: changedAt, from: currentStatus, to: "مع المندوب", action: "إسناد بكشف توزيع " + String(record.deliverySheetNo || "") }]
-          };
-        });
-        system["module-02"] = shipmentRows;
+        const selectedShipments = relatedRows("module-02").filter((shipment) => trackingNos.includes(String(shipment.trackingNo || "").trim()));
+        if (dispatchStatus === "مغلق" && selectedShipments.some((shipment) => !["تم التسليم","تسليم جزئي","مرتجع","ملغاة"].includes(String(shipment.status || "")))) {
+          throw new Error("لا يمكن إغلاق كشف التوزيع قبل إنهاء كل الشحنات أو إرجاعها.");
+        }
+        if (dispatchStatus === "تم التوزيع") {
+          const shipmentRows = relatedRows("module-02").map((shipment) => {
+            if (!trackingNos.includes(String(shipment.trackingNo || "").trim())) return shipment;
+            const currentStatus = String(shipment.status || "");
+            if (currentStatus !== "جاهزة للتوزيع" && !(currentStatus === "مع المندوب" && String(shipment.courier || "") === String(record.courier || ""))) {
+              throw new Error("كل الشحنات في كشف التوزيع يجب أن تكون جاهزة للتوزيع أو مسندة بالفعل لنفس المندوب.");
+            }
+            if (currentStatus === "مع المندوب") return shipment;
+            const changedAt = nowIso();
+            const oldHistory = Array.isArray(shipment.statusHistory) ? shipment.statusHistory : [];
+            return {
+              ...shipment,
+              courier: String(record.courier || ""),
+              courierUsername: String(courier.portalUsername || courier.username || ""),
+              status: "مع المندوب",
+              assignedAt: String(record.assignedAt || ""),
+              statusHistory: [...oldHistory, { from: currentStatus, to: "مع المندوب", at: changedAt, by: String(record.assignedBy || "مستخدم النظام"), reason: "كشف توزيع " + String(record.deliverySheetNo || "") }],
+              movementHistory: [...(Array.isArray(shipment.movementHistory) ? shipment.movementHistory : []), { at: changedAt, from: currentStatus, to: "مع المندوب", action: "إسناد بكشف توزيع " + String(record.deliverySheetNo || "") }]
+            };
+          });
+          system["module-02"] = shipmentRows;
+        }
         record.shipmentCount = trackingNos.length;
       }
       if (systemKey === "shipping" && moduleKey === "module-08") {
