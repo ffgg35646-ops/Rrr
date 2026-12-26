@@ -8218,6 +8218,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     if (contentPage === "مدفوعات الموردين") return <Stable.ExpensesScreen supplierOnly />;
     if (contentPage === "إضافة عملية دفع عميل") return <Stable.CustomerPaymentScreen />;
     if (page === "المنتجات") return <Stable.ItemsScreen />;
+    if (page === "الموردون" && snapshot.businessDomainKey === "shipping") return <BusinessSystemsScreen page="المناديب" businessDomainKey={snapshot.businessDomainKey || ""} snapshot={snapshot} onCommit={onCommit} onNavigate={onNavigate || (() => undefined)} allowedSystemKeys={allowedSystemKeys} textOverrides={textOverrides} userRole={userRole || ""} username={username || ""} />;
     if (page === "الموردون") return <Stable.SupplierAddScreen />;
     if (page === "إضافة مورد") return <Stable.SupplierAddScreen />;
     if (page === "العملاء") return <Stable.CustomerAddScreen />;
