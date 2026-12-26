@@ -1,5 +1,3 @@
-import type { NextRequest } from "next/server";
-
 const DESKTOP_APP_ORIGIN = "rrr://app";
 const ALLOWED_METHODS = "GET, POST, PATCH, DELETE, OPTIONS";
 const ALLOWED_HEADERS = [
