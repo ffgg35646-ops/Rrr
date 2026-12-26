@@ -1184,9 +1184,12 @@ test("shipping records validate courier directory, preserve zone prices and enfo
   state = saveBusiness(state, "shipping-second", "shipping", "module-02", secondShipment);
   state = saveBusiness(state, "shipping-second-warehouse", "shipping", "module-02", { ...state.businessSystems.shipping["module-02"].find(row => row.id === "shipment-2"), status: "في المخزن" });
   state = saveBusiness(state, "shipping-second-ready", "shipping", "module-02", { ...state.businessSystems.shipping["module-02"].find(row => row.id === "shipment-2"), status: "جاهزة للتوزيع" });
-  state = saveBusiness(state, "shipping-dispatch", "shipping", "module-03", {
+  state = saveBusiness(state, "shipping-dispatch-draft", "shipping", "module-03", {
     id: "dispatch-1", region: "مدينة نصر", courier: "مندوب أحمد", trackingNo: "TRK-1002",
-    shipmentCount: 1, assignedAt: "2026-12-14", deliverySheetNo: "D-1", status: "تم التوزيع"
+    shipmentCount: 1, assignedAt: "2026-12-14", deliverySheetNo: "D-1", status: "قيد التجهيز"
+  });
+  state = saveBusiness(state, "shipping-dispatch-assign", "shipping", "module-03", {
+    ...state.businessSystems.shipping["module-03"].find(row => row.id === "dispatch-1"), status: "تم التوزيع"
   });
   const dispatched = state.businessSystems.shipping["module-02"].find(row => row.id === "shipment-2");
   assert.equal(dispatched.status, "مع المندوب");
