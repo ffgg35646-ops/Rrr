@@ -253,11 +253,16 @@ async function passwordDigest(password: string, salt: string) {
 export default function HomePage() {
   const [auth, setAuth] = useState<AuthSession | null>(null);
   const authRef = useRef<AuthSession | null>(auth);
-  authRef.current = auth;
   const manualSyncRef = useRef<(() => Promise<void>) | null>(null);
   const webSnapshotHydrationRef = useRef<string>("");
   const [startupReady, setStartupReady] = useState(false);
   const [snapshot, setSnapshot] = useState<ShopSnapshot>(EMPTY_SNAPSHOT);
+  // Keep long-lived polling callbacks on the newest session without restarting
+  // their intervals whenever the license endpoint rotates a device token.
+  useEffect(() => {
+    authRef.current = auth;
+    manualSyncRef.current = manualSync;
+  });
   const currencyCode = String(snapshot.systemSettings.preferences?.baseCurrency || "EGP");
   const money = (value: number) => formatMoney(value, currencyCode);
   const homeTodayDate = (() => {
@@ -2001,8 +2006,6 @@ export default function HomePage() {
       setManualSyncBusy(false);
     }
   }
-  manualSyncRef.current = manualSync;
-
   async function logout() {
     if (!auth?.pendingRegistration) await localDb().kv.delete("auth");
     const activeLocalUsers = await localDb().localUsers.filter((user) => user.active).toArray();
