@@ -29,8 +29,11 @@ test("legacy browser data is initialized only into an empty tenant and cannot re
 });
 
 test("web browsers refresh the same account snapshot without automatically requesting a Windows transfer", () => {
-  assert.match(page, /refreshWebAccountSnapshot\(auth\)/);
-  assert.match(page, /if \(platform === "web" && \(status === "trial" \|\| status === "active"\)\) \{\s*await refreshWebAccountSnapshot\(session\);/);
+  assert.match(page, /refreshWebAccountSnapshot\\(auth\\)/);
+  assert.match(page, /webSnapshotHydrationRef\\.current === hydrationKey/);
+  assert.match(page, /void refreshWebAccountSnapshot\\(session\\)/);
+  const licenseRefresh = page.slice(page.indexOf("  async function refreshLicense"), page.indexOf("  async function refreshSyncMode"));
+  assert.doesNotMatch(licenseRefresh, /refreshWebAccountSnapshot/);
   assert.match(page, /Persist browser operations to the account cloud without triggering a/);
-  assert.match(page, /requestCounterpartTransfer\(auth\)/);
+  assert.match(page, /requestCounterpartTransfer\\(auth\\)/);
 });
