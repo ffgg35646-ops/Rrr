@@ -1,11 +1,15 @@
 import { randomBytes } from "node:crypto";
 import { ObjectId } from "mongodb";
-import { NextResponse } from "next/server";
+import { licenseJson, licenseOptions } from "@/lib/license-cors";
 import { bearerToken, verifySession } from "@/lib/auth";
 import { getActiveDevice } from "@/lib/device-sync-auth";
 import { getDb } from "@/lib/mongodb";
 
 export const runtime = "nodejs";
+
+export function OPTIONS(request: Request) {
+  return licenseOptions(request);
+}
 
 const SHARE_TTL_DAYS = 30;
 const INVOICE_NAMES = new Set(["المبيعات", "المشتريات", "مرتجع مبيعات", "مرتجع مشتريات"]);
@@ -22,7 +26,7 @@ export async function POST(request: Request) {
     } | null;
     const invoiceId = String(body?.invoiceId || "").trim().slice(0, 160);
     if (!invoiceId || !body?.invoice || String(body.invoice.id || "") !== invoiceId) {
-      return NextResponse.json({ error: "بيانات الفاتورة غير مكتملة." }, { status: 400 });
+      return licenseJson(request, { error: "بيانات الفاتورة غير مكتملة." }, { status: 400 });
     }
 
     const session = verifySession(bearerToken(request));
@@ -39,20 +43,20 @@ export async function POST(request: Request) {
         _id: new ObjectId(session.sub), accountId, storeId
       }) as Record<string, unknown> | null;
       if (!user || user.active === false) {
-        return NextResponse.json({ error: "جلسة المستخدم غير صالحة أو تم إيقاف الحساب." }, { status: 401 });
+        return licenseJson(request, { error: "جلسة المستخدم غير صالحة أو تم إيقاف الحساب." }, { status: 401 });
       }
       username = String(user.username || session.username || "");
     } else {
       const device = await getActiveDevice(request);
       if (!device?.storeId || !device.accountId) {
-        return NextResponse.json({ error: "سجّل الدخول واتصل بالإنترنت لإنشاء رابط الفاتورة." }, { status: 401 });
+        return licenseJson(request, { error: "سجّل الدخول واتصل بالإنترنت لإنشاء رابط الفاتورة." }, { status: 401 });
       }
       storeId = String(device.storeId);
       accountId = String(device.accountId);
       user = await db.collection("users").findOne({
         accountId, storeId, role: { $in: ["owner", "admin"] }, active: { $ne: false }
       }) as Record<string, unknown> | null;
-      if (!user) return NextResponse.json({ error: "لم يتم العثور على حساب إدارة نشط للمنشأة." }, { status: 403 });
+      if (!user) return licenseJson(request, { error: "لم يتم العثور على حساب إدارة نشط للمنشأة." }, { status: 403 });
       username = String(user.username || device.username || "");
     }
 
@@ -70,13 +74,13 @@ export async function POST(request: Request) {
     } | undefined;
     const invoice = body.invoice;
     if (!invoice || invoice.deletedAt || !INVOICE_NAMES.has(String(invoice.name || ""))) {
-      return NextResponse.json({ error: "بيانات الفاتورة غير صالحة للمشاركة." }, { status: 400 });
+      return licenseJson(request, { error: "بيانات الفاتورة غير صالحة للمشاركة." }, { status: 400 });
     }
 
     const branchId = String(invoice.branchId || "");
     const userBranchId = String(user.branchId || "");
     if (!privileged && (!userBranchId || userBranchId !== branchId)) {
-      return NextResponse.json({ error: "لا تملك صلاحية مشاركة فاتورة هذا الفرع." }, { status: 403 });
+      return licenseJson(request, { error: "لا تملك صلاحية مشاركة فاتورة هذا الفرع." }, { status: 403 });
     }
 
     const party = snapshot?.parties?.find((entry) => String(entry.id || "") === String(invoice.partyId || ""));
@@ -106,12 +110,12 @@ export async function POST(request: Request) {
     });
 
     const url = new URL("/invoice/" + token, request.url).toString();
-    return NextResponse.json({ url, expiresAt: expiresAt.toISOString() }, {
+    return licenseJson(request, { url, expiresAt: expiresAt.toISOString() }, {
       headers: { "Cache-Control": "no-store" }
     });
   } catch (error) {
     console.error("[invoice/share] create failed", error);
-    return NextResponse.json({ error: "تعذر إنشاء رابط مشاركة الفاتورة الآن." }, {
+    return licenseJson(request, { error: "تعذر إنشاء رابط مشاركة الفاتورة الآن." }, {
       status: 503, headers: { "Cache-Control": "no-store" }
     });
   }
