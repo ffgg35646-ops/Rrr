@@ -55,7 +55,7 @@ test("clinic and teacher bookings use their existing customer and supplier maste
   assert.ok(screen.includes('const isPartyDirectoryBooking = isBookingSystem && ["clinic","teachers"].includes(activeBookingDomain)'));
   assert.ok(screen.includes("const clinicPatientParties = isBookingSystem"));
   assert.ok(screen.includes("party.c === 1 && !party.off && isPartyAvailableInBranch"));
-  assert.ok(screen.includes("const clinicDoctorDirectoryRows: RecordRow[] = isPartyDirectoryBooking"));
+  assert.ok(screen.includes("const clinicDoctorDirectoryRows: RecordRow[] = isBookingSystem"));
   assert.ok(screen.includes("party.c === 0 && isPartyAvailableInBranch"));
   assert.ok(screen.includes('isBookingSystem && ["module-06","module-08","module-09","module-11"].includes(activeModuleDef.key) && field.key === "customer"'));
   assert.ok(screen.includes('value={form.partyId || ""}'));

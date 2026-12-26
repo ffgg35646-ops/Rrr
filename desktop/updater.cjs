@@ -62,7 +62,7 @@ function quotePowerShell(value) {
   return "'" + String(value).replace(/'/g, "''") + "'";
 }
 
-function schedulePortableReplacement(stagedExe, targetExe, processIds = {}) {
+function schedulePortableReplacement(stagedExe, targetExe, processIds = {}, options = {}) {
   const replacement = targetExe + ".rrr-new";
   const backup = targetExe + ".rrr-backup";
   const scriptPath = path.join(path.dirname(stagedExe), "apply-portable-update.ps1");
@@ -81,35 +81,44 @@ function schedulePortableReplacement(stagedExe, targetExe, processIds = {}) {
     "if (-not (Test-Path -LiteralPath $replacement)) { exit 21 }",
     "if (Test-Path -LiteralPath $backup) { Remove-Item -LiteralPath $backup -Force }",
     "$movedOld = $false",
+    "$logPath = " + quotePowerShell(scriptPath + ".log"),
+    "try { Start-Transcript -LiteralPath $logPath -Append -Force | Out-Null } catch {}",
+    "$lastMoveError = ''",
     "while (-not $movedOld -and (Get-Date) -lt $deadline) {",
     "  try { Move-Item -LiteralPath $target -Destination $backup -Force; $movedOld = $true }",
-    "  catch { Start-Sleep -Seconds 1 }",
+    "  catch { $lastMoveError = $_.Exception.Message; Start-Sleep -Seconds 1 }",
     "}",
-    "if (-not $movedOld) { exit 23 }",
+    "if (-not $movedOld) { throw ('Unable to move the old portable executable: ' + $lastMoveError) }",
     "try {",
     "  Move-Item -LiteralPath $replacement -Destination $target -Force",
-    "  $newProcess = Start-Process -FilePath $target -PassThru",
+    "  $newProcess = Start-Process -FilePath $target -WorkingDirectory (Split-Path -Parent $target) -PassThru",
     "  Start-Sleep -Seconds 15",
     "  $newProcess.Refresh()",
-    "  if ($newProcess.HasExited) { throw 'Updated application exited during startup.' }",
+    "  if ($newProcess.HasExited) { throw ('Updated application exited during startup with code ' + $newProcess.ExitCode) }",
     "  if (Test-Path -LiteralPath $backup) { Remove-Item -LiteralPath $backup -Force }",
     "} catch {",
-    "  if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Force }",
-    "  if (Test-Path -LiteralPath $backup) { Move-Item -LiteralPath $backup -Destination $target -Force }",
+    "  $failure = $_",
+    "  if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Force -ErrorAction SilentlyContinue }",
+    "  if (Test-Path -LiteralPath $backup) { Move-Item -LiteralPath $backup -Destination $target -Force -ErrorAction SilentlyContinue }",
+    "  Write-Error ('Portable update replacement failed: ' + $failure.Exception.Message)",
     "  exit 22",
-    "}"
+    "}",
+    "try { Stop-Transcript | Out-Null } catch {}"
   ].join("\r\n");
   fs.writeFileSync(scriptPath, script, "utf8");
+  const waitForHelper = options.waitForHelper === true;
   const child = spawn("powershell.exe", [
     "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", scriptPath
-  ], { detached: true, windowsHide: true, stdio: "ignore", cwd: path.dirname(targetExe) });
+  ], { detached: !waitForHelper, windowsHide: true, stdio: waitForHelper ? "inherit" : "ignore", cwd: path.dirname(targetExe) });
   child.on("error", (error) => {
-    try { fs.unlinkSync(replacement); } catch {}
-    try { fs.unlinkSync(scriptPath); } catch {}
+    if (!waitForHelper) {
+      try { fs.unlinkSync(replacement); } catch {}
+      try { fs.unlinkSync(scriptPath); } catch {}
+    }
     console.error("Unable to start portable update helper:", error);
   });
-  child.unref();
-  return { replacement, scriptPath };
+  if (!waitForHelper) child.unref();
+  return { replacement, scriptPath, logPath: scriptPath + ".log", child: waitForHelper ? child : undefined };
 }
 
 function scheduleInstalledSetupUpdate(installerPath, executablePath) {

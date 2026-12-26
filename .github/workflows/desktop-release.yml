@@ -191,11 +191,20 @@ jobs:
             }
           }
           "@
-          Add-Type -TypeDefinition $source -OutputAssembly $staged -OutputType ConsoleApplication
+          $sourceFile = Join-Path $testDir "PortableUpdateSmoke.cs"
+          Set-Content -LiteralPath $sourceFile -Value $source -Encoding ascii
+          $compiler = Join-Path $env:WINDIR "Microsoft.NET\Framework\v4.0.30319\csc.exe"
+          if (-not (Test-Path -LiteralPath $compiler)) {
+            throw "The .NET Framework C# compiler required for the portable updater smoke test was not found."
+          }
+          & $compiler /nologo /target:exe "/out:$staged" $sourceFile
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $staged)) {
+            throw "Could not compile the portable updater smoke-test executable."
+          }
           $expectedHash = (Get-FileHash -LiteralPath $staged -Algorithm SHA256).Hash
           $env:RRR_TEST_STAGED = $staged
           $env:RRR_TEST_TARGET = $target
-          node -e "require('./desktop/updater.cjs').schedulePortableReplacement(process.env.RRR_TEST_STAGED, process.env.RRR_TEST_TARGET, { processId: 2147483000, parentProcessId: 2147483000 })"
+          node -e "const result = require('./desktop/updater.cjs').schedulePortableReplacement(process.env.RRR_TEST_STAGED, process.env.RRR_TEST_TARGET, { processId: 2147483000, parentProcessId: 2147483000 }, { waitForHelper: true }); if (!result.child) throw new Error('Portable updater helper did not start.'); result.child.on('error', error => { console.error(error); process.exitCode = 1; }); result.child.on('close', code => { if (code !== 0) process.exitCode = code || 1; });"
           if ($LASTEXITCODE -ne 0) { throw "Could not launch the portable replacement helper." }
           $deadline = (Get-Date).AddSeconds(40)
           while (-not (Test-Path -LiteralPath $marker) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 250 }
