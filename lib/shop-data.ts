@@ -2993,6 +2993,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
             : [...movementHistory, { at: changedAt, from: previousStatus, to: status, action: "تغيير حالة الشحنة", reason }];
           const warehouseStatus: Record<string, string> = {
             "في المخزن": "مستلمة بالمخزن",
+            "مؤجلة": "مستلمة بالمخزن",
             "جاهزة للتوزيع": "جاهزة للتوزيع",
             "مرتجع": "مرتجع قيد الفحص"
           };
@@ -3001,7 +3002,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
             const warehouseIndex = warehouseRows.findIndex((row) => String(row.trackingNo || "") === String(record.trackingNo || ""));
             const existingWarehouse = warehouseIndex >= 0 ? warehouseRows[warehouseIndex] : undefined;
             const warehouseNextStatus = warehouseStatus[status];
-            const warehouseAction = status === "في المخزن" ? "استلام الشحنة بالمخزن" : status === "جاهزة للتوزيع" ? "تجهيز الشحنة للتوزيع" : "استلام مرتجع من المندوب";
+            const warehouseAction = status === "في المخزن" ? "استلام الشحنة بالمخزن" : status === "مؤجلة" ? "إرجاع الشحنة للمخزن بموعد محاولة جديد" : status === "جاهزة للتوزيع" ? "تجهيز الشحنة للتوزيع" : "استلام مرتجع من المندوب";
             const warehouseRecord = {
               id: String(existingWarehouse?.id || ("return-" + String(record.id || record.trackingNo || "shipment"))),
               trackingNo: String(record.trackingNo || ""),
