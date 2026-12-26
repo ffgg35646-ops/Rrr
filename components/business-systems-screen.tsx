@@ -1809,7 +1809,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     const sessions = getPackageEntitlementCount(packageRow);
     const price = Number(packageRow.price || 0);
     const discount = Math.round(Number(subscriptionDiscount || 0) * 100) / 100;
-    if (["موقوفة","موقوف","غير متاحة"].includes(String(packageRow.status || ""))) { setMessage("هذه الباقة موقوفة ولا يمكن بيعها."); return; }
+    if (!isPackageAvailable(packageRow)) { setMessage("هذه الباقة موقوفة ولا يمكن بيعها."); return; }
     if (!Number.isFinite(price) || price <= 0 || sessions <= 0 || !Number.isFinite(discount) || discount < 0 || discount >= price) { setMessage("تأكد من سعر الباقة وعدد استخداماتها والخصم، وأن عدد الاستخدامات أكبر من صفر."); return; }
     setBusy(true); setMessage("");
     try {
