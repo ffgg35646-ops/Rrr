@@ -3030,6 +3030,47 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           throw new Error("حدد نوع التسوية: تقفيل مندوب أو تسوية تاجر.");
         }
       }
+      if (systemKey === "shipping" && moduleKey === "module-05") {
+        if (!validDate(record.fromDate) || !validDate(record.toDate) || String(record.fromDate) > String(record.toDate)) {
+          throw new Error("راجع تاريخ بداية ونهاية التسوية.");
+        }
+        const from = String(record.fromDate), to = String(record.toDate);
+        const inRange = (value: unknown) => validDate(value) && String(value) >= from && String(value) <= to;
+        if (String(record.kind) === "تقفيل مندوب") {
+          const courier = relatedRows("module-08").find((row) => String(row.name || "") === String(record.courier || ""));
+          if (!courier) throw new Error("اختر مندوبًا مسجلًا لعمل التقفيل.");
+          const shipments = relatedRows("module-02").filter((row) => String(row.courier || "") === String(record.courier || "") && inRange(row.createdAt) && ["تم التسليم","تسليم جزئي"].includes(String(row.status || "")));
+          const collected = shipments.reduce((sum, row) => sum + Number(row.collectedAmount ?? row.collectionAmount ?? 0), 0);
+          const fees = shipments.reduce((sum, row) => sum + Number(row.shippingFee || 0), 0);
+          const rate = Number(courier.commissionRate || 0);
+          const commission = String(courier.commissionType) === "نسبة من رسوم الشحن" ? fees * rate / 100 : rate * shipments.length;
+          const requiredDeposit = Math.max(0, collected - commission);
+          Object.assign(record, {
+            deliveredCount: shipments.length,
+            collectionTotal: Math.round(collected * 100) / 100,
+            shippingTotal: Math.round(fees * 100) / 100,
+            commission: Math.round(commission * 100) / 100,
+            requiredDeposit: Math.round(requiredDeposit * 100) / 100,
+            shortage: Math.round((requiredDeposit - Number(record.deposited || 0)) * 100) / 100
+          });
+        } else if (String(record.kind) === "تسوية تاجر") {
+          const merchant = relatedRows("module-06").find((row) => String(row.name || "") === String(record.merchant || ""));
+          if (!merchant) throw new Error("اختر تاجرًا مسجلًا لعمل التسوية.");
+          const shipments = relatedRows("module-02").filter((row) => String(row.merchant || "") === String(record.merchant || "") && inRange(row.createdAt) && ["تم التسليم","تسليم جزئي"].includes(String(row.status || "")));
+          const collected = shipments.reduce((sum, row) => sum + Number(row.collectedAmount ?? row.collectionAmount ?? 0), 0);
+          const fees = shipments.reduce((sum, row) => sum + Number(row.shippingFee || 0), 0);
+          const returns = shipments.reduce((sum, row) => sum + Number(row.returnFee || 0), 0);
+          Object.assign(record, {
+            deliveredCount: shipments.length,
+            collectionTotal: Math.round(collected * 100) / 100,
+            shippingTotal: Math.round(fees * 100) / 100,
+            returnFees: Math.round(returns * 100) / 100,
+            netPayable: Math.round(Math.max(0, collected - fees - returns) * 100) / 100
+          });
+        } else {
+          throw new Error("حدد نوع التسوية: تقفيل مندوب أو تسوية تاجر.");
+        }
+      }
       const timeMinutes = (value: unknown) => {
         const parts = String(value || "").split(":");
         if (parts.length !== 2 || parts[0].length !== 2 || parts[1].length !== 2) return -1;
