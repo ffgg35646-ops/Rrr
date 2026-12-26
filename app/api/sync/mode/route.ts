@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { withDesktopCors, desktopCorsOptions } from "@/lib/desktop-cors";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { bearerToken, verifySession } from "@/lib/auth";
@@ -81,7 +82,7 @@ function publicMode(record?: SyncModeRecord | null) {
   };
 }
 
-export async function GET(request: Request) {
+async function getmode(request: Request) {
   try {
     const identity = await getIdentity(request);
     if (!identity) return NextResponse.json({ error: "سجل الدخول أو اربط الجهاز أولًا." }, { status: 401 });
@@ -117,7 +118,7 @@ export async function GET(request: Request) {
   }
 }
 
-export async function POST(request: Request) {
+async function postmode(request: Request) {
   try {
     const identity = await getIdentity(request);
     if (!identity) return NextResponse.json({ error: "سجل الدخول أو اربط الجهاز أولًا." }, { status: 401 });
@@ -235,3 +236,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "تعذر تغيير وضع المزامنة الآن، يمكنك المحاولة لاحقًا." }, { status: 503 });
   }
 }
+
+
+export const GET = withDesktopCors(getmode);
+export const POST = withDesktopCors(postmode);
+export function OPTIONS(request: Request) { return desktopCorsOptions(request); }
