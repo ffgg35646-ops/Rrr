@@ -1826,6 +1826,28 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     try {
       const changedAt = new Date().toISOString();
       const nextStatus = String(action.patch.status || row.status || "");
+      const actionPatch: Record<string, unknown> = { ...action.patch };
+      if (selected.key === "shipping" && activeModuleDef.key === "module-02") {
+        if (nextStatus === "مؤجلة") {
+          const reason = window.prompt("اكتب سبب تأجيل تسليم الشحنة:", String(row.delayReason || ""));
+          if (!reason?.trim()) throw new Error("سبب التأجيل مطلوب.");
+          actionPatch.delayReason = reason.trim();
+        }
+        if (nextStatus === "مرتجع") {
+          const reason = window.prompt("اكتب سبب إرجاع الشحنة:", String(row.returnReason || ""));
+          if (!reason?.trim()) throw new Error("سبب المرتجع مطلوب.");
+          actionPatch.returnReason = reason.trim();
+        }
+        if (nextStatus === "تسليم جزئي") {
+          const deliveredItems = Number(window.prompt("الكمية التي تم تسليمها:", String(row.deliveredItems || "")) || 0);
+          const remainingItems = Number(window.prompt("الكمية المتبقية لإعادتها:", String(row.remainingItems || "")) || 0);
+          const collectedAmount = Number(window.prompt("المبلغ المحصل فعليًا:", String(row.collectedAmount ?? row.collectionAmount ?? 0)) || 0);
+          if (deliveredItems <= 0 || remainingItems <= 0 || collectedAmount < 0) throw new Error("أدخل كميات ومبلغ تحصيل صحيحين للتسليم الجزئي.");
+          Object.assign(actionPatch, { deliveredItems, remainingItems, collectedAmount });
+        } else if (nextStatus === "تم التسليم") {
+          actionPatch.collectedAmount = Number(row.collectedAmount ?? row.collectionAmount ?? 0);
+        }
+      }
       const history = Array.isArray(row.movementHistory) ? row.movementHistory as Array<Record<string, unknown>> : [];
       let postedSettlementVoucherNo = "";
       if (selected.key === "shipping" && activeModuleDef.key === "module-05" && ["تم التوريد","تم الصرف"].includes(nextStatus)) {
@@ -1879,7 +1901,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
         systemKey: dataSystemKey,
         moduleKey: activeModuleDef.key,
         record: {
-          ...row, ...action.patch, updatedAt: changedAt,
+          ...row, ...actionPatch, updatedAt: changedAt,
           ...(postedSettlementVoucherNo ? { voucherNo: postedSettlementVoucherNo, journalId: "shipping-journal-" + row.id } : {}),
           ...(selected.key === "shipping" ? {
             ...(nextStatus === "تم التسليم" || nextStatus === "تسليم جزئي" ? { deliveredAt: changedAt } : {}),
