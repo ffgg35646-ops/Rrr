@@ -42,7 +42,7 @@ export type Party = {
   id: string; n: string; phone: string; c: 0 | 1; bal: number; balancesByBranch?: Record<string, number>; off?: boolean; branchId?: string;
   code?: string; partnerList?: string; kind?: "فردي" | "تجاري"; nationalId?: string; taxNumber?: string; commercialRegister?: string;
   creditLimit?: number;
-  contactName?: string; email?: string; address1?: string; address2?: string; district?: string; responsibleUserId?: string;
+  contactName?: string; mobile?: string; email?: string; address1?: string; address2?: string; district?: string; responsibleUserId?: string;
   city?: string; postalCode?: string; province?: string; country?: string; notes?: string;
   createdAt?: string;
   contacts?: PartyContact[]; attachments?: PartyAttachment[]; customData?: Record<string, string>;
@@ -5253,6 +5253,10 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const input = payload.party as Party;
       if (!input || !String(input.n || "").trim()) throw new Error("اسم العميل أو المورد مطلوب.");
       const existing = input.id ? state.parties.find((x) => x.id === input.id) : undefined;
+      const requestedCode = String(input.code || "").trim();
+      if (requestedCode && state.parties.some((entry) => entry.id !== input.id && Number(entry.c) === (Number(input.c) === 1 ? 1 : 0) && String(entry.code || "").trim().toLocaleLowerCase() === requestedCode.toLocaleLowerCase())) {
+        throw new Error("كود العميل أو المورد مستخدم بالفعل.");
+      }
       const partyBranchId = String(existing?.branchId || input.branchId || primaryBranchId(state));
       const balanceBranchId = String(payload.balanceBranchId || input.branchId || partyBranchId);
       if (partyBranchId && !state.branches.some((branch) => branch.id === partyBranchId && !branch.off)) throw new Error("الفرع المحدد للعميل أو المورد غير موجود أو غير نشط.");

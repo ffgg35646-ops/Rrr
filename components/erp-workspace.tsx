@@ -1163,6 +1163,363 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     </>;
   }
 
+  function CustomersScreen({ initialMode = "list" }: { initialMode?: "list" | "add" }) {
+    type CustomerDraft = {
+      kind: "فردي" | "تجاري"; code: string; name: string; nationalId: string;
+      taxNumber: string; commercialRegister: string; opening: string; creditLimit: string;
+      notes: string; contactName: string; phone: string; mobile: string; email: string;
+      address1: string; address2: string; district: string; city: string;
+      postalCode: string; province: string; country: string; responsibleUserId: string; branchId: string;
+    };
+    const customers = snapshot.parties.filter((party) => party.c === 1);
+    const nextCode = () => {
+      const used = new Set(customers.map((party) => String(party.code || "").trim()).filter(Boolean));
+      const sequences = Array.from(used).map((code) => Number(code.match(/(\d+)$/)?.[1] || 0)).filter(Number.isFinite);
+      let number = Math.max(customers.length, ...sequences, 0) + 1;
+      let code = "1-" + String(number).padStart(6, "0");
+      while (used.has(code)) { number += 1; code = "1-" + String(number).padStart(6, "0"); }
+      return code;
+    };
+    const blankDraft = (): CustomerDraft => ({
+      kind: "فردي", code: nextCode(), name: "", nationalId: "", taxNumber: "", commercialRegister: "",
+      opening: "0", creditLimit: "", notes: "", contactName: "", phone: "", mobile: "", email: "",
+      address1: "", address2: "", district: "", city: "", postalCode: "", province: "", country: "",
+      responsibleUserId: "", branchId: activeBranches[0]?.id || ""
+    });
+    const [search, setSearch] = useState("");
+    const [filterType, setFilterType] = useState("");
+    const [filterStatus, setFilterStatus] = useState("active");
+    const [filtersOpen, setFiltersOpen] = useState(false);
+    const [pageNumber, setPageNumber] = useState(1);
+    const [pageSize, setPageSize] = useState(20);
+    const [menuId, setMenuId] = useState("");
+    const [selectedRowId, setSelectedRowId] = useState("");
+    const [modalMode, setModalMode] = useState<"list" | "add" | "view">(initialMode === "add" ? "add" : "list");
+    const [selectedId, setSelectedId] = useState("");
+    const [activeTab, setActiveTab] = useState<"summary" | "invoices" | "payments">("summary");
+    const [draft, setDraft] = useState<CustomerDraft>(blankDraft);
+    const [codeEditable, setCodeEditable] = useState(false);
+    const [showPhone, setShowPhone] = useState(true);
+    const [showEmail, setShowEmail] = useState(true);
+    const [showAddress, setShowAddress] = useState(true);
+    const [contacts, setContacts] = useState<Array<{ name: string; phone: string; email: string }>>([]);
+    const [keptAttachments, setKeptAttachments] = useState<Array<{ name: string; type: string; size: number; dataUrl: string }>>([]);
+    const [newFiles, setNewFiles] = useState<File[]>([]);
+    const [customValues, setCustomValues] = useState<Record<string, string>>({});
+    const [saving, setSaving] = useState(false);
+    const [statementOpen, setStatementOpen] = useState(false);
+    const selectedClient = customers.find((party) => party.id === selectedId) || null;
+    const customFields = customPartyFields.filter((field) => field.entity === "العملاء");
+    const updateDraft = (key: keyof CustomerDraft, value: string) =>
+      setDraft((current) => ({ ...current, [key]: value }));
+    const resetDraft = () => {
+      setDraft(blankDraft()); setCodeEditable(false); setShowPhone(true); setShowEmail(true);
+      setShowAddress(true); setContacts([]); setKeptAttachments([]); setNewFiles([]); setCustomValues({});
+    };
+    const openAdd = () => {
+      setSelectedId(""); setModalMode("add"); setActiveTab("summary");
+      resetDraft();
+    };
+    const openCustomer = (party: typeof customers[number]) => {
+      setSelectedId(party.id); setModalMode("view"); setActiveTab("summary");
+      setDraft({
+        kind: party.kind || "فردي", code: party.code || "", name: party.n, nationalId: party.nationalId || "",
+        taxNumber: party.taxNumber || "", commercialRegister: party.commercialRegister || "",
+        opening: String(party.bal || 0), creditLimit: party.creditLimit === undefined ? "" : String(party.creditLimit),
+        notes: party.notes || "", contactName: party.contactName || "", phone: party.phone || "",
+        mobile: party.mobile || "", email: party.email || "", address1: party.address1 || "", address2: party.address2 || "",
+        district: party.district || "", city: party.city || "", postalCode: party.postalCode || "",
+        province: party.province || "", country: party.country || "", responsibleUserId: party.responsibleUserId || "",
+        branchId: party.branchId || activeBranches[0]?.id || ""
+      });
+      setShowPhone(true); setShowEmail(true); setShowAddress(true);
+      setContacts((party.contacts || []).map((contact) => ({ name: contact.name || "", phone: contact.phone || "", email: contact.email || "" })));
+      setKeptAttachments((party.attachments || []).slice()); setNewFiles([]);
+      setCustomValues({ ...(party.customData || {}) }); setCodeEditable(false);
+    };
+    const filtered = customers.filter((party) => {
+      const query = search.trim().toLocaleLowerCase();
+      const searchable = [party.n, party.code || "", party.phone || "", party.mobile || "", party.email || ""].join(" ").toLocaleLowerCase();
+      const matchesSearch = !query || searchable.includes(query);
+      const matchesKind = !filterType || party.kind === filterType;
+      const matchesStatus = filterStatus === "all" || (filterStatus === "archived" ? Boolean(party.off) : !party.off);
+      return matchesSearch && matchesKind && matchesStatus;
+    });
+    const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+    const safePage = Math.min(pageNumber, pageCount);
+    const visible = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
+    const customerDocs = selectedClient
+      ? snapshot.docs.filter((doc) => doc.partyId === selectedClient.id && (String(doc.name || "").includes("المبيعات") || String(doc.originalName || "").includes("المبيعات")))
+        .slice().sort((left, right) => String(right.date).localeCompare(String(left.date)) || String(right.createdAt).localeCompare(String(left.createdAt)))
+      : [];
+    const customerVouchers = selectedClient
+      ? snapshot.vouchers.filter((voucher) => voucher.partyId === selectedClient.id && !voucher.off)
+        .slice().sort((left, right) => String(right.date).localeCompare(String(left.date)))
+      : [];
+    const customerMovements = selectedClient
+      ? snapshot.partyLog.filter((movement) => movement.partyId === selectedClient.id)
+        .slice().sort((left, right) => String(right.date).localeCompare(String(left.date)) || String(right.id).localeCompare(String(left.id)))
+      : [];
+    const readAttachment = (file: File) => new Promise<{ name: string; type: string; size: number; dataUrl: string }>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve({ name: file.name, type: file.type || "application/octet-stream", size: file.size, dataUrl: String(reader.result || "") });
+      reader.onerror = () => reject(new Error("تعذرت قراءة المرفق " + file.name));
+      reader.readAsDataURL(file);
+    });
+    const closeModal = () => { setModalMode("list"); setActiveTab("summary"); };
+    const saveCustomer = async (event: FormEvent) => {
+      event.preventDefault();
+      if (!draft.name.trim()) return feedback("اسم العميل مطلوب.", "error");
+      if (!draft.code.trim()) return feedback("كود العميل مطلوب.", "error");
+      const duplicateCode = customers.some((party) => party.id !== selectedId && String(party.code || "").trim().toLocaleLowerCase() === draft.code.trim().toLocaleLowerCase());
+      if (duplicateCode) return feedback("كود العميل مستخدم بالفعل.", "error");
+      if (draft.creditLimit.trim() && (!Number.isFinite(Number(draft.creditLimit)) || Number(draft.creditLimit) < 0)) {
+        return feedback("حد الائتمان يجب أن يكون رقمًا غير سالب.", "error");
+      }
+      if (newFiles.some((file) => file.size > 2 * 1024 * 1024) ||
+        keptAttachments.reduce((total, file) => total + Number(file.size || 0), 0) + newFiles.reduce((total, file) => total + file.size, 0) > 5 * 1024 * 1024) {
+        return feedback("الحد الأقصى للمرفق الواحد 2 ميجابايت وإجمالي المرفقات 5 ميجابايت.", "error");
+      }
+      setSaving(true);
+      try {
+        const addedAttachments = await Promise.all(newFiles.map(readAttachment));
+        const party = {
+          id: selectedId || makeId(), n: draft.name.trim(), c: 1 as const,
+          code: draft.code.trim(), kind: draft.kind, phone: draft.phone.trim() || draft.mobile.trim(),
+          mobile: draft.mobile.trim(), bal: modalMode === "add" || allowEditCustomerAccount ? Number(draft.opening) || 0 : undefined,
+          creditLimit: draft.creditLimit.trim() ? Number(draft.creditLimit) : undefined,
+          branchId: draft.branchId || activeBranches[0]?.id || "",
+          nationalId: draft.kind === "فردي" ? draft.nationalId.trim() : "",
+          taxNumber: draft.kind === "تجاري" ? draft.taxNumber.trim() : "",
+          commercialRegister: draft.kind === "تجاري" ? draft.commercialRegister.trim() : "",
+          contactName: draft.contactName.trim(), email: showEmail ? draft.email.trim() : "",
+          address1: showAddress ? draft.address1.trim() : "", address2: showAddress ? draft.address2.trim() : "",
+          district: showAddress ? draft.district.trim() : "", city: showAddress ? draft.city.trim() : "",
+          postalCode: showAddress ? draft.postalCode.trim() : "", province: showAddress ? draft.province.trim() : "",
+          country: showAddress ? draft.country : "", notes: draft.notes.trim(),
+          responsibleUserId: enableResponsibleEmployee ? draft.responsibleUserId : undefined,
+          contacts: contacts.filter((contact) => contact.name.trim() || contact.phone.trim() || contact.email.trim()),
+          attachments: [...keptAttachments, ...addedAttachments],
+          customData: customValues
+        };
+        if (!(await run("party.save", { party }))) return;
+        feedback(modalMode === "add" ? "تم حفظ العميل وإضافته إلى قائمة العملاء." : "تم حفظ تعديلات العميل.");
+        closeModal();
+      } catch (error) {
+        feedback(getUserFacingError(error, "تعذر حفظ بيانات العميل ومرفقاته."), "error");
+      } finally {
+        setSaving(false);
+      }
+    };
+    const toggleArchive = async (party: typeof customers[number]) => {
+      setMenuId("");
+      await run("party.toggle", { partyId: party.id, off: !party.off });
+    };
+    const deleteCustomer = async (party: typeof customers[number]) => {
+      setMenuId("");
+      if (!window.confirm("حذف العميل " + party.n + " نهائيًا؟ سيتم رفض الحذف تلقائيًا إذا كانت له فواتير أو سندات أو حركات مرتبطة.")) return;
+      await run("party.delete", { partyId: party.id });
+    };
+    const printStatement = () => { void printDocument(); };
+    const downloadStatement = () => { void saveDocumentPdf(); };
+    const statusForInvoice = (doc: typeof customerDocs[number]) => {
+      if (doc.status === "cancelled") return "ملغاة";
+      if (String(doc.name).includes("مرتجع")) return "مرتجع";
+      if (doc.pay === -1) {
+        const remaining = Math.max(0, Number(doc.total || 0) - Number(doc.paidAmount || 0));
+        return remaining <= 0.009 ? "مدفوعة" : Number(doc.paidAmount || 0) > 0 ? "مدفوعة جزئيًا" : "آجلة";
+      }
+      return "مدفوعة";
+    };
+    return <section className="client-screen" dir="rtl">
+      <div className="client-page">
+        <div className="client-toolbar">
+          <div className="client-toolbar-group">
+            <button type="button" className="client-btn client-btn-primary" onClick={openAdd}><b>＋</b> إضافة</button>
+            <button type="button" className="client-btn client-btn-light" onClick={() => setFiltersOpen((value) => !value)}>⌕ البحث والتصفية</button>
+          </div>
+          <div className="client-toolbar-group">
+            <span className="client-breadcrumb"><span>⌂</span><i>‹</i><b>العملاء</b></span>
+          </div>
+        </div>
+        <div className={"client-filter-panel" + (filtersOpen ? " is-open" : "")}>
+          <label className="client-field"><span>اسم العميل أو الكود أو الهاتف</span><input className="client-control" value={search} onChange={(event) => { setSearch(event.target.value); setPageNumber(1); }} placeholder="ابحث في العملاء المسجلين..." /></label>
+          <label className="client-field"><span>النوع</span><select className="client-control" value={filterType} onChange={(event) => { setFilterType(event.target.value); setPageNumber(1); }}><option value="">الكل</option><option value="فردي">فردي</option><option value="تجاري">تجاري</option></select></label>
+          <label className="client-field"><span>الحالة</span><select className="client-control" value={filterStatus} onChange={(event) => { setFilterStatus(event.target.value); setPageNumber(1); }}><option value="active">النشطون</option><option value="archived">المؤرشفون</option><option value="all">الكل</option></select></label>
+          <button type="button" className="client-btn client-btn-light" onClick={() => { setSearch(""); setFilterType(""); setFilterStatus("active"); setPageNumber(1); }}>إعادة ضبط</button>
+        </div>
+        <div className="client-table-wrap">
+          <table className="client-table">
+            <thead><tr><th className="client-actions-col">الإجراءات</th><th>الرصيد</th><th>الاسم</th></tr></thead>
+            <tbody>
+              {visible.map((party) => <tr key={party.id} className={selectedRowId === party.id ? "is-selected" : ""} onClick={() => setSelectedRowId(party.id)}>
+                <td>
+                  <div className="client-row-actions">
+                    <button type="button" className="client-dots" aria-label="إجراءات العميل" onClick={(event) => { event.stopPropagation(); setMenuId((current) => current === party.id ? "" : party.id); }}>⋮</button>
+                    {menuId === party.id && <div className="client-action-menu">
+                      <button type="button" onClick={(event) => { event.stopPropagation(); setMenuId(""); openCustomer(party); }}>عرض وتعديل</button>
+                      <button type="button" onClick={(event) => { event.stopPropagation(); setSelectedRowId(party.id); setMenuId(""); feedback("تم تحديد العميل " + party.n + "."); }}>تحديد</button>
+                      <button type="button" onClick={(event) => { event.stopPropagation(); void toggleArchive(party); }}>{party.off ? "إلغاء الأرشفة" : "أرشفة"}</button>
+                      <button type="button" className="is-danger" onClick={(event) => { event.stopPropagation(); void deleteCustomer(party); }}>حذف نهائي</button>
+                    </div>}
+                  </div>
+                </td>
+                <td><span className="client-balance">{formatMoney(party.bal)}</span></td>
+                <td><strong className="client-name">{party.n}</strong><small className="client-code">{party.code ? party.code : "بدون كود"} · {party.kind || "نوع غير محدد"}</small></td>
+              </tr>)}
+              {!visible.length && <tr><td colSpan={3} className="client-empty">{customers.length ? "لا توجد نتائج مطابقة لعوامل البحث والتصفية." : "لا توجد بيانات عملاء مسجلة في قاعدة النظام حتى الآن."}</td></tr>}
+            </tbody>
+          </table>
+        </div>
+        <div className="client-pagination">
+          <button type="button" className="client-page-button" disabled={safePage <= 1} onClick={() => setPageNumber((value) => Math.max(1, value - 1))}>‹</button>
+          <span className="client-page-current">{safePage}</span>
+          <button type="button" className="client-page-button" disabled={safePage >= pageCount} onClick={() => setPageNumber((value) => Math.min(pageCount, value + 1))}>›</button>
+          <span>الصفحة</span>
+          <input aria-label="رقم الصفحة" type="number" min={1} max={pageCount} value={safePage} onChange={(event) => setPageNumber(Math.min(pageCount, Math.max(1, Number(event.target.value) || 1)))} />
+          <span>من {pageCount}</span>
+          <select aria-label="عدد السجلات في الصفحة" value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value)); setPageNumber(1); }}><option value={20}>20</option><option value={50}>50</option><option value={100}>100</option></select>
+          <small>الإجمالي {filtered.length} عميل</small>
+        </div>
+      </div>
+      {modalMode !== "list" && <div className="client-modal-backdrop" onClick={closeModal}>
+        <div className="client-modal" onClick={(event) => event.stopPropagation()}>
+          <header className="client-modal-header"><h2>{modalMode === "add" ? "إضافة عميل" : "بيانات العميل"}</h2><button type="button" onClick={closeModal} aria-label="إغلاق">×</button></header>
+          <div className="client-modal-body">
+            {modalMode !== "add" && <div className="client-view-tabs">
+              <button type="button" className={activeTab === "summary" ? "active" : ""} onClick={() => setActiveTab("summary")}>الملخص</button>
+              <button type="button" className={activeTab === "invoices" ? "active" : ""} onClick={() => setActiveTab("invoices")}>الفواتير ({customerDocs.length})</button>
+              <button type="button" className={activeTab === "payments" ? "active" : ""} onClick={() => setActiveTab("payments")}>المدفوعات ({customerVouchers.length})</button>
+            </div>}
+            {activeTab === "summary" && <>
+              {modalMode !== "add" && selectedClient && <div className="client-summary-cards">
+                <article><span>الرصيد الحالي</span><strong>{formatMoney(selectedClient.bal)}</strong></article>
+                <article><span>كشف حساب العميل</span><button type="button" onClick={() => setStatementOpen(true)}>{selectedClient.n} · {selectedClient.code || "بدون كود"} <b>⧉</b></button></article>
+              </div>}
+              <form className="client-form" onSubmit={(event) => void saveCustomer(event)}>
+                <div className="client-form-columns">
+                  <div className="client-form-column">
+                    <div className="client-form-two">
+                      <label className="client-field"><span>النوع</span><div className="client-radio-row">
+                        <label><input type="radio" name="client-kind" checked={draft.kind === "فردي"} onChange={() => updateDraft("kind", "فردي")} /> فردي</label>
+                        <label><input type="radio" name="client-kind" checked={draft.kind === "تجاري"} onChange={() => updateDraft("kind", "تجاري")} /> تجاري</label>
+                      </div></label>
+                      <label className="client-field"><span>الكود</span><span className="client-code-field"><input className="client-control" value={draft.code} readOnly={!codeEditable && modalMode === "add"} onChange={(event) => updateDraft("code", event.target.value)} dir="ltr" /><button type="button" onClick={() => setCodeEditable(true)}>✎</button></span></label>
+                    </div>
+                    <label className="client-field"><span>الاسم <b>*</b></span><input className="client-control" value={draft.name} onChange={(event) => updateDraft("name", event.target.value)} required /></label>
+                    {draft.kind === "فردي" ? <label className="client-field"><span>الهوية الوطنية</span><input className="client-control" value={draft.nationalId} onChange={(event) => updateDraft("nationalId", event.target.value)} /></label> : <div className="client-form-two">
+                      <label className="client-field"><span>الرقم الضريبي</span><input className="client-control" value={draft.taxNumber} onChange={(event) => updateDraft("taxNumber", event.target.value)} /></label>
+                      <label className="client-field"><span>السجل التجاري</span><input className="client-control" value={draft.commercialRegister} onChange={(event) => updateDraft("commercialRegister", event.target.value)} /></label>
+                    </div>}
+                    <label className="client-field"><span>الرصيد الافتتاحي</span><input className="client-control" type="number" step="0.01" value={draft.opening} disabled={modalMode !== "add" && !allowEditCustomerAccount} onChange={(event) => updateDraft("opening", event.target.value)} /></label>
+                    <label className="client-field"><span>حد الائتمان (اختياري)</span><input className="client-control" type="number" min="0" step="0.01" value={draft.creditLimit} onChange={(event) => updateDraft("creditLimit", event.target.value)} placeholder="اتركه فارغًا بلا حد" /></label>
+                    <label className="client-field"><span>الفرع</span><select className="client-control" value={draft.branchId} onChange={(event) => updateDraft("branchId", event.target.value)}><option value="">اختر الفرع</option>{snapshot.branches.filter((branch) => !branch.off || branch.id === draft.branchId).map((branch) => <option key={branch.id} value={branch.id}>{branch.n}{branch.off ? " · موقوف" : ""}</option>)}</select></label>
+                    {enableResponsibleEmployee && <label className="client-field"><span>الموظف المسؤول</span><select className="client-control" value={draft.responsibleUserId} onChange={(event) => updateDraft("responsibleUserId", event.target.value)}><option value="">بدون موظف مسؤول</option>{snapshot.users.filter((user) => !user.off).map((user) => <option key={user.id} value={user.id}>{user.n}</option>)}</select></label>}
+                    <label className="client-field"><span>ملاحظات</span><textarea className="client-control client-textarea" value={draft.notes} onChange={(event) => updateDraft("notes", event.target.value)} /></label>
+                    {customFields.map((field) => <label className="client-field" key={field.id}><span>{field.name}{field.required ? " *" : ""}</span><input className="client-control" type={field.type === "رقم" ? "number" : field.type === "تاريخ" ? "date" : field.type === "بريد إلكتروني" ? "email" : "text"} value={customValues[field.id] || ""} onChange={(event) => setCustomValues((old) => ({ ...old, [field.id]: event.target.value }))} required={field.required} /></label>)}
+                    <div className="client-field"><span>المرفقات</span><label className="client-dropzone">اضغط لرفع الملفات أو اسحبها هنا<input type="file" multiple onChange={(event) => { setNewFiles((current) => [...current, ...Array.from(event.target.files || [])]); event.currentTarget.value = ""; }} /></label>
+                      {(keptAttachments.length > 0 || newFiles.length > 0) && <div className="client-attachments">
+                        {keptAttachments.map((file, index) => <div key={"saved-" + index}><a href={file.dataUrl} download={file.name}>{file.name}</a><button type="button" onClick={() => setKeptAttachments((rows) => rows.filter((_, i) => i !== index))}>حذف</button></div>)}
+                        {newFiles.map((file, index) => <div key={"new-" + index}><span>{file.name}</span><button type="button" onClick={() => setNewFiles((rows) => rows.filter((_, i) => i !== index))}>حذف</button></div>)}
+                      </div>}
+                    </div>
+                  </div>
+                  <div className="client-form-column">
+                    <h3>بيانات الاتصال</h3>
+                    {draft.kind === "تجاري" && <label className="client-field"><span>اسم جهة الاتصال</span><input className="client-control" value={draft.contactName} onChange={(event) => updateDraft("contactName", event.target.value)} /></label>}
+                    <div className="client-contact-toggles">
+                      <label><input type="checkbox" checked={showPhone} onChange={(event) => setShowPhone(event.target.checked)} /> الهاتف</label>
+                      <label><input type="checkbox" checked={showEmail} onChange={(event) => setShowEmail(event.target.checked)} /> بريد إلكتروني</label>
+                      <label><input type="checkbox" checked={showAddress} onChange={(event) => setShowAddress(event.target.checked)} /> عنوان</label>
+                    </div>
+                    {showPhone && <div className="client-form-two">
+                      <label className="client-field"><span>الهاتف</span><input className="client-control" type="tel" value={draft.phone} onChange={(event) => updateDraft("phone", event.target.value)} /></label>
+                      <label className="client-field"><span>الجوال</span><input className="client-control" type="tel" value={draft.mobile} onChange={(event) => updateDraft("mobile", event.target.value)} /></label>
+                    </div>}
+                    {showEmail && <label className="client-field"><span>بريد إلكتروني</span><input className="client-control" type="email" value={draft.email} onChange={(event) => updateDraft("email", event.target.value)} /></label>}
+                    {showAddress && <>
+                      <label className="client-field"><span>العنوان الأول</span><input className="client-control" value={draft.address1} onChange={(event) => updateDraft("address1", event.target.value)} /></label>
+                      <label className="client-field"><span>العنوان الثاني</span><input className="client-control" value={draft.address2} onChange={(event) => updateDraft("address2", event.target.value)} /></label>
+                      <div className="client-form-two">
+                        <label className="client-field"><span>حي</span><input className="client-control" value={draft.district} onChange={(event) => updateDraft("district", event.target.value)} /></label>
+                        <label className="client-field"><span>مدينة</span><input className="client-control" value={draft.city} onChange={(event) => updateDraft("city", event.target.value)} /></label>
+                        <label className="client-field"><span>رمز بريدي</span><input className="client-control" value={draft.postalCode} onChange={(event) => updateDraft("postalCode", event.target.value)} /></label>
+                        <label className="client-field"><span>محافظة</span><input className="client-control" value={draft.province} onChange={(event) => updateDraft("province", event.target.value)} /></label>
+                        <label className="client-field"><span>دولة</span><select className="client-control" value={draft.country} onChange={(event) => updateDraft("country", event.target.value)}><option value="">اختر</option>{["مصر","السعودية","الإمارات","الكويت","الأردن"].map((country) => <option key={country}>{country}</option>)}</select></label>
+                      </div>
+                    </>}
+                  </div>
+                </div>
+                <section className="client-extra-contacts">
+                  <div><strong>جهات اتصال إضافية</strong><button type="button" className="client-btn client-btn-primary" onClick={() => setContacts((rows) => [...rows, { name: "", phone: "", email: "" }])}>＋ إضافة جهة اتصال جديدة</button></div>
+                  {contacts.map((contact, index) => <div className="client-extra-contact" key={index}>
+                    <input className="client-control" placeholder="الاسم" value={contact.name} onChange={(event) => setContacts((rows) => rows.map((row, i) => i === index ? { ...row, name: event.target.value } : row))} />
+                    <input className="client-control" placeholder="الهاتف" value={contact.phone} onChange={(event) => setContacts((rows) => rows.map((row, i) => i === index ? { ...row, phone: event.target.value } : row))} />
+                    <input className="client-control" placeholder="البريد الإلكتروني" type="email" value={contact.email} onChange={(event) => setContacts((rows) => rows.map((row, i) => i === index ? { ...row, email: event.target.value } : row))} />
+                    <button type="button" className="client-btn client-btn-danger-light" onClick={() => setContacts((rows) => rows.filter((_, i) => i !== index))}>حذف</button>
+                  </div>)}
+                </section>
+                <div className="client-modal-footer">
+                  <button type="submit" className="client-btn client-btn-success" disabled={saving}>{saving ? "جارٍ الحفظ..." : modalMode === "add" ? "حفظ العميل" : "حفظ التعديلات"}</button>
+                  <button type="button" className="client-btn client-btn-light" onClick={closeModal}>إلغاء</button>
+                </div>
+              </form>
+            </>}
+            {activeTab === "invoices" && <div className="client-detail-table-wrap"><table className="client-detail-table"><thead><tr><th>رقم المستند</th><th>النوع</th><th>التاريخ</th><th>الإجمالي</th><th>المدفوع</th><th>المتبقي</th><th>الحالة</th></tr></thead><tbody>
+              {customerDocs.map((doc) => {
+                const paid = doc.pay === -1 ? Number(doc.paidAmount || 0) : Number(doc.total || 0);
+                const remaining = doc.pay === -1 && !String(doc.name).includes("مرتجع") ? Math.max(0, Number(doc.total || 0) - paid) : 0;
+                return <tr key={doc.id}><td>{doc.code || doc.id}</td><td>{doc.name}</td><td>{dateText(doc.date)}</td><td>{formatMoney(doc.total)}</td><td>{formatMoney(paid)}</td><td>{formatMoney(remaining)}</td><td>{statusForInvoice(doc)}</td></tr>;
+              })}
+              {!customerDocs.length && <tr><td colSpan={7} className="client-empty">لا توجد فواتير مرتبطة بهذا العميل في السجل.</td></tr>}
+            </tbody></table></div>}
+            {activeTab === "payments" && <div className="client-payment-sections">
+              <div className="client-detail-table-wrap"><table className="client-detail-table"><thead><tr><th>التاريخ</th><th>نوع السند</th><th>الحساب</th><th>المبلغ</th><th>ملاحظات</th></tr></thead><tbody>
+                {customerVouchers.map((voucher) => {
+                  const amount = voucher.parts.reduce((total, part) => total + Number(part || 0), 0);
+                  const accounts = voucher.parts.map((part, index) => Number(part) > 0 ? ACCOUNTS[index] + ": " + formatMoney(part) : "").filter(Boolean).join(" · ");
+                  return <tr key={voucher.id}><td>{dateText(voucher.date)}</td><td>{voucher.type}</td><td>{accounts || "—"}</td><td>{formatMoney(amount)}</td><td>{voucher.note || "—"}</td></tr>;
+                })}
+                {!customerVouchers.length && <tr><td colSpan={5} className="client-empty">لا توجد سندات قبض أو رد مسجلة لهذا العميل.</td></tr>}
+              </tbody></table></div>
+              <h3 className="client-payment-heading">المدفوعات المسجلة مباشرة على الفواتير</h3>
+              <div className="client-detail-table-wrap"><table className="client-detail-table"><thead><tr><th>الفاتورة</th><th>التاريخ</th><th>طريقة التحصيل</th><th>المبلغ المحصل</th></tr></thead><tbody>
+                {customerDocs.filter((doc) => doc.status !== "cancelled" && (Array.isArray(doc.paymentParts) ? doc.paymentParts.some((part) => Number(part.amount) > 0) : doc.pay !== -1 && doc.pay !== null)).map((doc) => {
+                  const parts = Array.isArray(doc.paymentParts) ? doc.paymentParts : [{ account: Number(doc.pay), amount: Number(doc.paidAmount ?? doc.total) }];
+                  const paid = parts.reduce((total, part) => total + Math.max(0, Number(part.amount) || 0), 0);
+                  const method = parts.map((part) => ACCOUNTS[Number(part.account)] + ": " + formatMoney(part.amount)).join(" · ");
+                  return <tr key={doc.id}><td>{doc.code || doc.id}</td><td>{dateText(doc.date)}</td><td>{method}</td><td>{formatMoney(paid)}</td></tr>;
+                })}
+                {!customerDocs.some((doc) => doc.status !== "cancelled" && (Array.isArray(doc.paymentParts) ? doc.paymentParts.some((part) => Number(part.amount) > 0) : doc.pay !== -1 && doc.pay !== null)) && <tr><td colSpan={4} className="client-empty">لا توجد مدفوعات مباشرة على فواتير هذا العميل.</td></tr>}
+              </tbody></table></div>
+            </div>}
+          </div>
+        </div>
+      </div>}
+      {statementOpen && selectedClient && <div className="client-modal-backdrop client-statement-backdrop" onClick={() => setStatementOpen(false)}>
+        <div className="client-modal client-statement-modal" onClick={(event) => event.stopPropagation()}>
+          <header className="client-modal-header"><h2>كشف حساب العميل · {selectedClient.n}</h2><button type="button" onClick={() => setStatementOpen(false)} aria-label="إغلاق">×</button></header>
+          <div className="client-modal-body">
+            <div className="client-statement-actions">
+              <button type="button" className="client-btn client-btn-light" onClick={printStatement}>طباعة</button>
+              <button type="button" className="client-btn client-btn-primary" onClick={downloadStatement}>حفظ PDF</button>
+            </div>
+            <div className="client-print-sheet">
+              <header><div><h1>{snapshot.name || "النظام"}</h1><p>كشف حساب عميل</p></div><div><b>{selectedClient.n}</b><p>الكود: {selectedClient.code || "—"}</p><p>تاريخ الطباعة: {new Date().toLocaleDateString("ar-EG")}</p></div></header>
+              <div className="client-statement-meta"><span>الرصيد الحالي: <b>{formatMoney(selectedClient.bal)}</b></span><span>عدد الحركات المسجلة: <b>{customerMovements.length}</b></span></div>
+              <table><thead><tr><th>التاريخ</th><th>البيان</th><th>قيمة الحركة</th><th>الرصيد بعد الحركة</th></tr></thead><tbody>
+                {customerMovements.slice().reverse().map((movement) => <tr key={movement.id}><td>{dateText(movement.date)}</td><td>{movement.type}</td><td>{formatMoney(movement.amount)}</td><td>{formatMoney(movement.after)}</td></tr>)}
+                {!customerMovements.length && <tr><td colSpan={4}>لا توجد حركات حساب مسجلة لهذا العميل.</td></tr>}
+              </tbody></table>
+              <p className="client-statement-ending">الرصيد الحالي المسجل بالنظام: <b>{formatMoney(selectedClient.bal)}</b></p>
+            </div>
+          </div>
+        </div>
+      </div>}
+    </section>;
+  }
+
+
   function InvoiceScreen({ name, initialEditorOpen = false, accessToken = "" }: { name: string; initialEditorOpen?: boolean; accessToken?: string }) {
     const isSaleInvoice = name === "المبيعات" || name === "مرتجع مبيعات";
     const isReturnInvoice = name === "مرتجع مبيعات" || name === "مرتجع مشتريات";
@@ -8115,14 +8472,14 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
   // snapshots. The renderer refs point at the newest closures, while each
   // stable wrapper owns the screen's hooks and preserves its draft form state.
   const screenRenderersRef = useRef({
-    ItemsScreen, PartiesScreen, SupplierAddScreen, CustomerAddScreen, CustomerPaymentScreen, InvoiceScreen, PurchaseOrderScreen, QuotesScreen, VoucherScreen, InventoryScreen, FinanceAccountingScreen, StockScreen, SalesReportsScreen, ExtendedReportsScreen,
+    ItemsScreen, PartiesScreen, SupplierAddScreen, CustomerAddScreen, CustomersScreen, CustomerPaymentScreen, InvoiceScreen, PurchaseOrderScreen, QuotesScreen, VoucherScreen, InventoryScreen, FinanceAccountingScreen, StockScreen, SalesReportsScreen, ExtendedReportsScreen,
     TransferScreen, AccountScreen, ExpensesScreen, ChecksScreen, BankMatchScreen,
     MoneyTransferScreen, BranchesScreen, CrudPeopleScreen, ReportsScreen, PosScreen,
     QueryScreen, StockReports, AccountReports, FinalAccounts, BankReports,
     CommissionScreen, CashLedger, OpeningBalances, ShiftScreen, BarcodeScreen
   });
   screenRenderersRef.current = {
-    ItemsScreen, PartiesScreen, SupplierAddScreen, CustomerAddScreen, CustomerPaymentScreen, InvoiceScreen, PurchaseOrderScreen, QuotesScreen, VoucherScreen, InventoryScreen, FinanceAccountingScreen, StockScreen, SalesReportsScreen, ExtendedReportsScreen,
+    ItemsScreen, PartiesScreen, SupplierAddScreen, CustomerAddScreen, CustomersScreen, CustomerPaymentScreen, InvoiceScreen, PurchaseOrderScreen, QuotesScreen, VoucherScreen, InventoryScreen, FinanceAccountingScreen, StockScreen, SalesReportsScreen, ExtendedReportsScreen,
     TransferScreen, AccountScreen, ExpensesScreen, ChecksScreen, BankMatchScreen,
     MoneyTransferScreen, BranchesScreen, CrudPeopleScreen, ReportsScreen, PosScreen,
     QueryScreen, StockReports, AccountReports, FinalAccounts, BankReports,
@@ -8133,6 +8490,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     PartiesScreen: () => ReactNode;
     SupplierAddScreen: (props?: { initialFormOpen?: boolean }) => ReactNode;
     CustomerAddScreen: () => ReactNode;
+    CustomersScreen: (props?: { initialMode?: "list" | "add" }) => ReactNode;
     CustomerPaymentScreen: () => ReactNode;
     InvoiceScreen: (props: { name: string; initialEditorOpen?: boolean; accessToken?: string }) => ReactNode;
     PurchaseOrderScreen: () => ReactNode;
@@ -8171,6 +8529,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       PartiesScreen: () => renderers.current.PartiesScreen(),
       SupplierAddScreen: (props) => renderers.current.SupplierAddScreen(props),
       CustomerAddScreen: () => renderers.current.CustomerAddScreen(),
+      CustomersScreen: (props) => renderers.current.CustomersScreen(props || {}),
       CustomerPaymentScreen: () => renderers.current.CustomerPaymentScreen(),
       InvoiceScreen: (props) => renderers.current.InvoiceScreen(props),
       PurchaseOrderScreen: () => renderers.current.PurchaseOrderScreen(),
@@ -8220,7 +8579,8 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     if (page === "المنتجات") return <Stable.ItemsScreen />;
     if (page === "الموردون") return <Stable.SupplierAddScreen />;
     if (page === "إضافة مورد") return <Stable.SupplierAddScreen />;
-    if (page === "العملاء") return <Stable.CustomerAddScreen />;
+    if (page === "العملاء") return <Stable.CustomersScreen key={page} />;
+    if (page === "إضافة عميل") return <Stable.CustomersScreen key={page} initialMode="add" />;
     if (page === "تحويلات بين الفروع") return <Stable.TransferScreen />;
     if (page === "مخزون أول المدة") return <Stable.StockScreen mode="opening" />;
     if (page === "تسوية سريعة") return <Stable.StockScreen mode="set" />;
