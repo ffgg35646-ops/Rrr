@@ -185,3 +185,14 @@ test("shipping courier and merchant settlements require approval before cash pos
   assert.deepEqual(patches(getSpecializedWorkflowActions("shipping","module-05",row({kind:"تقفيل مندوب",status:"معتمدة"}))),[{status:"تم التوريد"}]);
   assert.deepEqual(patches(getSpecializedWorkflowActions("shipping","module-05",row({kind:"تسوية تاجر",status:"معتمدة"}))),[{status:"تم الصرف"}]);
 });
+test("shipping retries and partial delivery expose only valid next actions", () => {
+  assert.deepEqual(
+    patches(getSpecializedWorkflowActions("shipping","module-02",row({status:"تسليم جزئي"}))),
+    [{status:"تم التسليم"},{status:"مؤجلة"},{status:"مرتجع"}]
+  );
+  assert.deepEqual(
+    patches(getSpecializedWorkflowActions("shipping","module-02",row({status:"مؤجلة",attempts:2}))),
+    [{status:"مع المندوب"},{status:"مرتجع"}]
+  );
+  assert.deepEqual(getSpecializedWorkflowActions("shipping","module-02",row({status:"مرتجع"})),[]);
+});
