@@ -72,6 +72,7 @@ test("full snapshot replacements publish the workspace only after its matching d
 });
 
 
+
 test("license token refreshes do not restart background sync and transfer polling timers", () => {
   assert.match(page, /const authRef = useRef<AuthSession \\| null>\\(auth\\)/);
   assert.match(page, /authRef\\.current = auth/);
