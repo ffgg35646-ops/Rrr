@@ -2987,25 +2987,35 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           record.movementHistory = lastMovement && String(lastMovement.from || "") === previousStatus && String(lastMovement.to || "") === status
             ? movementHistory
             : [...movementHistory, { at: changedAt, from: previousStatus, to: status, action: "تغيير حالة الشحنة", reason }];
-          if (status === "مرتجع") {
-            const returnRows = relatedRows("module-04");
-            const returnId = "return-" + String(record.id || record.trackingNo || "shipment");
-            const existingReturnIndex = returnRows.findIndex((row) => String(row.id || "") === returnId || String(row.trackingNo || "") === String(record.trackingNo || ""));
-            const returnRecord = {
-              id: returnId,
+          const warehouseStatus: Record<string, string> = {
+            "في المخزن": "مستلمة بالمخزن",
+            "جاهزة للتوزيع": "جاهزة للتوزيع",
+            "مرتجع": "مرتجع قيد الفحص"
+          };
+          if (warehouseStatus[status]) {
+            const warehouseRows = relatedRows("module-04");
+            const warehouseIndex = warehouseRows.findIndex((row) => String(row.trackingNo || "") === String(record.trackingNo || ""));
+            const existingWarehouse = warehouseIndex >= 0 ? warehouseRows[warehouseIndex] : undefined;
+            const warehouseNextStatus = warehouseStatus[status];
+            const warehouseAction = status === "في المخزن" ? "استلام الشحنة بالمخزن" : status === "جاهزة للتوزيع" ? "تجهيز الشحنة للتوزيع" : "استلام مرتجع من المندوب";
+            const warehouseRecord = {
+              id: String(existingWarehouse?.id || ("return-" + String(record.id || record.trackingNo || "shipment"))),
               trackingNo: String(record.trackingNo || ""),
               merchant: String(record.merchant || ""),
               recipient: String(record.recipient || ""),
-              receivedAt: changedAt.slice(0, 10),
-              returnedQuantity: Math.max(0, Number(record.remainingItems || 0)),
-              returnReason: String(record.returnReason || "").trim(),
-              returnFee: Math.max(0, Number(record.returnFee || 0)),
-              status: "مرتجع قيد الفحص",
-              movementHistory: [{ at: changedAt, from: "", to: "مرتجع قيد الفحص", action: "استلام مرتجع من المندوب" }]
+              receivedAt: status === "في المخزن" ? changedAt.slice(0, 10) : String(existingWarehouse?.receivedAt || changedAt.slice(0, 10)),
+              nextAttemptDate: String(record.nextAttemptDate || existingWarehouse?.nextAttemptDate || ""),
+              returnedQuantity: Math.max(0, Number(record.remainingItems || existingWarehouse?.returnedQuantity || 0)),
+              returnReason: status === "مرتجع" ? String(record.returnReason || "").trim() : String(existingWarehouse?.returnReason || ""),
+              returnFee: Math.max(0, Number(record.returnFee || existingWarehouse?.returnFee || 0)),
+              status: warehouseNextStatus,
+              movementHistory: [...(Array.isArray(existingWarehouse?.movementHistory) ? existingWarehouse.movementHistory : []), {
+                at: changedAt, from: String(existingWarehouse?.status || ""), to: warehouseNextStatus, action: warehouseAction
+              }]
             };
-            system["module-04"] = existingReturnIndex >= 0
-              ? returnRows.map((row, index) => index === existingReturnIndex ? { ...row, ...returnRecord } : row)
-              : [returnRecord, ...returnRows];
+            system["module-04"] = warehouseIndex >= 0
+              ? warehouseRows.map((row, index) => index === warehouseIndex ? warehouseRecord : row)
+              : [warehouseRecord, ...warehouseRows];
           }
         } else if (previousRecord) {
           record.statusHistory = oldHistory;
