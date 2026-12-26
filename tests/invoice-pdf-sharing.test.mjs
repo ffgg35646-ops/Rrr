@@ -149,11 +149,20 @@ test("sales invoices always use the generic customer label regardless of busines
   assert.ok(invoiceUi.includes("حالة الفاتورة: {invoiceStatusLabel(doc)}"));
 });
 
-test("invoice print button exports a normal PDF on Windows and web", () => {
-  assert.match(invoiceUi, /await saveDocumentPdf\(\{ purpose: "a4", fileName: "فاتورة-" \+ printDocId \+ "\.pdf" \}\)/);
-  assert.doesNotMatch(invoiceUi, /else window\.print\(\)/);
-  assert.doesNotMatch(invoiceUi, /printDocument\("a4"/);
+test("invoice print button uses the native print dialog on web and Windows", () => {
+  assert.match(invoiceUi, /await saveDocumentPdf\\(\\{ purpose: "a4", fileName: "فاتورة-" \\+ printDocId \\+ "\\.pdf" \\}\\)/);
+  assert.match(read("lib/desktop-print.ts"), /window\\.print\\(\\)/);
+  assert.doesNotMatch(read("lib/desktop-print.ts"), /bridge\\.saveCurrentPagePdf/);
+  assert.doesNotMatch(invoiceUi, /printDocument\\("a4"/);
 });
+
+test("invoice PDF export replaces unsafe cloned canvases and blocks pseudo-element image resources", () => {
+  assert.match(pdfBuilder, /canvas\\.toDataURL\\("image\\/png"\\)/);
+  assert.match(pdfBuilder, /canvas\\.replaceWith\\(image\\)/);
+  assert.match(pdfBuilder, /canvas\\.remove\\(\\)/);
+  assert.match(pdfBuilder, /pseudoSafetyStyle/);
+  assert.match(pdfBuilder, /\\*::before,\\*::after\\{background-image:none!important/);
+});;
 
 test("shared invoice page prints cleanly and keeps invoice number, date, and customer in separate fields", () => {
   const page = read("app/invoice/[token]/page.tsx");
