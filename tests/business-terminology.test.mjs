@@ -24,6 +24,17 @@ test("business terminology replaces generic customer, item and invoice words by 
   assert.equal(restaurant.invoice, "الأوردر");
 });
 
+test("shipping terminology distinguishes merchants, recipients, couriers and shipment documents", () => {
+  const terms = getBusinessTerminology("shipping");
+  assert.equal(terms.customer, "التاجر");
+  assert.equal(terms.customersScreen, "التجار");
+  assert.equal(terms.item, "الشحنة");
+  assert.equal(terms.invoice, "بوليصة الشحن");
+  assert.equal(terms.pointOfSale, null);
+  assert.equal(getBusinessNavigationLabel("shipping", "الموردون", "الموردون"), "المناديب");
+  assert.equal(getBusinessTerminologyOverrides("shipping")["الموردون"], "المناديب");
+});
+
 test("supplier navigation labels follow the active business domain", () => {
   assert.equal(getBusinessNavigationLabel("clinic", "الموردون", "الموردون"), "الأطباء");
   assert.equal(getBusinessNavigationLabel("restaurant", "الموردون", "الموردون"), "الشيفات");
