@@ -93,7 +93,7 @@ test("backup screen exposes the running version and a manual update action while
   assert.match(screen, /window\.location\.reload\(\)/);
   assert.match(main, /rrr:check-for-update/);
   assert.match(preload, /checkForUpdate:/);
-  assert.match(updater, /options\.force === true/);
+  assert.match(updater, /async function applyPendingWindowsUpdate/);
   assert.match(main, /setInterval\(checkWindowsUpdates, 60 \* 60 \* 1000\)/);
 });
 
