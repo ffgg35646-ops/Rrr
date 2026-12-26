@@ -2063,6 +2063,17 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
         const partial = shipments.filter(row => row.status === "تسليم جزئي");
         const late = shipments.filter(row => row.status !== "تم التسليم" && row.status !== "مرتجع" && row.status !== "ملغاة" && String(row.createdAt || "") < todayKey);
         const pendingMerchants = courierSettlements.filter(row => row.kind === "تسوية تاجر" && row.status !== "تم الصرف");
+        const deliveredForProfit = shipments.filter(row => ["تم التسليم","تسليم جزئي"].includes(String(row.status || "")));
+        const returnedForProfit = shipments.filter(row => String(row.status || "") === "مرتجع");
+        const shippingRevenue = [...deliveredForProfit, ...returnedForProfit].reduce((sum,row) => sum + Number(row.shippingFee || 0) + (row.status === "مرتجع" ? Number(row.returnFee || 0) : 0),0);
+        const courierProfiles = allData.shipping?.["module-08"] || [];
+        const courierCommission = deliveredForProfit.reduce((sum,row) => {
+          const courier = courierProfiles.find(profile => String(profile.name || "") === String(row.courier || ""));
+          const rate = Math.max(0, Number(courier?.commissionRate || 0));
+          return sum + (String(courier?.commissionType || "") === "نسبة من رسوم الشحن" ? Number(row.shippingFee || 0) * rate / 100 : rate);
+        },0);
+        const grossShippingProfit = Math.max(0, shippingRevenue - courierCommission);
+        const pendingMerchantPayable = pendingMerchants.reduce((sum,row) => sum + Number(row.netPayable || 0),0);
         return <><h3>مؤشرات التشغيل اليومية</h3><div className="erp-summary-grid">
           <article className="erp-summary"><small>شحنات النهارده</small><strong>{shipments.filter(row => String(row.createdAt || "") === todayKey).length}</strong></article>
           <article className="erp-summary"><small>مع المناديب</small><strong>{withCouriers.length}</strong></article>
@@ -2071,6 +2082,8 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
           <article className="erp-summary"><small>مؤجلة</small><strong>{delayed.length}</strong></article>
           <article className="erp-summary"><small>مرتجع</small><strong>{returned.length}</strong></article>
           <article className="erp-summary"><small>تحصيل لم يورد</small><strong>{unremitted.toLocaleString("ar-EG")} {currencyLabel}</strong></article>
+          <article className="erp-summary"><small>مستحقات التجار غير المصروفة</small><strong>{pendingMerchantPayable.toLocaleString("ar-EG")} {currencyLabel}</strong></article>
+          <article className="erp-summary"><small>هامش الشحن قبل المصروفات العامة</small><strong>{grossShippingProfit.toLocaleString("ar-EG")} {currencyLabel}</strong></article>
         </div><h3>التنبيهات</h3><div className="erp-summary-grid">
           <article className="erp-summary"><small>شحنات متأخرة</small><strong>{late.length}</strong></article>
           <article className="erp-summary"><small>تجار بانتظار التسوية</small><strong>{pendingMerchants.length}</strong></article>
