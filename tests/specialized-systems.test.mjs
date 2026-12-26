@@ -1125,7 +1125,7 @@ test("booking page is a dedicated workflow, not an invoice screen renamed", () =
 
 test("shipping records validate courier directory, preserve zone prices and enforce retry and status history", () => {
   let state = createDefaultSnapshot();
-  state.businessSystems = { shipping: { "module-02": [], "module-06": [], "module-07": [], "module-08": [] } };
+  state.businessSystems = { shipping: { "module-02": [], "module-06": [], "module-07": [], "module-08": [], "module-10": [] } };
   state = saveBusiness(state, "shipping-merchant", "shipping", "module-06", {
     id: "merchant-1", merchantCode: "M-1", name: "تاجر تجريبي", phone: "01000000000", portalUsername: "merchant1",
     settlementCycle: "أسبوعي", status: "نشط"
@@ -1138,6 +1138,10 @@ test("shipping records validate courier directory, preserve zone prices and enfo
     id: "courier-1", courierCode: "C-1", name: "مندوب أحمد", phone: "01100000000", portalUsername: "courier1",
     commissionType: "مبلغ ثابت للشحنة", commissionRate: 5, status: "نشط"
   });
+  state = saveBusiness(state, "shipping-special-rate", "shipping", "module-10", {
+    id: "special-rate-1", merchant: "تاجر تجريبي", region: "مدينة نصر",
+    shippingFee: 40, baseWeight: 1, extraWeightFee: 10, returnFee: 15, status: "نشطة"
+  });
   const shipment = {
     id: "shipment-1", trackingNo: "TRK-1001", createdAt: "2026-12-14", merchant: "تاجر تجريبي",
     senderName: "الراسل", senderPhone: "01200000000", recipient: "المستلم", recipientPhone: "01011111111",
@@ -1147,8 +1151,8 @@ test("shipping records validate courier directory, preserve zone prices and enfo
   };
   state = saveBusiness(state, "shipping-shipment", "shipping", "module-02", shipment);
   let saved = state.businessSystems.shipping["module-02"][0];
-  assert.equal(saved.shippingFee, 30);
-  assert.equal(saved.returnFee, 10);
+  assert.equal(saved.shippingFee, 60);
+  assert.equal(saved.returnFee, 15);
   assert.equal(saved.statusHistory[0].to, "جديدة");
   assert.equal(saved.courierUsername, "courier1");
   assert.equal(saved.merchantUsername, "merchant1");
