@@ -123,7 +123,7 @@ test("booking sidebar entries open dedicated pages instead of one crowded tab st
   assert.ok(screen.includes('"إلغاء واسترداد الحجوزات": "module-09"'));
   assert.ok(screen.includes('"تقارير الحجوزات": "module-10"'));
   assert.ok(screen.includes('"إعدادات الحجز": "module-02"'));
-  assert.ok(screen.includes('setActiveModule(selectedSystemKey ? (shippingNavigationModules[page] || bookingNavigationModules[page] || "module-01") : "")'));
+  assert.ok(screen.includes('setActiveModule(selectedSystemKey ? (bookingNavigationModules[page] || shippingNavigationModules[page] || "module-01") : "")'));
   assert.ok(screen.includes('{!isBookingSystem && <section className="erp-panel"><h2>أقسام النظام</h2>'));
   assert.ok(screen.includes('{isBookingSystem && activeModuleDef?.key === "module-01" && <section className="erp-panel">'));
   assert.ok(screen.includes('<button type="button" className="erp-action primary" onClick={() => {'));
