@@ -116,8 +116,9 @@ test("booking invoices persist a valid customer master record before issuing sal
 
 test("package sales remain actionable for legacy available status values and select shared customers", () => {
   const screen = read("../components/business-systems-screen.tsx");
-  assert.match(screen, /activeModuleDef\.key === "module-07" && <button[\s\S]*?onClick=\{\(\) => \{ setSubscriptionPackageTarget\(row\)/);
-  assert.match(screen, /disabled=\{busy \|\| \["موقوفة","موقوف","غير متاحة"\]\.includes/);
+  assert.match(screen, /isPackageManagementModule && <button[\s\S]*?onClick=\{\(\) => openBookingPackageSale\(row\)\}/);
+  assert.match(screen, /disabled=\{busy \|\| !isPackageAvailable\(row\)\}/);
+  assert.match(screen, /packageChooserOpen && <ErpModal title="اختيار باقة للبيع"/);
   assert.match(screen, /setBookingCustomerCreateTarget\("subscription"\)/);
   assert.match(screen, /const branchId = selectedBookingBranchId \|\| String\(snapshot\.branches/);
 });
