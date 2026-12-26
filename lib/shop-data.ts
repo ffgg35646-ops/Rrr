@@ -2813,6 +2813,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         "restaurant:module-08": ["itemCode","name"],
         "shipping:module-02": ["trackingNo","createdAt","merchant","senderName","senderPhone","recipient","recipientPhone","recipientAddress","region","contents","collectionAmount","shippingFee","status"],
         "shipping:module-03": ["courier","trackingNo","assignedAt","deliverySheetNo"],
+        "shipping:module-04": ["trackingNo","merchant","receivedAt","status"],
         "shipping:module-05": ["settlementNo","kind","fromDate","toDate","status"],
         "shipping:module-06": ["merchantCode","name","phone","settlementCycle","status"],
         "shipping:module-07": ["regionCode","name","governorate","city","shippingFee","status"],
@@ -2878,6 +2879,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         "restaurant:module-08": { fields:["itemCode"], message:"كود الخامة/الصنف موجود بالفعل في المخزون." },
         "shipping:module-02": { fields:["trackingNo"], message:"رقم التتبع مستخدم بالفعل." },
         "shipping:module-03": { fields:["deliverySheetNo"], message:"رقم كشف التوزيع مستخدم بالفعل." },
+        "shipping:module-04": { fields:["trackingNo"], message:"يوجد سجل مخزن أو مرتجع بالفعل لرقم التتبع." },
         "shipping:module-05": { fields:["settlementNo"], message:"رقم التسوية مستخدم بالفعل." },
         "shipping:module-06": { fields:["merchantCode"], message:"كود التاجر مستخدم بالفعل." },
         "shipping:module-07": { fields:["regionCode"], message:"كود المنطقة مستخدم بالفعل." },
@@ -3043,6 +3045,33 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           system["module-02"] = shipmentRows;
         }
         record.shipmentCount = trackingNos.length;
+      }
+      if (systemKey === "shipping" && moduleKey === "module-04") {
+        const shipment = relatedRows("module-02").find((row) => String(row.trackingNo || "").trim() === String(record.trackingNo || "").trim());
+        if (!shipment || String(shipment.merchant || "") !== String(record.merchant || "")) {
+          throw new Error("سجل المخزن أو المرتجع يجب أن يرتبط بشحنة وتاجر مسجلين.");
+        }
+        const status = String(record.status || "مستلمة بالمخزن");
+        const previousStatus = String(previousRecord?.status || "");
+        const transitions: Record<string, string[]> = {
+          "مستلمة بالمخزن": ["جاهزة للتوزيع", "مرتجع قيد الفحص"],
+          "جاهزة للتوزيع": ["مرتجع قيد الفحص"],
+          "مرتجع قيد الفحص": ["مرتجع للتاجر"],
+          "مرتجع للتاجر": ["تمت الإعادة"],
+          "تمت الإعادة": []
+        };
+        if (!Object.prototype.hasOwnProperty.call(transitions, status)) throw new Error("حالة المخزن أو المرتجع غير صحيحة.");
+        if (!previousRecord && !["مستلمة بالمخزن","مرتجع قيد الفحص"].includes(status)) throw new Error("سجل المخزن يبدأ بالاستلام أو فحص المرتجع.");
+        if (previousRecord && status !== previousStatus && !(transitions[previousStatus] || []).includes(status)) {
+          throw new Error("انتقال حالة المخزن أو المرتجع غير مسموح.");
+        }
+        if (status === "مرتجع قيد الفحص" && !String(record.returnReason || "").trim()) {
+          throw new Error("سبب المرتجع مطلوب قبل فحص الشحنة المرتجعة.");
+        }
+        if (previousRecord && status !== previousStatus) {
+          const history = Array.isArray(previousRecord.movementHistory) ? previousRecord.movementHistory : [];
+          record.movementHistory = [...history, { at: nowIso(), from: previousStatus, to: status, action: "تحديث حالة المخزن / المرتجع" }];
+        }
       }
       if (systemKey === "shipping" && moduleKey === "module-08") {
         const rate = Number(record.commissionRate || 0);
