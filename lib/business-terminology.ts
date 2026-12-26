@@ -39,6 +39,7 @@ const DEFAULT_TERMINOLOGY: BusinessTerminology = {
 type DomainWorkspaceLabels = Pick<BusinessTerminology, "sales" | "pointOfSale" | "customersScreen" | "productsScreen" | "shiftsScreen">;
 
 const WORKSPACE_LABELS_BY_DOMAIN: Record<string, DomainWorkspaceLabels> = {
+  shipping: { sales: "الشحنات", pointOfSale: null, customersScreen: "التجار", productsScreen: "الشحنات", shiftsScreen: "ورديات التشغيل" },
   cashier: { sales: "فواتير البيع", pointOfSale: "الكاشير", customersScreen: "العملاء", productsScreen: "الأصناف", shiftsScreen: "ورديات الكاشير" },
   restaurant: { sales: "الطلبات والشيكات", pointOfSale: "كاشير الصالة والتيك أواي", customersScreen: "العملاء", productsScreen: "المنيو والخامات", shiftsScreen: "ورديات التشغيل" },
   "clothing-commerce": { sales: "فواتير البيع", pointOfSale: "الكاشير", customersScreen: "العملاء", productsScreen: "الموديلات والمقاسات", shiftsScreen: "ورديات المحل" },
@@ -85,6 +86,7 @@ type DomainPageLabels = {
 };
 
 const DOMAIN_PAGE_LABELS_BY_DOMAIN: Record<string, DomainPageLabels> = {
+  shipping: { invoiceEntry: "تسجيل شحنة جديدة", salesReturns: "مرتجعات الشحنات", inventory: "حركة الشحنات وحالاتها" },
   cashier: { invoiceEntry: "إصدار فاتورة بيع", salesReturns: "مرتجعات البيع", inventory: "حركة وأرصدة الأصناف" },
   restaurant: { invoiceEntry: "فتح طلب جديد", salesReturns: "مرتجعات الطلبات", inventory: "أرصدة الخامات وحركتها" },
   "clothing-commerce": { invoiceEntry: "إصدار فاتورة بيع", salesReturns: "مرتجعات الموديلات", inventory: "أرصدة المقاسات وحركة المخزون" },
@@ -124,6 +126,7 @@ const DOMAIN_PAGE_LABELS_BY_DOMAIN: Record<string, DomainPageLabels> = {
 };
 
 const DOMAIN_PROVIDER_NAVIGATION_LABELS: Record<string, string> = {
+  shipping: "المناديب",
   clinic: "الأطباء",
   restaurant: "الشيفات",
   cafe: "الشيفات",
@@ -235,6 +238,7 @@ export function getBusinessNavigationLabel(domainKey: string, pageTarget: string
 }
 
 const VOCABULARY_BY_DOMAIN: Record<string, Partial<BusinessTerminology>> = {
+  shipping: { customer: "التاجر", customers: "التجار", customerSearch: "بحث عن تاجر", customerList: "قائمة التجار", customerName: "اسم التاجر", item: "الشحنة", items: "الشحنات", itemName: "رقم التتبع", invoice: "بوليصة الشحن", invoiceNumber: "رقم البوليصة" },
   restaurant: { customer: "الزبون", customers: "الزبائن", customerSearch: "بحث عن زبون", customerList: "قائمة الزبائن", customerName: "اسم الزبون", item: "الوجبة", items: "الوجبات", itemName: "اسم الوجبة", invoice: "الأوردر", invoiceNumber: "رقم الأوردر" },
   "clothing-commerce": { item: "الموديل", items: "الموديلات", itemName: "اسم الموديل", invoice: "فاتورة بيع", invoiceNumber: "رقم فاتورة البيع" },
   clinic: { customer: "المريض", customers: "المرضى", customerSearch: "بحث عن مريض", customerList: "قائمة المرضى", customerName: "اسم المريض", item: "الخدمة الطبية", items: "الخدمات الطبية", itemName: "اسم الخدمة الطبية", invoice: "إيصال كشف", invoiceNumber: "رقم إيصال الكشف" },
