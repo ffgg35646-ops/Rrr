@@ -2087,6 +2087,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
         },0);
         const grossShippingProfit = shippingRevenue - courierCommission;
         const pendingMerchantPayable = pendingMerchants.reduce((sum,row) => sum + Number(row.netPayable || 0),0);
+        const openComplaints = (allData.shipping?.["module-11"] || []).filter(row => String(row.status || "") !== "مغلقة");
         return <><h3>مؤشرات التشغيل اليومية</h3><div className="erp-summary-grid">
           <article className="erp-summary"><small>شحنات النهارده</small><strong>{shipments.filter(row => String(row.createdAt || "") === todayKey).length}</strong></article>
           <article className="erp-summary"><small>مع المناديب</small><strong>{withCouriers.length}</strong></article>
@@ -2097,6 +2098,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
           <article className="erp-summary"><small>تحصيل لم يورد</small><strong>{unremitted.toLocaleString("ar-EG")} {currencyLabel}</strong></article>
           <article className="erp-summary"><small>مستحقات التجار غير المصروفة</small><strong>{pendingMerchantPayable.toLocaleString("ar-EG")} {currencyLabel}</strong></article>
           <article className="erp-summary"><small>هامش الشحن قبل المصروفات العامة</small><strong>{grossShippingProfit.toLocaleString("ar-EG")} {currencyLabel}</strong></article>
+          <article className="erp-summary"><small>شكاوى مفتوحة</small><strong>{openComplaints.length}</strong></article>
         </div><h3>التنبيهات</h3><div className="erp-summary-grid">
           <article className="erp-summary"><small>شحنات متأخرة</small><strong>{late.length}</strong></article>
           <article className="erp-summary"><small>تجار بانتظار التسوية</small><strong>{pendingMerchants.length}</strong></article>
