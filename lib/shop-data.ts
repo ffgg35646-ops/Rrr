@@ -2947,9 +2947,13 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           }
         }
         const courierName = String(record.courier || "").trim();
-        if (courierName && !relatedRows("module-08").some((row) => String(row.name || "").trim() === courierName && String(row.status || "نشط") === "نشط")) {
-          throw new Error("اختر مندوبًا مسجلًا ونشطًا من دليل المناديب.");
-        }
+        const courier = relatedRows("module-08").find((row) => String(row.name || "").trim() === courierName && String(row.status || "نشط") === "نشط");
+        if (courierName && !courier) throw new Error("اختر مندوبًا مسجلًا ونشطًا من دليل المناديب.");
+        if (courier) record.courierUsername = String(courier.portalUsername || courier.username || "");
+        const merchantName = String(record.merchant || "").trim();
+        const merchant = relatedRows("module-06").find((row) => String(row.name || "").trim() === merchantName && String(row.status || "نشط") === "نشط");
+        if (!merchant) throw new Error("اختر تاجرًا مسجلًا ونشطًا من دليل التجار.");
+        record.merchantUsername = String(merchant.portalUsername || merchant.username || "");
         const regionName = String(record.region || "").trim();
         const region = relatedRows("module-07").find((row) => String(row.name || "").trim() === regionName && String(row.status || "نشطة") === "نشطة");
         if (!region) throw new Error("اختر منطقة شحن مسجلة ونشطة.");
