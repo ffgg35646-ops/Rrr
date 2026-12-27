@@ -73,7 +73,7 @@ test("four selected weekdays immediately display sixteen monthly workdays", () =
   assert.equal(calculateHRMSShiftMonthlyDays(["السبت", "الأحد"]), 8);
   assert.equal(calculateHRMSShiftMonthlyDays([]), 0);
 });
-test("shift monthly salary is applied to linked employee payroll runs", () => {
+test("legacy shift salary never replaces the employee monthly base salary in payroll", () => {
   const state = createDefaultSnapshot();
   const employeeState = applyShopOperation(state, op("employee-shift-salary", "hrms.save", {
     kind: "employees",
@@ -87,18 +87,18 @@ test("shift monthly salary is applied to linked employee payroll runs", () => {
     runName: "مسير راتب الوردية", month: "2026-12", dueDate: "2026-12-31", employeeIds: ["employee-shift-salary"]
   }));
   const payslip = payrollState.hrms.payroll.find(row => row.employeeId === "employee-shift-salary");
-  assert.equal(payslip.basic, 5200);
-  assert.equal(payslip.net, 5200);
+  assert.equal(payslip.basic, 3000);
+  assert.equal(payslip.net, 3000);
 });
-test("HRMS weekday controls are compact and shift salary is available", () => {
+test("HRMS weekday controls are compact and shift salary is not configured on a shift", () => {
   const screen = readFileSync(new URL("../components/hrms-screen.tsx", import.meta.url), "utf8");
-  assert.ok(screen.includes("shiftSalary"));
+  assert.ok(!screen.includes('["shiftSalary","المرتب الشهري للموظف على الوردية"'));
   assert.ok(screen.includes("calculateHRMSShiftMonthlyDays"));
   assert.ok(screen.includes("hrms-weekday-options"));
 });
 
 
-test("shift salary replaces the contract base while preserving contract allowances", () => {
+test("monthly contract salary remains the payroll base regardless of legacy shift salary", () => {
   const state = createDefaultSnapshot();
   const employeeState = applyShopOperation(state, op("employee-contract-shift", "hrms.save", {
     kind: "employees",
@@ -123,8 +123,25 @@ test("shift salary replaces the contract base while preserving contract allowanc
     runName: "مسير العقد والوردية", month: "2026-12", dueDate: "2026-12-31", employeeIds: ["employee-contract-shift"]
   }));
   const payslip = payrollState.hrms.payroll.find(row => row.employeeId === "employee-contract-shift");
-  assert.equal(payslip.basic, 5200);
+  assert.equal(payslip.basic, 3000);
   assert.equal(payslip.allowances, 500);
-  assert.equal(payslip.net, 5700);
-  assert.equal(payslip.salaryItems.find(item => item.name === "الراتب الأساسي").amount, 5200);
+  assert.equal(payslip.net, 3500);
+  assert.equal(payslip.salaryItems.find(item => item.name === "الراتب الأساسي").amount, 3000);
+});
+
+test("POS and employee custody treasuries receive separate auto-created detailed accounts when a code is already used", () => {
+  const state = createDefaultSnapshot();
+  const first = applyShopOperation(state, op("treasury-main", "finance.treasury.save", {
+    treasury: { id: "treasury-main", name: "الخزينة الرئيسية", code: "1101", type: "cash", category: "cash", branchId: "branch-main", receive: true, issue: true, active: true }
+  }));
+  const pos = applyShopOperation(first, op("treasury-pos", "finance.treasury.save", {
+    treasury: { id: "treasury-pos", name: "صندوق البيع 1", code: "1101", type: "cash", category: "pos", branchId: "branch-main", receive: true, issue: true, active: true }
+  }));
+  const custody = applyShopOperation(pos, op("treasury-custody", "finance.treasury.save", {
+    treasury: { id: "treasury-custody", name: "عهدة أحمد", code: "1101", type: "cash", category: "employee", branchId: "branch-main", receive: true, issue: true, active: true }
+  }));
+  const saved = custody.treasuries.filter(row => ["treasury-main", "treasury-pos", "treasury-custody"].includes(row.id));
+  assert.equal(new Set(saved.map(row => row.code)).size, 3);
+  assert.equal(custody.financeAccounts.find(account => account.code === saved.find(row => row.id === "treasury-pos").code).parent, "11");
+  assert.equal(custody.financeAccounts.find(account => account.code === saved.find(row => row.id === "treasury-custody").code).parent, "11");
 });
