@@ -5,6 +5,8 @@ import { bearerToken, makePasswordHash, newPasswordSalt, verifySession } from "@
 import { normaliseSnapshot } from "@/lib/shop-data";
 import { normalisePlatformCatalog, pagesForDomain } from "@/lib/platform-catalog";
 import { rateLimitExceeded, requestIp } from "@/lib/rate-limit";
+import { hashSecret, newSecret } from "@/lib/device-sync-auth";
+import { sendAuthEmail } from "@/lib/auth-email";
 
 export const runtime = "nodejs";
 
@@ -104,8 +106,8 @@ export async function POST(request: Request) {
     const branchIds = branchId === "*" ? ["*"] : Array.from(new Set([branchId, ...(Array.isArray(body.user?.branchIds) ? body.user!.branchIds!.map(value => String(value).trim()).filter(Boolean) : [])]));
     const employeeId = String(body.user?.employeeId || "").trim();
     const password = String(body.password || "");
-    if (name.length < 2 || name.length > 120 || username.length < 2 || username.length > 80 || /\s/.test(username) || (email && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254)) || !role || !branchId) {
-      return NextResponse.json({ error: "راجع الاسم واسم المستخدم والدور والفرع، والبريد الإلكتروني اختياري." }, { status: 400 });
+    if (name.length < 2 || name.length > 120 || username.length < 2 || username.length > 80 || /\s/.test(username) || !email || !email.includes("@") || email.length > 254 || !role || !branchId) {
+      return NextResponse.json({ error: "راجع الاسم واسم المستخدم والبريد الإلكتروني (يجب أن يحتوي على @) والدور والفرع." }, { status: 400 });
     }
     if (password && (password.length < 10 || password.length > 256)) {
       return NextResponse.json({ error: "كلمة المرور يجب أن تكون 10 أحرف على الأقل." }, { status: 400 });
@@ -161,15 +163,20 @@ export async function POST(request: Request) {
     const allowedUserPages = platformCatalog.pages.filter(page => page.enabled && (allowedDomainIds.has(page.id) || page.targetPage === "ملاحظاتي")).map(page => page.targetPage);
     const submittedPages = body.user?.pages && typeof body.user.pages === "object" ? body.user.pages : {};
     const safePages = Object.fromEntries(allowedUserPages.map(page => [page, submittedPages[page] === true]));
+    const emailAlreadyVerified = Boolean(existing?.emailVerified === true && String(existing.email || "").trim().toLowerCase() === email);
+    const verificationToken = emailAlreadyVerified ? "" : newSecret(32);
     const update: Record<string, unknown> = {
       shopUserId, accountId: access.session.accountId, storeId: access.session.storeId,
-      username, ...(email ? { email } : {}), fullName: name, phone, role, branchId, branchIds, pages: safePages,
+      username, email, fullName: name, phone, role, branchId, branchIds, pages: safePages,
       ...(employeeId ? { employeeId } : {}),
       disabledByEmployeeStatus: false,
       ...(accountAdmin ? { businessDomainKey: accountAdmin.businessDomainKey, businessDomainName: accountAdmin.businessDomainName || "" } : {}),
       active: body.active !== false,
-      // Preserve verification only for the same previously verified address.
-      emailVerified: Boolean(existing?.emailVerified === true && email && String(existing.email || "").trim().toLowerCase() === email),
+      emailVerified: emailAlreadyVerified,
+      ...(verificationToken ? {
+        emailVerificationHash: hashSecret(verificationToken),
+        emailVerificationExpiresAt: new Date(Date.now() + 30 * 60 * 1000)
+      } : {}),
       updatedAt: new Date()
     };
     if (password) {
@@ -187,7 +194,29 @@ export async function POST(request: Request) {
       update.createdAt = new Date();
       await users.insertOne(update);
     }
-    return NextResponse.json({ success: true, user: { id: shopUserId, username, email, fullName: name, role, branchId, branchIds, employeeId, active: body.active !== false } });
+    if (verificationToken) {
+      try {
+        await sendAuthEmail({
+          to: email,
+          subject: "تأكيد بريد مستخدم السيستم",
+          heading: "تأكيد البريد الإلكتروني",
+          message: "تم إنشاء حسابك. افتح الرابط التالي لتأكيد بريدك الإلكتروني قبل تسجيل الدخول.",
+          actionLabel: "تأكيد البريد الإلكتروني",
+          actionPath: "/verify-email",
+          token: verificationToken,
+          expiryLabel: "الرابط صالح لمدة 30 دقيقة ويُستخدم مرة واحدة."
+        });
+      } catch (error) {
+        console.error("[staff-users] verification email delivery failed", error);
+        return NextResponse.json({ error: "تم حفظ الحساب لكنه لم يُفعّل بعد. تعذر إرسال رسالة التأكيد؛ راجع إعدادات Gmail ثم أعد إرسال رابط التوثيق." }, { status: 503 });
+      }
+    }
+    return NextResponse.json({
+      success: true,
+      verificationRequired: !emailAlreadyVerified,
+      message: emailAlreadyVerified ? "تم حفظ المستخدم. البريد الإلكتروني مؤكد بالفعل." : "تم حفظ المستخدم وإرسال رابط تأكيد البريد. لن يستطيع تسجيل الدخول قبل التأكيد.",
+      user: { id: shopUserId, username, email, fullName: name, role, branchId, branchIds, employeeId, active: body.active !== false, emailVerified: emailAlreadyVerified }
+    });
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
     if (message.includes("duplicate key")) return NextResponse.json({ error: "البريد الإلكتروني مستخدم بالفعل." }, { status: 409 });

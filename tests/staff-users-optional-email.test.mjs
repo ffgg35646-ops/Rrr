@@ -8,12 +8,17 @@ const settings = readFileSync(new URL("../components/system-settings-screen.tsx"
 const printer = readFileSync(new URL("../components/desktop-printer-settings.tsx", import.meta.url), "utf8");
 const workspace = readFileSync(new URL("../components/erp-workspace.tsx", import.meta.url), "utf8");
 
-test("staff account creation uses a username and does not require an email address", () => {
+test("staff account creation requires an email and sends verification before login", () => {
   assert.match(admin, /اسم المستخدم للدخول \*/);
-  assert.match(admin, /البريد الإلكتروني \(اختياري\)/);
+  assert.match(admin, /البريد الإلكتروني \*/);
+  assert.match(admin, /email\.trim\(\)\.includes\("@"\)/);
+  assert.match(admin, /type="text" inputMode="email"/);
   assert.match(admin, /username:loginName/);
   assert.match(route, /body\.user\?\.username \|\| body\.user\?\.email/);
-  assert.ok(route.includes("email && (!/"));
+  assert.match(route, /!email \|\| !email\.includes\("@"\)/);
+  assert.match(route, /emailVerified: emailAlreadyVerified/);
+  assert.match(route, /sendAuthEmail\(/);
+  assert.match(route, /emailVerificationHash: hashSecret\(verificationToken\)/);
 });
 
 test("POS devices can be bound to local printers and open their drawer after cash sales", () => {
