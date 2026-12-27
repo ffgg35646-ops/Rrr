@@ -2319,8 +2319,13 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       let accountCode = requestedCode;
       // A newly-created POS till or employee custody must not depend on the generic
       // 1101 default being a leaf account. Give it its own child account automatically.
-      if ((category === "pos" || category === "employee") &&
-          (duplicateCode || !isDetailedActiveAccount(requestedCode))) {
+      if (duplicateCode) {
+        if (category === "pos" || category === "employee") {
+          throw new Error("يجب ربط كل صندوق نقطة بيع أو عهدة موظف بحسابًا محاسبيًا تفصيليًا مستقلًا غير مستخدم.");
+        }
+        throw new Error("لا يمكن مشاركة كود الحساب بين أكثر من خزينة.");
+      }
+      if ((category === "pos" || category === "employee") && !isDetailedActiveAccount(requestedCode)) {
         const parentAccount = state.financeAccounts.find((account) => account.code === "11" && account.active);
         if (!parentAccount) throw new Error("تعذر إنشاء حساب مستقل؛ فعّل حساب «النقدية وما في حكمها» أولًا.");
         const usedCodes = new Set([
@@ -2336,8 +2341,6 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           parent: "11",
           active: true
         });
-      } else if (duplicateCode) {
-        throw new Error("الحساب المحاسبي المحدد مرتبط بالفعل بخزينة أو حساب آخر. اختر حسابًا تفصيليًا غير مستخدم.");
       }
       if (!isDetailedActiveAccount(accountCode)) throw new Error("اختر حسابًا محاسبيًا تفصيليًا نشطًا من دليل الحسابات، وليس حسابًا رئيسيًا.");
       const requestedBranchIds = Array.isArray(input.branchIds) ? Array.from(new Set(input.branchIds.map(String).filter(Boolean))) : [];
@@ -6588,7 +6591,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         ? Number(linkedDeliveryOrder?.discountTotal || 0)
         : 0;
       const manualDiscount = Math.max(0, discount - verifiedPromotionDiscount);
-      if (isSale && doc.name === "المبيعات" && grossAmount > 0 &&
+      if (isSale && !doc.subscriptionOnly && doc.name === "المبيعات" && grossAmount > 0 &&
         manualDiscount / grossAmount * 100 > configuredLimit &&
         !String(doc.discountApprovedBy || "").trim()) {
         throw new Error("الخصم اليدوي تجاوز الحد المسموح للكاشير ويحتاج اعتماد مدير.");
