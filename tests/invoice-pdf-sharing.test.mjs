@@ -172,3 +172,13 @@ test("shared invoice page prints cleanly and keeps invoice number, date, and cus
   assert.match(page, /\.shared-invoice-page,\.shared-invoice-page \* \{ visibility:visible/);
   assert.match(page, /window\.print\(\)/);
 });
+
+
+test("cashier invoice PDF uses centered A4-width RTL layout instead of left-aligned overflow", () => {
+  assert.match(invoiceUi, /<article dir="rtl" className=\{"rrr-invoice-print-document"/);
+  const styles = read("app/globals.css");
+  assert.match(styles, /\.rrr-invoice-print-host[\s\S]*?justify-content:center/);
+  assert.match(styles, /\.rrr-invoice-print-document[\s\S]*?direction:rtl !important/);
+  assert.match(styles, /width:210mm !important; max-width:210mm !important/);
+  assert.match(styles, /\.rrr-invoice-paper-table \{ width:100% !important; table-layout:fixed !important; direction:rtl !important/);
+});
