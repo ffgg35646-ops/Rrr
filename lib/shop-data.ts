@@ -6339,7 +6339,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!["المبيعات", "المشتريات", "مرتجع مبيعات", "مرتجع مشتريات"].includes(doc.name)) throw new Error("نوع الفاتورة غير صحيح.");
       const account = doc.pay === null ? -1 : Number(doc.pay);
       if (!Number.isInteger(account) || account < -1 || account > 2) throw new Error("طريقة الدفع غير صحيحة.");
-      const grossAmount = totalOf(doc.cart, (line) => Number(line.q) * Number(line.p));
+      const grossAmount = totalOf(doc.cart, (line) => Number(line.q) * Number(line.p)) + (doc.subscriptionOnly === true ? Number(doc.serviceAmount || 0) : 0);
       const discount = Number(doc.disc || 0);
       let taxAmount = Number(doc.taxAmount || 0);
       let taxIncludedAmount = Number(doc.taxIncludedAmount || 0);
@@ -6595,7 +6595,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       ) || attachments.reduce((total, file) => total + file.size, 0) > 5 * 1024 * 1024) {
         throw new Error("المرفقات غير صحيحة أو تجاوزت الحد المسموح.");
       }
-      const computed = doc.subscriptionOnly === true ? Number(doc.serviceAmount || 0) - discount + taxAmount - taxIncludedAmount + shippingFee - settlementAmount : grossAmount - discount + taxAmount - taxIncludedAmount + shippingFee - settlementAmount;
+      const computed = grossAmount - discount + taxAmount - taxIncludedAmount + shippingFee - settlementAmount;
       const amount = Math.round(Math.max(computed, 0) * 100) / 100;
       requirePositive(amount, "صافي الفاتورة");
       if (isReturn && !String(doc.refId || "").trim()) throw new Error("اختر الفاتورة الأصلية للمرتجع.");
