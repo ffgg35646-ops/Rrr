@@ -3172,10 +3172,14 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         }
       }
       setReceiptDraft(invoice);
-      // Render the saved invoice receipt first, then export that receipt directly to PDF.
-      // This is intentionally independent from the optional thermal auto-print setting.
+      let savedPrintProfile: Record<string, unknown> = {};
+      try { savedPrintProfile = JSON.parse(window.localStorage.getItem("rrr.print-profile.v1") || "{}"); } catch {}
+      const previewBeforePrint = savedPrintProfile.preview === true;
+      const shouldPrintReceipt = posSettings.printAfterCreate !== false && savedPrintProfile.autoPrint !== false && !previewBeforePrint;
+      // Always render the receipt so the browser can download its PDF after the sale is saved.
       setReceiptId(invoice.id);
       setPendingPrint(false);
+      if (shouldPrintReceipt) window.setTimeout(() => { void printDocument("receipt", { documentId: invoice.id }); }, 180);
       window.setTimeout(() => {
         const receiptElement = document.getElementById("posReceiptPdfArea");
         if (!receiptElement) {
