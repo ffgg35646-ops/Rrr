@@ -10,7 +10,7 @@ type PrinterInfo = {
 type DesktopPrintBridge = {
   offlineOnly?: boolean;
   getPrinters?: () => Promise<PrinterInfo[]>;
-  printCurrentPage?: (options?: { printerName?: string; silent?: boolean; purpose?: PrintPurpose; settings?: PrintProfile }) => Promise<{ ok: boolean; error?: string; printerName?: string; queued?: boolean; jobId?: string }>;
+  printCurrentPage?: (options?: { printerName?: string; silent?: boolean; purpose?: PrintPurpose; settings?: PrintProfile }) => Promise<{ ok: boolean; canceled?: boolean; error?: string; printerName?: string; queued?: boolean; jobId?: string }>;
   getPrintQueue?: () => Promise<{ pending: Array<{id:string;printerName:string;purpose:string;queuedAt:string;attempts:number;lastError:string}>; recent: Array<Record<string,unknown>> }>;
   retryPrintJob?: (jobId: string) => Promise<{ok:boolean;error?:string}>;
   removePrintJob?: (jobId: string) => Promise<{ok:boolean;error?:string}>;
