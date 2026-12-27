@@ -104,6 +104,13 @@ test("backup screen exposes the running version and a manual update action while
   assert.match(screen, /البرنامج محدث، لا توجد تحديثات جديدة/);
   assert.match(screen, /جارٍ فحص التحديثات\.\.\./);
   assert.doesNotMatch(screen, /setUpdateProgress\(\{ phase: "checking", percent: 0 \}\)/);
+  assert.match(portableHelper, /Start-Transcript -LiteralPath \$logPath/);
+  assert.match(portableHelper, /startupDeadline/);
+  assert.match(portableHelper, /Move-Item -LiteralPath \$replacement -Destination \$target -Force/);
+  assert.match(portableHelper, /Portable update replacement failed/);
+  assert.match(portableHelper, /finally/);
+  assert.doesNotMatch(portableHelper, /Wait-Process -Id \$rrrParentProcessId/);
+  assert.match(screen, /message\?: string/);
   assert.match(updater, /async function applyPendingWindowsUpdate/);
   assert.ok(portableHelper.includes('return { replacement, scriptPath, logPath: scriptPath + ".log", child }'));
   assert.match(main, /setInterval\(checkWindowsUpdates, 60 \* 60 \* 1000\)/);
