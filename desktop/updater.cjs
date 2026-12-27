@@ -119,7 +119,7 @@ function schedulePortableReplacement(stagedExe, targetExe, processIds = {}, opti
     console.error("Unable to start portable update helper:", error);
   });
   if (!waitForHelper) child.unref();
-  return { replacement, scriptPath, logPath: scriptPath + ".log", child: waitForHelper ? child : undefined };
+  return { replacement, scriptPath, logPath: scriptPath + ".log", child };
 }
 
 function scheduleInstalledSetupUpdate(installerPath, executablePath) {
