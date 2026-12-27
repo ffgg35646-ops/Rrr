@@ -1316,8 +1316,8 @@ export default function HomePage() {
         }
         if (desktop) {
           setLoginMode("local");
-          // Keep Windows authentication local; retain only its dedicated device identity for same-code cloud sync.
-          await db.kv.delete("auth");
+          // Keep Windows authentication local and restore the last active local account
+          // after an application restart. Explicit logout still removes this saved session.
           await db.kv.delete("syncMode");
           await db.kv.delete("manualSyncRequestedAt");
           const users = await db.localUsers.toArray();
@@ -1362,9 +1362,23 @@ export default function HomePage() {
               localDeviceAdmin.mustChangePassword = true;
             }
           }
-          setLocalUsers(users.filter((user) => user.active).sort((x, y) => x.username.localeCompare(y.username)));
-            const firstActive = users.find((user) => user.active);
-            if (firstActive) setSelectedLocalUser(firstActive.id);
+          const activeUsers = users.filter((user) => user.active).sort((x, y) => x.username.localeCompare(y.username));
+          setLocalUsers(activeUsers);
+          const firstActive = activeUsers[0];
+          if (firstActive) setSelectedLocalUser(firstActive.id);
+          const savedDesktopAuth = (await db.kv.get("auth"))?.value as AuthSession | undefined;
+          if (savedDesktopAuth?.localUser && savedDesktopAuth.user?.id) {
+            const stillActive = activeUsers.find((user) => user.id === savedDesktopAuth.user.id);
+            if (stillActive) {
+              setAuth(savedDesktopAuth);
+              setLicenseStatus("trial");
+              setActivePage("الرئيسية");
+              setExpandedMenu("");
+            } else {
+              // Do not restore a session belonging to a removed or disabled local account.
+              await db.kv.delete("auth");
+            }
+          }
         }
         const savedSnapshot = await db.kv.get("snapshot");
         if (savedSnapshot?.value) setSnapshot(normaliseSnapshot(savedSnapshot.value as Partial<ShopSnapshot>));
