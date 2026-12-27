@@ -2308,24 +2308,40 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const input = payload.treasury as FinanceTreasury;
       if (!input || !String(input.name || "").trim()) throw new Error("اسم الخزنة مطلوب.");
       const requestedCode = String(input.code || "").trim();
-      if (!state.financeAccounts.some((a) => a.code === requestedCode && a.active && !state.financeAccounts.some((child) => child.parent === a.code && child.active))) throw new Error("اختر حسابًا محاسبيًا تفصيليًا نشطًا من دليل الحسابات، وليس حسابًا رئيسيًا.");
       if (!state.branches.some((b) => b.id === input.branchId && !b.off)) throw new Error("اختر فرعًا نشطًا.");
       const type = input.type === "bank" ? "bank" as const : input.type === "wallet" ? "wallet" as const : "cash" as const;
       const category = input.category || (type === "bank" ? "bank" : type === "wallet" ? "wallet" : "cash");
       const currentTreasuryId = String(input.id || operation.id);
+      const currentTreasury = state.treasuries.find((treasury) => treasury.id === currentTreasuryId);
       const duplicateCode = state.treasuries.some((treasury) => treasury.id !== currentTreasuryId && treasury.code === requestedCode);
+      const isDetailedActiveAccount = (code: string) => state.financeAccounts.some((account) =>
+        account.code === code && account.active && !state.financeAccounts.some((child) => child.parent === code && child.active)
+      );
       let accountCode = requestedCode;
-      if (duplicateCode && (category === "pos" || category === "employee")) {
+      // A newly-created POS till or employee custody must not depend on the generic
+      // 1101 default being a leaf account. Give it its own child account automatically.
+      if ((category === "pos" || category === "employee") &&
+          (!currentTreasury || currentTreasury.code !== requestedCode) &&
+          (duplicateCode || !isDetailedActiveAccount(requestedCode))) {
         const parentAccount = state.financeAccounts.find((account) => account.code === "11" && account.active);
         if (!parentAccount) throw new Error("تعذر إنشاء حساب مستقل؛ فعّل حساب «النقدية وما في حكمها» أولًا.");
-        const usedCodes = new Set(state.financeAccounts.map((account) => String(account.code)));
+        const usedCodes = new Set([
+          ...state.financeAccounts.map((account) => String(account.code)),
+          ...state.treasuries.map((treasury) => String(treasury.code))
+        ]);
         let sequence = 1104;
         while (usedCodes.has(String(sequence))) sequence += 1;
         accountCode = String(sequence);
-        state.financeAccounts.push({ code: accountCode, name: (category === "pos" ? "صندوق نقطة البيع - " : "عهدة الموظف - ") + String(input.name).trim(), parent: "11", active: true });
+        state.financeAccounts.push({
+          code: accountCode,
+          name: (category === "pos" ? "صندوق نقطة البيع - " : "عهدة الموظف - ") + String(input.name).trim(),
+          parent: "11",
+          active: true
+        });
       } else if (duplicateCode) {
         throw new Error("الحساب المحاسبي المحدد مرتبط بالفعل بخزينة أو حساب آخر. اختر حسابًا تفصيليًا غير مستخدم.");
       }
+      if (!isDetailedActiveAccount(accountCode)) throw new Error("اختر حسابًا محاسبيًا تفصيليًا نشطًا من دليل الحسابات، وليس حسابًا رئيسيًا.");
       const requestedBranchIds = Array.isArray(input.branchIds) ? Array.from(new Set(input.branchIds.map(String).filter(Boolean))) : [];
       const branchIds = type === "bank" ? (requestedBranchIds.length ? requestedBranchIds : [input.branchId]) : [input.branchId];
       if (!branchIds.length || branchIds.some((branchId) => !state.branches.some((branch) => branch.id === branchId && !branch.off))) throw new Error("حدد فروعًا نشطة وصحيحة للحساب البنكي.");
