@@ -219,9 +219,16 @@ async function checkForWindowsUpdate(options = {}) {
     try { return JSON.parse(fs.readFileSync(path.join(__dirname, "build-info.json"), "utf8")); }
     catch { return { releaseTag: "" }; }
   })();
-  const release = await requestBuffer(RELEASES_API).then((buffer) => JSON.parse(buffer.toString("utf8")));
+  let release;
+  try {
+    release = await requestBuffer(RELEASES_API).then((buffer) => JSON.parse(buffer.toString("utf8")));
+  } catch (error) {
+    if (onProgress) onProgress({ phase: "error", message: String(error && error.message || error) });
+    throw error;
+  }
   if (!release || release.draft || release.prerelease || !release.tag_name ||
       release.tag_name === current.releaseTag) {
+    if (onProgress) onProgress({ phase: "up-to-date" });
     return { supported: true, updateAvailable: false };
   }
 
