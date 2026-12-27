@@ -65,7 +65,7 @@ test("HRMS shift page uses weekday checkboxes, employee shift selection, monthly
   assert.match(screen, /monthlyDaysCount/);
   assert.match(screen, /employeeMonthlySalary/);
   assert.match(screen, /إجمالي المرتبات/);
-  assert.match(screen, /لا يتم إنشاء مرتب منفصل للوردية/);
+  assert.match(screen, /4 أيام أسبوعيًا = 16 يومًا/);
 });
 
 test("four selected weekdays immediately display sixteen monthly workdays", () => {

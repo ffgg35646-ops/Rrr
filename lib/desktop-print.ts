@@ -224,6 +224,7 @@ export async function saveHRMSDocumentPdf(target: HRMSPrintTarget, options: { fi
   const style = document.createElement("style");
   style.id = "rrr-hrms-print-target";
   const payrollColumns = target === "payroll-run" ? `
+    ${selector} > .erp-form-grid { display:none !important; }
     ${selector} .erp-table th:first-child, ${selector} .erp-table td:first-child,
     ${selector} .erp-table th:last-child, ${selector} .erp-table td:last-child { display:none !important; }
   ` : "";
