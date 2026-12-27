@@ -341,7 +341,8 @@ export async function downloadInvoicePdf(element: HTMLElement, fileName: string)
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = (fileName || "invoice").replace(/[\\\\/:*?"<>|]+/g, "-").replace(/\\.pdf$/i, "") + ".pdf";
+  const safeName = Array.from(fileName || "invoice", (character) => "\\\\/:*?\\\"<>|".includes(character) ? "-" : character).join("");
+  link.download = (safeName.toLowerCase().endsWith(".pdf") ? safeName.slice(0, -4) : safeName) + ".pdf";
   link.style.display = "none";
   document.body.appendChild(link);
   try {
