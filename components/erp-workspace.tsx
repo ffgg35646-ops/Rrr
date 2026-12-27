@@ -3199,7 +3199,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       const previewBeforePrint = savedPrintProfile.preview === true;
       const shouldShowReceipt = posSettings.showInvoiceAfterCreate === true || previewBeforePrint;
       const shouldPrintReceipt = true;
-      // Receipt preview and automatic printing are independent preferences.
+      // Preview remains configurable; payment confirmation always opens the print chooser.
       setReceiptId(shouldShowReceipt ? invoice.id : "");
       setReceiptPreviewOpen(shouldShowReceipt);
       setPendingPrint(false);
