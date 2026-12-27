@@ -4417,3 +4417,40 @@ button.primary, button.secondary, .sync-button {
 .booking-weekday-option.selected{border-color:var(--erp-primary,#6d45b5);background:var(--erp-primary-soft,#f1ebfb);color:var(--erp-primary,#6d45b5);font-weight:700}
 @media(max-width:640px){.booking-weekday-options{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media print{body.booking-report-printing *{visibility:hidden!important}.booking-report-print-area,.booking-report-print-area *{visibility:visible!important}.booking-report-print-area{position:absolute!important;inset:0 auto auto 0!important;width:100%!important;margin:0!important;padding:12mm!important;border:0!important;box-shadow:none!important;background:#fff!important;color:#111!important}.booking-report-print-area .no-print,.booking-report-print-area button{display:none!important}.booking-report-print-area .erp-table-wrap{overflow:visible!important}.booking-report-print-area .erp-table{width:100%!important;min-width:0!important;border-collapse:collapse!important}.booking-report-print-area .erp-table th,.booking-report-print-area .erp-table td{color:#111!important;border:1px solid #bbb!important}}
+
+
+/* POS receipt: keep the compact on-screen preview, but use the printable page width on paper. */
+@media print {
+  @page { size: auto; margin: 8mm; }
+  html, body { width: 100% !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; background: #fff !important; }
+  body * { visibility: hidden !important; }
+  .pos-receipt-modal, .pos-receipt-modal * { visibility: visible !important; }
+  .pos-receipt-modal {
+    position: static !important; display: block !important; width: 100% !important;
+    height: auto !important; padding: 0 !important; overflow: visible !important;
+    background: #fff !important; border: 0 !important; box-shadow: none !important;
+  }
+  .pos-modal .pos-receipt-dialog {
+    display: block !important; position: static !important; width: 100% !important;
+    max-width: none !important; max-height: none !important; margin: 0 !important;
+    padding: 0 !important; overflow: visible !important; border: 0 !important;
+    border-radius: 0 !important; background: #fff !important; box-shadow: none !important;
+  }
+  .pos-receipt-toolbar { display: none !important; }
+  .pos-receipt-stage {
+    display: block !important; width: 100% !important; max-height: none !important;
+    margin: 0 !important; padding: 0 !important; overflow: visible !important;
+    background: #fff !important;
+  }
+  .pos-receipt-sheet {
+    display: block !important; width: 100% !important; max-width: none !important;
+    min-width: 0 !important; margin: 0 !important; padding: 8mm !important;
+    box-sizing: border-box !important; background: #fff !important;
+    color: #111 !important; box-shadow: none !important; font-size: 14px !important;
+    line-height: 1.6 !important; overflow: visible !important;
+    break-inside: auto !important; page-break-inside: auto !important;
+  }
+  .pos-receipt-sheet .pos-receipt-table { width: 100% !important; font-size: 13px !important; }
+  .pos-receipt-sheet .pos-receipt-table th,
+  .pos-receipt-sheet .pos-receipt-table td { color: #111 !important; }
+}

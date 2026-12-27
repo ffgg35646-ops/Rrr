@@ -200,8 +200,11 @@ async function renderElementToCanvas(element: HTMLElement, removeImageResources 
   clone.style.setProperty("max-width", "none", "important");
   clone.style.setProperty("margin", "0", "important");
   clone.style.setProperty("box-sizing", "border-box", "important");
-  await inlineOrRemoveExternalImages(clone);
+  // In the strict retry, strip every image/media/CSS resource before serialization.
+  // Do not fetch or inline any image in this path: a failed CORS fetch or SVG resource
+  // can otherwise taint the rasterized foreignObject again.
   if (removeImageResources) removeUnsafeImageResources(clone);
+  else await inlineOrRemoveExternalImages(clone);
 
   const wrapper = document.createElementNS(XHTML_NS, "div");
   wrapper.setAttribute("xmlns", XHTML_NS);
