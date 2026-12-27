@@ -2312,7 +2312,6 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const type = input.type === "bank" ? "bank" as const : input.type === "wallet" ? "wallet" as const : "cash" as const;
       const category = input.category || (type === "bank" ? "bank" : type === "wallet" ? "wallet" : "cash");
       const currentTreasuryId = String(input.id || operation.id);
-      const currentTreasury = state.treasuries.find((treasury) => treasury.id === currentTreasuryId);
       const duplicateCode = state.treasuries.some((treasury) => treasury.id !== currentTreasuryId && treasury.code === requestedCode);
       const isDetailedActiveAccount = (code: string) => state.financeAccounts.some((account) =>
         account.code === code && account.active && !state.financeAccounts.some((child) => child.parent === code && child.active)
@@ -2321,7 +2320,6 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       // A newly-created POS till or employee custody must not depend on the generic
       // 1101 default being a leaf account. Give it its own child account automatically.
       if ((category === "pos" || category === "employee") &&
-          (!currentTreasury || currentTreasury.code !== requestedCode) &&
           (duplicateCode || !isDetailedActiveAccount(requestedCode))) {
         const parentAccount = state.financeAccounts.find((account) => account.code === "11" && account.active);
         if (!parentAccount) throw new Error("تعذر إنشاء حساب مستقل؛ فعّل حساب «النقدية وما في حكمها» أولًا.");
