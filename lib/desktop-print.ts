@@ -120,7 +120,8 @@ export async function printDocument(purpose: PrintPurpose = "a4", options: { doc
     }
     const result = await bridge.printCurrentPage({
       printerName: getSavedPrinterName(purpose),
-      silent: false,
+      // Preserve direct thermal receipt output; A4 documents use the standard chooser.
+      silent: purpose === "receipt",
       purpose,
       settings: printSettings
     });
