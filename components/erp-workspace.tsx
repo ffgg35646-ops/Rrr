@@ -847,7 +847,8 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       }
       setSaving(true);
       try {
-        const attachments = await Promise.all(files.map(readFile));
+        const attachments: Awaited<ReturnType<typeof readFile>>[] = [];
+        for (const file of files) attachments.push(await readFile(file));
         const party = {
           id: makeId(), n: draft.name.trim(), phone: draft.mobile || draft.phone,
           c: 0, bal: Number(draft.opening) || 0, branchId: selectedBranchId || activeBranches[0]?.id || "", code: draft.code.trim(), partnerList: draft.partnerList || activeBranches.find((branch) => branch.id === selectedBranchId)?.partnerList || snapshot.systemSettings.partnerLists?.[0] || "",
@@ -1675,12 +1676,17 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         return;
       }
       try {
-        const loaded = await Promise.all(files.map((file) => new Promise<QuoteAttachment>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve({ name: file.name, type: file.type, size: file.size, dataUrl: String(reader.result || "") });
-          reader.onerror = () => reject(new Error("تعذر قراءة أحد المرفقات."));
-          reader.readAsDataURL(file);
-        })));
+        const loaded: QuoteAttachment[] = [];
+        for (const file of files) {
+          const attachment = await new Promise<QuoteAttachment>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve({ name: file.name, type: file.type, size: file.size, dataUrl: String(reader.result || "") });
+            reader.onerror = () => reject(new Error("تعذر قراءة أحد المرفقات."));
+            reader.onabort = () => reject(new Error("تم إلغاء قراءة أحد المرفقات."));
+            reader.readAsDataURL(file);
+          });
+          loaded.push(attachment);
+        }
         setAttachments((old) => [...old, ...loaded]);
       } catch (error) {
         feedback(error instanceof Error ? error.message : "تعذر تحميل المرفق.", "error");
@@ -3978,8 +3984,11 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       const selectedFiles = Array.from(files);
       if (selectedFiles.some((file) => file.size > 2 * 1024 * 1024)) return feedback("الحد الأقصى للمرفق الواحد 2 ميجابايت.", "error");
       if (attachments.reduce((sum, file) => sum + file.size, 0) + selectedFiles.reduce((sum, file) => sum + file.size, 0) > 5 * 1024 * 1024) return feedback("إجمالي المرفقات لا يمكن أن يتجاوز 5 ميجابايت.", "error");
-      try { const loaded = await Promise.all(selectedFiles.map(readTransferFile)); setAttachments((current) => [...current, ...loaded]); }
-      catch { feedback("تعذر قراءة أحد المرفقات.", "error"); }
+      try {
+        const loaded: PartyAttachment[] = [];
+        for (const file of selectedFiles) loaded.push(await readTransferFile(file));
+        setAttachments((current) => [...current, ...loaded]);
+      } catch { feedback("تعذر قراءة أحد المرفقات.", "error"); }
     };
     const save = async (event: FormEvent) => {
       event.preventDefault();
