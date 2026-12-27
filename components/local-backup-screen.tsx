@@ -8,7 +8,7 @@ import { createDefaultSnapshot, normaliseSnapshot, type ShopSnapshot } from "@/l
 import { clearBusinessIdentity, RESET_PRESERVED_LOCAL_KEYS } from "@/lib/data-reset-policy";
 
 type Props = { session?: AuthSession };
-type DesktopUpdateProgress = { phase?: string; downloadedBytes?: number; totalBytes?: number; percent?: number | null; releaseTag?: string };
+type DesktopUpdateProgress = { phase?: string; downloadedBytes?: number; totalBytes?: number; percent?: number | null; releaseTag?: string; message?: string };
 type DesktopUpdateBridge = {
   getAppVersion?: () => Promise<string>;
   checkForUpdate?: () => Promise<{ supported?: boolean; updateAvailable?: boolean; downloaded?: boolean; restarting?: boolean; pendingRestart?: boolean; deferred?: boolean; checkInProgress?: boolean; reason?: string; releaseTag?: string }>;
