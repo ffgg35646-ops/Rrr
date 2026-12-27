@@ -18,7 +18,7 @@ test("HRMS reports, contract view, and payroll details use dedicated PDF targets
   assert.ok(printer.includes('purpose:"a4"'));
 });
 test("contract and payroll views offer CSV downloads", () => {
-  assert.ok(screen.includes("تصدير Excel"));
+  assert.ok(screen.includes("تصدير CSV"));
   assert.ok(screen.includes("hrms-print-exclude"));
   assert.ok(screen.includes("تصدير CSV"));
   assert.ok(screen.includes('selectedRun.rows.map(row=>[employeeName'));
