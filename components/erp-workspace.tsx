@@ -3203,7 +3203,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       setReceiptId(shouldShowReceipt ? invoice.id : "");
       setReceiptPreviewOpen(shouldShowReceipt);
       setPendingPrint(false);
-      if (shouldPrintReceipt) window.setTimeout(() => { void printDocument("receipt", { documentId: invoice.id }); }, 180);
+      if (shouldPrintReceipt) window.setTimeout(() => { void printDocument("receipt", { documentId: invoice.id, silent: false }); }, 180);
       setCarts((old) => old.map((x, i) => i === at ? blank() : x));
       setPayOpen(false);
       feedback("تم تسجيل فاتورة البيع وتحديث المخزون والحسابات.");
