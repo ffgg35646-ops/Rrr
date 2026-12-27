@@ -77,7 +77,7 @@ test("legacy shift salary never replaces the employee monthly base salary in pay
   const state = createDefaultSnapshot();
   const employeeState = applyShopOperation(state, op("employee-shift-salary", "hrms.save", {
     kind: "employees",
-    record: { id: "employee-shift-salary", name: "موظف الوردية", status: "نشط", basicSalary: 3000, shiftId: "shift-salary" }
+    record: { id: "employee-shift-salary", name: "موظف الوردية", status: "نشط", basicSalary: 10000, shiftId: "shift-salary" }
   }));
   const shiftState = applyShopOperation(employeeState, op("shift-save-salary", "hrms.save", {
     kind: "shifts",
@@ -87,8 +87,8 @@ test("legacy shift salary never replaces the employee monthly base salary in pay
     runName: "مسير راتب الوردية", month: "2026-12", dueDate: "2026-12-31", employeeIds: ["employee-shift-salary"]
   }));
   const payslip = payrollState.hrms.payroll.find(row => row.employeeId === "employee-shift-salary");
-  assert.equal(payslip.basic, 3000);
-  assert.equal(payslip.net, 3000);
+  assert.equal(payslip.basic, 10000);
+  assert.equal(payslip.net, 10000);
 });
 test("HRMS weekday controls are compact and shift salary is not configured on a shift", () => {
   const screen = readFileSync(new URL("../components/hrms-screen.tsx", import.meta.url), "utf8");
