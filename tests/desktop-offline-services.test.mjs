@@ -98,6 +98,12 @@ test("backup screen exposes the running version and a manual update action while
   assert.match(preload, /applyUpdateAndRestart:/);
   assert.match(updater, /function requestFile\(/);
   assert.match(updater, /phase: "downloading"/);
+  assert.match(updater, /phase: "up-to-date"/);
+  assert.match(updater, /phase: "error"/);
+  assert.match(main, /phase: "error"/);
+  assert.match(screen, /البرنامج محدث، لا توجد تحديثات جديدة/);
+  assert.match(screen, /جارٍ فحص التحديثات\.\.\./);
+  assert.doesNotMatch(screen, /setUpdateProgress\(\{ phase: "checking", percent: 0 \}\)/);
   assert.match(updater, /async function applyPendingWindowsUpdate/);
   assert.ok(portableHelper.includes('return { replacement, scriptPath, logPath: scriptPath + ".log", child }'));
   assert.match(main, /setInterval\(checkWindowsUpdates, 60 \* 60 \* 1000\)/);
