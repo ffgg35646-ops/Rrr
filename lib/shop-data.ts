@@ -2319,13 +2319,18 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       let accountCode = requestedCode;
       // A newly-created POS till or employee custody must not depend on the generic
       // 1101 default being a leaf account. Give it its own child account automatically.
-      if (duplicateCode) {
-        if (category === "pos" || category === "employee") {
+      const requiresDedicatedAccount = category === "pos" || category === "employee";
+      const requestedAccountIsDetailed = isDetailedActiveAccount(requestedCode);
+      // Generic/parent cash codes (such as the legacy 1101 default) are replaced
+      // with a newly-created child account for POS and employee custody. A code
+      // that is already a dedicated leaf account must never be silently reassigned.
+      if (duplicateCode && (!requiresDedicatedAccount || requestedAccountIsDetailed)) {
+        if (requiresDedicatedAccount) {
           throw new Error("يجب ربط كل صندوق نقطة بيع أو عهدة موظف بحسابًا محاسبيًا تفصيليًا مستقلًا غير مستخدم.");
         }
         throw new Error("لا يمكن مشاركة كود الحساب بين أكثر من خزينة.");
       }
-      if ((category === "pos" || category === "employee") && !isDetailedActiveAccount(requestedCode)) {
+      if (requiresDedicatedAccount && !requestedAccountIsDetailed) {
         const parentAccount = state.financeAccounts.find((account) => account.code === "11" && account.active);
         if (!parentAccount) throw new Error("تعذر إنشاء حساب مستقل؛ فعّل حساب «النقدية وما في حكمها» أولًا.");
         const usedCodes = new Set([
