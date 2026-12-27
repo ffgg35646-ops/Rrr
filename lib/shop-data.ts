@@ -4830,11 +4830,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const salaryItems = Array.isArray(contract?.salaryItems) ? contract.salaryItems : [];
         const configuredEarnings = salaryItems.filter((item) => item.kind === "earning").reduce((sum, item) => sum + Number(item.amount || 0), 0);
         const configuredDeductions = salaryItems.filter((item) => item.kind === "deduction").reduce((sum, item) => sum + Number(item.amount || 0), 0);
-        const employeeShift = state.hrms.shifts.find(shift => String(employee.shiftId || "") === String(shift.id || "") || String(employee.shiftId || "") === String(shift.name || ""));
-        const shiftSalaryValue = employeeShift?.shiftSalary;
-        const hasShiftSalary = shiftSalaryValue !== undefined && shiftSalaryValue !== null && String(shiftSalaryValue).trim() !== "" && Number.isFinite(Number(shiftSalaryValue)) && Number(shiftSalaryValue) >= 0;
         const contractBasic = Number(contract?.basicSalary ?? employee.basicSalary ?? 0);
-        const rawBasic = Number(hasShiftSalary ? shiftSalaryValue : contractBasic);
+        // Salary is always a monthly employee/contract amount; shift schedules never override it.
+        const rawBasic = contractBasic;
         const rawAllowances = salaryItems.length ? Math.max(0, configuredEarnings - contractBasic) : Number(contract?.allowances || 0);
         const rawDeductions = salaryItems.length ? configuredDeductions : Number(contract?.deductions || 0);
         let prorationDays = 30;
@@ -4898,9 +4896,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const gross = Math.round((basic + allowances + rewardEarnings + Math.max(0, commissionAmount)) * 100) / 100;
         const net = Math.round((gross - deductions) * 100) / 100;
         const salaryItemsForPayroll = salaryItems.length
-          ? salaryItems.map(item=>({...item,amount:Math.round((hasShiftSalary && item.kind === "earning" && String(item.name || "").replace(/[أإآ]/g, "ا").includes("اساسي") ? rawBasic : Number(item.amount||0))*proration*100)/100}))
-          : [{id:"basic-"+employee.id,name:"الراتب الأساسي",kind:"earning" as const,calculationType:"fixed" as const,amount:basic,accountCode:"5309"}, ...(allowances>0?[{id:"allowances-"+employee.id,name:"البدلات",kind:"earning" as const,calculationType:"fixed" as const,amount:allowances,accountCode:"5309"}]:[])];
-        if (hasShiftSalary && salaryItems.length && !salaryItems.some(item => item.kind === "earning" && String(item.name || "").replace(/[أإآ]/g, "ا").includes("اساسي"))) salaryItemsForPayroll.unshift({id:"basic-"+employee.id,name:"الراتب الأساسي",kind:"earning",calculationType:"fixed",amount:basic,accountCode:"5309"});
+          ? salaryItems.map(item=>({...item,amount:Math.round(Number(item.amount||0)*proration*100)/100}))
+          : [{id:"basic-"+employee.id,name:"الراتب الأساسي الشهري",kind:"earning" as const,calculationType:"fixed" as const,amount:basic,accountCode:"5309"}, ...(allowances>0?[{id:"allowances-"+employee.id,name:"البدلات",kind:"earning" as const,calculationType:"fixed" as const,amount:allowances,accountCode:"5309"}]:[])];
         if (commissionAmount > 0) { ensureFinanceAccount(state, "53", "مصروفات إدارية وعمومية", "5"); ensureFinanceAccount(state, "5310", "مصروف العمولات", "53"); salaryItemsForPayroll.push({id:"commission-"+employee.id,name:"عمولات مستحقة",kind:"earning",calculationType:"fixed",amount:commissionAmount,accountCode:"5310",source:"commission"}); }
         if (commissionAmount < 0) salaryItemsForPayroll.push({id:"commission-return-"+employee.id,name:"تسوية مرتجع عمولة",kind:"deduction",calculationType:"fixed",amount:Math.abs(commissionAmount),accountCode:"2104",source:"commission"});
         if (rewardEarnings > 0) salaryItemsForPayroll.push({id:"reward-"+employee.id,name:"مكافآت",kind:"earning",calculationType:"fixed",amount:rewardEarnings,accountCode:"5309",source:"reward"});
