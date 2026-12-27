@@ -11,7 +11,7 @@ type Props = { session?: AuthSession };
 type DesktopUpdateProgress = { phase?: string; downloadedBytes?: number; totalBytes?: number; percent?: number | null; releaseTag?: string };
 type DesktopUpdateBridge = {
   getAppVersion?: () => Promise<string>;
-  checkForUpdate?: () => Promise<{ supported?: boolean; updateAvailable?: boolean; downloaded?: boolean; restarting?: boolean; pendingRestart?: boolean; deferred?: boolean; checkInProgress?: boolean; reason?: string }>;
+  checkForUpdate?: () => Promise<{ supported?: boolean; updateAvailable?: boolean; downloaded?: boolean; restarting?: boolean; pendingRestart?: boolean; deferred?: boolean; checkInProgress?: boolean; reason?: string; releaseTag?: string }>;
   getUpdateStatus?: () => Promise<{ pendingRestart?: boolean; releaseTag?: string }>;
   applyUpdateAndRestart?: () => Promise<{ applied?: boolean }>;
   onUpdateProgress?: (callback: (progress: DesktopUpdateProgress) => void) => () => void;
@@ -134,6 +134,7 @@ export default function LocalBackupScreen({ session }: Props) {
           setUpdateProgress({ phase: "complete", percent: 100, releaseTag: result.releaseTag });
           setUpdateNotice("تم اكتمال التحديث. يرجى إعادة تشغيل البرنامج لتطبيق التحديث.");
         } else {
+          setUpdateProgress(null);
           setUpdateNotice("أنت تستخدم أحدث إصدار من البرنامج.");
         }
       } else {
