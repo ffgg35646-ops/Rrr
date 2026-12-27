@@ -264,15 +264,21 @@ function createMainWindow() {
 
 ipcMain.handle("rrr:get-app-version", () => app.getVersion());
 ipcMain.handle("rrr:check-for-update", async () => {
-  // If the silent background check is already downloading, let it finish first.
+  // If the automatic check is already downloading, wait for its real progress to finish.
   if (portableUpdateCheckPromise) await portableUpdateCheckPromise;
-  const result = await portableUpdater.checkForWindowsUpdate({ window: mainWindow, force: true });
-  if (!result.updateAvailable || !result.downloaded) return result;
-  const applied = await portableUpdater.applyPendingWindowsUpdate();
-  if (!applied.applied) throw new Error("لم يتم تجهيز ملف التحديث للتطبيق.");
+  return portableUpdater.checkForWindowsUpdate({
+    window: mainWindow,
+    force: true,
+    onProgress: (entry) => publishDesktopEvent("rrr:update-progress", entry)
+  });
+});
+ipcMain.handle("rrr:get-update-status", () => portableUpdater.getPendingWindowsUpdateStatus());
+ipcMain.handle("rrr:apply-update-and-restart", async () => {
+  const result = await portableUpdater.applyPendingWindowsUpdate();
+  if (!result.applied) throw new Error("لا يوجد تحديث جاهز للتطبيق.");
   allowQuitAfterUpdate = true;
-  app.quit();
-  return { ...result, ...applied };
+  setImmediate(() => app.quit());
+  return result;
 });
 ipcMain.handle("rrr:scale:status", () => latestScaleEvent);
 ipcMain.handle("rrr:logs:list", () => desktopLogs.slice(-100));
@@ -445,9 +451,13 @@ app.whenReady().then(() => {
     createMainWindow();
     const checkWindowsUpdates = () => {
       if (portableUpdateCheckPromise || !mainWindow || mainWindow.isDestroyed()) return portableUpdateCheckPromise;
-      portableUpdateCheckPromise = portableUpdater.checkForWindowsUpdate({ window: mainWindow }).then((result) => {
+      portableUpdateCheckPromise = portableUpdater.checkForWindowsUpdate({
+        window: mainWindow,
+        onProgress: (entry) => publishDesktopEvent("rrr:update-progress", entry)
+      }).then((result) => {
         if (result && result.updateAvailable && result.downloaded) {
-          desktopLog("تم تنزيل تحديث Windows والتحقق منه في الخلفية؛ سيتم تطبيقه عند إغلاق البرنامج.", result);
+          desktopLog("تم تنزيل تحديث Windows والتحقق منه في الخلفية؛ ينتظر إعادة تشغيل البرنامج.", result);
+          publishDesktopEvent("rrr:update-progress", { phase: "complete", percent: 100, releaseTag: result.releaseTag });
         }
         return result;
       }).catch((error) => {
