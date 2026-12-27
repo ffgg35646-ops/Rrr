@@ -1757,11 +1757,39 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
   .rrr-invoice-stat-grid { grid-template-columns:1fr 1fr; }
 }
 @media print {
+  html, body { width:100% !important; min-height:0 !important; margin:0 !important; padding:0 !important; background:#fff !important; }
   body * { visibility:hidden !important; }
   .rrr-invoice-print-host,.rrr-invoice-print-host * { visibility:visible !important; }
-  .rrr-invoice-print-host { display:block !important; position:absolute !important; inset:0 auto auto 0 !important; width:100% !important; margin:0 !important; padding:0 !important; background:#fff !important; }
-  .rrr-invoice-print-document { display:block !important; width:210mm !important; min-height:270mm !important; margin:0 auto !important; padding:13mm 14mm !important; border:0 !important; box-shadow:none !important; }
-  .rrr-invoice-print-document.thermal { width:80mm !important; min-height:0 !important; padding:4mm !important; }
+  .rrr-invoice-print-host {
+    display:flex !important; position:absolute !important; inset:0 !important;
+    width:100% !important; min-width:0 !important; margin:0 !important; padding:0 !important;
+    justify-content:center !important; align-items:flex-start !important;
+    direction:rtl !important; background:#fff !important; overflow:visible !important;
+  }
+  .rrr-invoice-print-document {
+    display:block !important; position:relative !important; flex:0 0 auto !important;
+    direction:rtl !important; unicode-bidi:plaintext !important; text-align:right !important;
+    width:210mm !important; max-width:210mm !important; min-width:0 !important;
+    min-height:270mm !important; height:auto !important; box-sizing:border-box !important;
+    margin:0 auto !important; padding:13mm 14mm !important;
+    border:0 !important; box-shadow:none !important; overflow:visible !important;
+    background:#fff !important; color:#111 !important;
+  }
+  .rrr-invoice-print-document * { box-sizing:border-box !important; }
+  .rrr-invoice-paper-head { direction:rtl !important; flex-wrap:wrap !important; }
+  .rrr-invoice-paper-meta { direction:rtl !important; grid-template-columns:repeat(2,minmax(0,1fr)) !important; }
+  .rrr-invoice-paper-table { width:100% !important; table-layout:fixed !important; direction:rtl !important; }
+  .rrr-invoice-paper-table th,.rrr-invoice-paper-table td {
+    min-width:0 !important; overflow-wrap:anywhere !important; word-break:normal !important;
+    white-space:normal !important; vertical-align:top !important;
+  }
+  .rrr-invoice-print-document.thermal {
+    width:80mm !important; max-width:80mm !important; min-height:0 !important;
+    padding:4mm !important;
+  }
+  .rrr-invoice-print-document.a5:not(.thermal) { width:148mm !important; max-width:148mm !important; }
+  .rrr-invoice-print-document.landscape:not(.thermal) { width:297mm !important; max-width:297mm !important; }
+  .rrr-invoice-print-document.a5.landscape:not(.thermal) { width:210mm !important; max-width:210mm !important; }
   @page { margin:0; }
 }
 
