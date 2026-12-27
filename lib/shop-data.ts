@@ -6293,7 +6293,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
     }
     case "invoice.create": {
       const doc = payload.invoice as InvoiceDoc;
-      if (!doc || !Array.isArray(doc.cart) || !doc.cart.length) throw new Error("أضف صنفًا واحدًا على الأقل.");
+      if (!doc || !Array.isArray(doc.cart) || (!doc.cart.length && !(doc.subscriptionOnly === true && Number(doc.serviceAmount) > 0))) throw new Error("أضف صنفًا واحدًا على الأقل أو أصدر فاتورة اشتراك خدمة.");
       const docDate = String(doc.date || today());
       if (!validDateOnly(docDate)) throw new Error("تاريخ الفاتورة غير صحيح.");
       if (isAccountingDateClosed(state, docDate)) throw new Error("لا يمكن إصدار فاتورة بتاريخ داخل فترة محاسبية مقفولة.");
@@ -6595,7 +6595,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       ) || attachments.reduce((total, file) => total + file.size, 0) > 5 * 1024 * 1024) {
         throw new Error("المرفقات غير صحيحة أو تجاوزت الحد المسموح.");
       }
-      const computed = grossAmount - discount + taxAmount - taxIncludedAmount + shippingFee - settlementAmount;
+      const computed = doc.subscriptionOnly === true ? Number(doc.serviceAmount || 0) - discount + taxAmount - taxIncludedAmount + shippingFee - settlementAmount : grossAmount - discount + taxAmount - taxIncludedAmount + shippingFee - settlementAmount;
       const amount = Math.round(Math.max(computed, 0) * 100) / 100;
       requirePositive(amount, "صافي الفاتورة");
       if (isReturn && !String(doc.refId || "").trim()) throw new Error("اختر الفاتورة الأصلية للمرتجع.");
