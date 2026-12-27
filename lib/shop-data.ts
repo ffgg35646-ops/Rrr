@@ -4977,7 +4977,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       }
       if (kind === "shifts") {
         const days = normalizeHRMSShiftDays(record.days);
-        const validTime = (value: unknown) => /^(?:[01]\\d|2[0-3]):[0-5]\\d$/.test(String(value || ""));
+        const validTime = (value: unknown) => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(String(value || ""));
         const graceMinutes = Number(record.graceMinutes ?? 0);
         if (!String(record.name || "").trim() || !validTime(record.start) || !validTime(record.end)) {
           throw new Error("أدخل اسم الوردية ووقت بداية ونهاية صحيحين.");
@@ -5857,7 +5857,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
     case "commission.payroll": {
       const ids = Array.isArray(payload.entryIds) ? payload.entryIds.map(String) : [];
       const month = String(payload.month || "");
-      if (!ids.length || !/^\\d{4}-\\d{2}$/.test(month)) throw new Error("حدد عمولات وشهر مسير صحيحًا.");
+      if (!ids.length || !/^\d{4}-\d{2}$/.test(month)) throw new Error("حدد عمولات وشهر مسير صحيحًا.");
       const preferences = state.systemSettings.preferences || {};
       const commissionConfig = preferences.commissions && typeof preferences.commissions === "object" ? preferences.commissions as Record<string, unknown> : {};
       const entries = Array.isArray(commissionConfig.entries) ? commissionConfig.entries as Array<Record<string, unknown>> : [];
