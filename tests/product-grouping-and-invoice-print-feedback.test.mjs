@@ -25,5 +25,5 @@ test("POS browser receipt printing is isolated and uses content-sized thermal pa
   assert.match(printer, /posReceiptPdfArea/);
   assert.match(printer, /@page \\{ size: \\${paperWidthMm}mm \\${paperHeightMm}mm/);
   assert.match(workspace, /فاتورة مبيعات/);
-  assert.match(workspace, /replace\\(\/\^\\(\\[A-Za-z0-9\\]\\+\\)-\\\\1/);
+  assert.match(workspace, /receiptCodeParts\\[0\\]\\.toUpperCase\\(\\) === receiptCodeParts\\[1\\]\\.toUpperCase\\(\\)/);
 });
