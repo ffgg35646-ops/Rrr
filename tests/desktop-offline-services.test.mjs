@@ -126,7 +126,7 @@ test("Windows release workflow builds and smoke-tests the standalone portable ap
   assert.match(workflow, /Build standalone Windows portable executable/);
   assert.match(workflow, /RRR-Windows-Portable/);
   assert.match(workflow, /RRR_PORTABLE_SMOKE_TEST/);
-  assert.match(workflow, /Portable and installed Windows packages verified/);
+  assert.match(workflow, /Windows Portable package verified/);
 });
 
 test("portable Windows EXE supports both Windows architectures and stores its local profile beside the EXE", () => {
@@ -148,7 +148,7 @@ test("portable Windows EXE supports both Windows architectures and stores its lo
   assert.match(workflow, /Build standalone Windows portable executable/);
   assert.match(workflow, /RRR-Windows-Portable/);
   assert.match(workflow, /PORTABLE_EXECUTABLE_DIR/);
-  assert.match(workflow, /Portable and installed Windows packages verified/);
+  assert.match(workflow, /Windows Portable package verified/);
   assert.match(workflow, /Launch portable Windows executable and smoke-test its real startup/);
   assert.match(workflow, /RRR_PORTABLE_SMOKE_RESULT/);
   assert.match(workflow, /smoke\.ok/);
