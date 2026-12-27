@@ -1379,7 +1379,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     const partyId = bookingInvoiceCustomer?.id || await bookingParty(String(row.customer || ""), String(row.phone || ""), branchId);
     const persistedInvoiceCustomer = snapshot.parties.find((party) => party.id === partyId && party.c === 1 && !party.off);
     if (persistedInvoiceCustomer) await onCommit("party.save", { party: { ...persistedInvoiceCustomer, c: 1 } });
-    const itemId = await bookingServiceItem(row, configuredPrice, branchId, packageMode);
+    const itemId = packageMode ? "" : await bookingServiceItem(row, configuredPrice, branchId, packageMode);
     const resource = packageMode ? undefined : (allData[dataSystemKey]?.["module-04"] || []).find((item) =>
       String(item.id || "") === String(row.resourcePartyId || "") || String(item.name || "") === String(row.resource || "")
     );
@@ -1395,7 +1395,8 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     const invoiceTotal = Math.round((configuredPrice + extraTotal - discount) * 100) / 100;
     const invoice = {
       id: invoiceId, code: invoiceCode, name: "المبيعات", partyId, branchId,
-      cart: [{ itemId, q: 1, p: configuredPrice, cost: 0, description: serviceNameForInvoice(row, packageMode), unit: "خدمة", branchId }, ...extraCart],
+      cart: [...(packageMode ? [] : [{ itemId, q: 1, p: configuredPrice, cost: 0, description: serviceNameForInvoice(row, packageMode), unit: "خدمة", branchId }]), ...extraCart],
+      ...(packageMode ? { subscriptionOnly: true, serviceAmount: configuredPrice } : {}),
       disc: discount, invoiceDiscountAmount: discount, total: invoiceTotal, refId: null, sellerId: seller?.id || null, pay: -1,
       paidAmount: 0, date: String(packageMode ? row.startDate || today() : row.date || today()),
       hour: new Date().getHours(), createdAt: new Date().toISOString(),
@@ -2213,7 +2214,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     {activeModuleDef && isReportModule && liveReport && <section className="erp-panel">
       <div className="erp-page-title">
         <div><span>{selected.english}</span><h2>{isBookingSystem ? bookingModuleLabel(activeModuleDef.key, activeModuleDef.label) : activeModuleDef.label}</h2></div>
-        <button type="button" className="erp-action secondary no-print" onClick={() => void printDocument()}>طباعة التقرير</button>
+        <button type="button" className="erp-action secondary no-print" onClick={() => { const bridge = (window as Window & { rrrDesktop?: { printCurrentPage?: unknown } }).rrrDesktop; if (typeof bridge?.printCurrentPage === "function") void printDocument("a4"); else window.print(); }}>طباعة التقرير</button>
       </div>
       <p className="erp-muted">تقرير مباشر من سجلات {selected.name} المحفوظة. لا تُنشأ سجلات تقارير وهمية؛ يتم احتساب النتائج من بيانات الأقسام الفعلية.</p>
       {selected.key === "shipping" && (() => {
@@ -2257,7 +2258,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
         </section>;
       })()}
 
-      {isBookingSystem && <section className="erp-panel">
+      {isBookingSystem && <section className="erp-panel booking-report-print-area">
         <h3>التقرير التشغيلي والمالي للحجوزات</h3>
         <div className="erp-form-grid no-print"><label className="erp-field"><span>من تاريخ</span><input type="date" value={reportFrom} onChange={(event) => setReportFrom(event.target.value)} /></label><label className="erp-field"><span>إلى تاريخ</span><input type="date" min={reportFrom || undefined} value={reportTo} onChange={(event) => setReportTo(event.target.value)} /></label><div className="erp-form-actions"><button type="button" className="erp-action secondary" onClick={() => { setReportFrom(""); setReportTo(""); }}>كل الفترات</button></div></div>
         <div className="erp-summary-grid">
@@ -2465,7 +2466,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
         <div className="erp-form-grid">
           <label className="erp-field"><span>المبلغ</span><input type="number" min="0.01" step="0.01" value={bookingPaymentAmount} onChange={(event) => setBookingPaymentAmount(event.target.value)} /></label>
           <label className="erp-field"><span>طريقة الدفع</span><select value={bookingPaymentMethod} onChange={(event) => { setBookingPaymentMethod(event.target.value); setBookingPaymentTreasuryId(""); }}><option value="نقدي">نقدي</option><option value="بطاقة">بطاقة</option><option value="تحويل">تحويل</option><option value="محفظة">محفظة</option></select></label>
-          <label className="erp-field"><span>الخزينة / الحساب المستلم</span><select value={bookingPaymentTreasuryId} onChange={(event) => setBookingPaymentTreasuryId(event.target.value)}><option value="">اختر الحساب</option>{bookingPaymentTreasuries.map((treasury) => <option key={treasury.id} value={treasury.id}>{treasury.name} · {treasury.type === "bank" ? "بنك" : treasury.type === "wallet" ? "محفظة" : "خزينة"}</option>)}</select></label>
+          <label className="erp-field"><span>الخزينة / الحساب المستلم</span><small className="erp-muted">اختر المكان الذي استلم الفلوس فعليًا: خزينة للنقدي، حساب بنكي للبطاقة أو التحويل، أو محفظة للمحفظة الإلكترونية. هذا الحساب هو الذي يزيد رصيده ويُسجل عليه سند القبض.</small><select value={bookingPaymentTreasuryId} onChange={(event) => setBookingPaymentTreasuryId(event.target.value)}><option value="">اختر الحساب</option>{bookingPaymentTreasuries.map((treasury) => <option key={treasury.id} value={treasury.id}>{treasury.name} · {treasury.type === "bank" ? "بنك" : treasury.type === "wallet" ? "محفظة" : "خزينة"}</option>)}</select></label>
         </div>
         {!bookingPaymentTreasuries.length && <p className="erp-message">لا توجد خزينة أو حساب نشط يسمح بالاستلام في فرع هذا الحجز. أضف الحساب من إعدادات الخزينة أولًا.</p>}
         <div className="erp-form-actions"><button type="button" className="erp-action secondary" disabled={busy} onClick={() => setBookingPaymentTarget(null)}>إلغاء</button><button type="button" className="erp-action primary" disabled={busy || !bookingPaymentTreasuries.length} onClick={() => void submitBookingPayment()}>تسجيل سند القبض</button></div>
