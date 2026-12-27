@@ -44,6 +44,12 @@ test("Windows attachment readers process files sequentially to limit offline mem
   assert.match(source, /for \(const file of files\) \{/);
 });
 
+test("Windows local saves do not await cloud upload completion", () => {
+  const source = read("app/page.tsx");
+  assert.match(source, /void uploadPendingOnly\(auth, "automatic", true\)\.then\(async \(sent\) =>/);
+  assert.match(source, /File attachments are already committed to IndexedDB/);
+});
+
 test("offline logo upload accepts common Windows image formats and validates decoded image data locally", () => {
   const source = read("components/system-settings-screen.tsx");
   assert.match(source, /accept="image\/\*,\.svg,\.bmp,\.gif,\.ico"/);
