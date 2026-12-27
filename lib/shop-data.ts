@@ -2304,22 +2304,30 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
     case "finance.treasury.save": {
       const input = payload.treasury as FinanceTreasury;
       if (!input || !String(input.name || "").trim()) throw new Error("اسم الخزنة مطلوب.");
-      if (!state.financeAccounts.some((a) => a.code === String(input.code) && a.active && !state.financeAccounts.some((child) => child.parent === a.code && child.active))) throw new Error("اربط الخزنة بحساب تفصيلي نشط.");
+      const requestedCode = String(input.code || "").trim();
+      if (!state.financeAccounts.some((a) => a.code === requestedCode && a.active && !state.financeAccounts.some((child) => child.parent === a.code && child.active))) throw new Error("اختر حسابًا محاسبيًا تفصيليًا نشطًا من دليل الحسابات، وليس حسابًا رئيسيًا.");
       if (!state.branches.some((b) => b.id === input.branchId && !b.off)) throw new Error("اختر فرعًا نشطًا.");
       const type = input.type === "bank" ? "bank" as const : input.type === "wallet" ? "wallet" as const : "cash" as const;
       const category = input.category || (type === "bank" ? "bank" : type === "wallet" ? "wallet" : "cash");
-      const requiresDedicatedTreasuryAccount = category === "pos" || category === "employee";
-      if (state.treasuries.some((treasury) => treasury.id !== String(input.id || operation.id) && treasury.active && treasury.code === String(input.code) && (requiresDedicatedTreasuryAccount || treasury.category === "pos" || treasury.category === "employee"))) {
-        throw new Error("صندوق نقاط البيع وعهدة الموظف يحتاج كل منهما حسابًا محاسبيًا تفصيليًا مستقلًا؛ اختر كود حساب غير مستخدم.");
-      }
-      if (state.treasuries.some((treasury) => treasury.id !== String(input.id || operation.id) && treasury.code === String(input.code))) {
-        throw new Error("كل خزينة أو حساب بنكي أو محفظة أو عهدة أو صندوق نقطة بيع يجب أن يرتبط بحساب محاسبي تفصيلي مستقل؛ لا يمكن مشاركة كود الحساب بين أكثر من خزينة.");
+      const currentTreasuryId = String(input.id || operation.id);
+      const duplicateCode = state.treasuries.some((treasury) => treasury.id !== currentTreasuryId && treasury.code === requestedCode);
+      let accountCode = requestedCode;
+      if (duplicateCode && (category === "pos" || category === "employee")) {
+        const parentAccount = state.financeAccounts.find((account) => account.code === "11" && account.active);
+        if (!parentAccount) throw new Error("تعذر إنشاء حساب مستقل؛ فعّل حساب «النقدية وما في حكمها» أولًا.");
+        const usedCodes = new Set(state.financeAccounts.map((account) => String(account.code)));
+        let sequence = 1104;
+        while (usedCodes.has(String(sequence))) sequence += 1;
+        accountCode = String(sequence);
+        state.financeAccounts.push({ code: accountCode, name: (category === "pos" ? "صندوق نقطة البيع - " : "عهدة الموظف - ") + String(input.name).trim(), parent: "11", active: true });
+      } else if (duplicateCode) {
+        throw new Error("الحساب المحاسبي المحدد مرتبط بالفعل بخزينة أو حساب آخر. اختر حسابًا تفصيليًا غير مستخدم.");
       }
       const requestedBranchIds = Array.isArray(input.branchIds) ? Array.from(new Set(input.branchIds.map(String).filter(Boolean))) : [];
       const branchIds = type === "bank" ? (requestedBranchIds.length ? requestedBranchIds : [input.branchId]) : [input.branchId];
       if (!branchIds.length || branchIds.some((branchId) => !state.branches.some((branch) => branch.id === branchId && !branch.off))) throw new Error("حدد فروعًا نشطة وصحيحة للحساب البنكي.");
       if (type !== "bank" && requestedBranchIds.some((branchId) => branchId !== input.branchId)) throw new Error("الخزائن النقدية وصناديق نقاط البيع وعهد الموظفين تتبع فرعًا واحدًا فقط.");
-      const clean = { ...input, id: String(input.id || operation.id), name: String(input.name).trim(), type, branchId: branchIds[0], branchIds, receive: Boolean(input.receive), issue: Boolean(input.issue), active: input.active !== false };
+      const clean = { ...input, id: currentTreasuryId, name: String(input.name).trim(), code: accountCode, type, category, branchId: branchIds[0], branchIds, receive: Boolean(input.receive), issue: Boolean(input.issue), active: input.active !== false };
       const index = state.treasuries.findIndex((t) => t.id === clean.id);
       if (index >= 0) state.treasuries[index] = clean; else state.treasuries.unshift(clean);
       break;
