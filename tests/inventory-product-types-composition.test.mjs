@@ -376,3 +376,19 @@ test("manual stock issue rejects shortages without changing stock and posts coun
   assert.equal(journal.total, 16);
   assert.deepEqual(journal.lines.map((line) => [line.account, line.debit, line.credit]), [["5201", 16, 0], ["1201", 0, 16]]);
 });
+
+test("quick stock adjustment history names every item and records quantity plus remaining balance", () => {
+  let state = addStockItem(createDefaultSnapshot(), "quick-adjust-history", "QUICK-ADJ-1", 12, 5, "622000000950");
+  state = run(state, "quick-adjust-history-save", "stock.adjust", {
+    mode: "waste",
+    branchId: "branch-main",
+    note: "تالف",
+    lines: [{ itemId: "quick-adjust-history", quantity: 3 }]
+  });
+  const movement = state.moves.find((entry) => entry.id === "quick-adjust-history-save");
+  assert.ok(movement);
+  assert.match(movement.text, /صنف quick-adjust-history/);
+  assert.match(movement.text, /خصم 3/);
+  assert.match(movement.text, /الرصيد المتبقي 9/);
+  assert.equal(state.items.find((item) => item.id === "quick-adjust-history").stock["branch-main"], 9);
+});
