@@ -4374,3 +4374,12 @@ button.primary, button.secondary, .sync-button {
 /* HRMS weekday selector: compact cells and checkboxes. */
 .hrms-workspace .hrms-weekday-options > label { min-height:30px; }
 .hrms-workspace .hrms-weekday-options input[type="checkbox"] { width:14px !important; height:14px !important; min-width:14px !important; min-height:14px !important; margin:0 !important; padding:0 !important; flex:0 0 14px !important; accent-color:#65449d; }
+
+
+/* Booking report and weekday controls */
+.booking-weekday-options{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;width:100%}
+.booking-weekday-option{display:flex;align-items:center;justify-content:center;gap:5px;min-width:0;padding:6px 4px;border:1px solid var(--erp-border,#d0d5dd);border-radius:8px;background:var(--erp-card-bg,#fff);color:var(--erp-text,inherit);font:inherit;font-size:11px;cursor:pointer;white-space:nowrap}
+.booking-weekday-option span{display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;border-radius:50%;background:var(--erp-muted-bg,#eef0f4);font-size:10px}
+.booking-weekday-option.selected{border-color:var(--erp-primary,#6d45b5);background:var(--erp-primary-soft,#f1ebfb);color:var(--erp-primary,#6d45b5);font-weight:700}
+@media(max-width:640px){.booking-weekday-options{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media print{body:has(.booking-report-print-area) *{visibility:hidden!important}.booking-report-print-area,.booking-report-print-area *{visibility:visible!important}.booking-report-print-area{position:absolute!important;inset:0 auto auto 0!important;width:100%!important;margin:0!important;padding:12mm!important;border:0!important;box-shadow:none!important;background:#fff!important;color:#111!important}.booking-report-print-area .no-print,.booking-report-print-area button{display:none!important}.booking-report-print-area .erp-table-wrap{overflow:visible!important}.booking-report-print-area .erp-table{width:100%!important;min-width:0!important;border-collapse:collapse!important}.booking-report-print-area .erp-table th,.booking-report-print-area .erp-table td{color:#111!important;border:1px solid #bbb!important}}
