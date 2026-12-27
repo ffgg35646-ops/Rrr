@@ -146,6 +146,13 @@ test("sales invoices always use the generic customer label regardless of busines
   assert.ok(invoiceUi.includes("حالة الفاتورة: {invoiceStatusLabel(doc)}"));
 });
 
+test("invoice Print button opens the native print dialog while PDF button saves a file", () => {
+  assert.match(invoiceUi, /import \{ getPrintProfile, printDocument, saveDocumentPdf \}/);
+  assert.match(invoiceUi, /if \(printAction === "print"\)\s*\{\s*await printDocument\("a4", \{ documentId: printDocId \}\);\s*\}\s*else\s*\{\s*await saveDocumentPdf\(/);
+  assert.match(invoiceUi, /onClick=\{\(\) => printCurrent\(viewingDoc\)\}>طباعة/);
+  assert.match(invoiceUi, /onClick=\{\(\) => savePdf\(viewingDoc\)\}>PDF/);
+});
+
 test("invoice PDF button saves a real PDF file on Windows while browser PDF keeps its native dialog", () => {
   assert.ok(invoiceUi.includes('await saveDocumentPdf({ purpose: "a4", fileName: "فاتورة-" + printDocId + ".pdf" })'));
   const printModule = read("lib/desktop-print.ts");

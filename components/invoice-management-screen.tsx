@@ -2,7 +2,7 @@
 
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode, type ButtonHTMLAttributes } from "react";
 import { formatMoney, getItemStock, getBranchProductList, getBranchPartnerList, isItemAvailableInBranch, isPartyAvailableInBranch, type InvoiceDoc, type InvoiceDraft, type InvoiceLine, type PaymentPart, type ShopItem, type ShopSnapshot, type CostCenterAllocation } from "@/lib/shop-data";
-import { getPrintProfile, saveDocumentPdf } from "@/lib/desktop-print";
+import { getPrintProfile, printDocument, saveDocumentPdf } from "@/lib/desktop-print";
 import { getUserFacingError } from "@/lib/user-facing-error";
 import { parseScaleBarcode } from "@/lib/barcode";
 import CustomFieldsEditor from "@/components/custom-fields-editor";
@@ -1045,7 +1045,11 @@ export default function InvoiceManagementScreen(props: Props) {
     const frame = window.requestAnimationFrame(() => {
       void (async () => {
         try {
-          await saveDocumentPdf({ purpose: "a4", fileName: "فاتورة-" + printDocId + ".pdf" });
+          if (printAction === "print") {
+            await printDocument("a4", { documentId: printDocId });
+          } else {
+            await saveDocumentPdf({ purpose: "a4", fileName: "فاتورة-" + printDocId + ".pdf" });
+          }
         } catch (error) {
           window.dispatchEvent(new CustomEvent("ree:feedback", {
             detail: { text: getUserFacingError(error, "تعذرت طباعة الفاتورة أو حفظها PDF."), tone: "error" }
