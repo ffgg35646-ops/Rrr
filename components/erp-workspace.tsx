@@ -847,7 +847,8 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       }
       setSaving(true);
       try {
-        const attachments = await Promise.all(files.map(readFile));
+        const attachments: Awaited<ReturnType<typeof readFile>>[] = [];
+        for (const file of files) attachments.push(await readFile(file));
         const party = {
           id: makeId(), n: draft.name.trim(), phone: draft.mobile || draft.phone,
           c: 0, bal: Number(draft.opening) || 0, branchId: selectedBranchId || activeBranches[0]?.id || "", code: draft.code.trim(), partnerList: draft.partnerList || activeBranches.find((branch) => branch.id === selectedBranchId)?.partnerList || snapshot.systemSettings.partnerLists?.[0] || "",
@@ -1026,7 +1027,8 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       }
       setSaving(true);
       try {
-        const attachments = await Promise.all(files.map(readFile));
+        const attachments: Awaited<ReturnType<typeof readFile>>[] = [];
+        for (const file of files) attachments.push(await readFile(file));
         const party = {
           id: makeId(), n: draft.name.trim(), phone: draft.mobile || draft.phone,
           c: 1, bal: Number(draft.opening) || 0, ...(draft.creditLimit.trim() ? { creditLimit: Number(draft.creditLimit) } : {}), branchId: activeBranches[0]?.id || "", code: draft.code.trim(),
@@ -1269,12 +1271,17 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       const picked = Array.from(files);
       if (picked.some((file) => file.size > 2 * 1024 * 1024)) return feedback("الحد الأقصى لحجم الملف الواحد 2 ميجابايت.", "error");
       if (attachments.reduce((n, file) => n + file.size, 0) + picked.reduce((n, file) => n + file.size, 0) > 5 * 1024 * 1024) return feedback("إجمالي المرفقات لا يمكن أن يتجاوز 5 ميجابايت.", "error");
-      const encoded = await Promise.all(picked.map((file) => new Promise<PurchaseOrder["attachments"][number]>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve({ name: file.name, type: file.type, size: file.size, dataUrl: String(reader.result || "") });
-        reader.onerror = () => reject(new Error("تعذر قراءة أحد المرفقات."));
-        reader.readAsDataURL(file);
-      })));
+      const encoded: PurchaseOrder["attachments"] = [];
+      for (const file of picked) {
+        const attachment = await new Promise<PurchaseOrder["attachments"][number]>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve({ name: file.name, type: file.type || "application/octet-stream", size: file.size, dataUrl: String(reader.result || "") });
+          reader.onerror = () => reject(new Error("تعذر قراءة أحد المرفقات."));
+          reader.onabort = () => reject(new Error("تم إلغاء قراءة أحد المرفقات."));
+          reader.readAsDataURL(file);
+        });
+        encoded.push(attachment);
+      }
       setAttachments((old) => [...old, ...encoded]);
     };
     const receive = async (order: PurchaseOrder) => {
@@ -1675,12 +1682,17 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         return;
       }
       try {
-        const loaded = await Promise.all(files.map((file) => new Promise<QuoteAttachment>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve({ name: file.name, type: file.type, size: file.size, dataUrl: String(reader.result || "") });
-          reader.onerror = () => reject(new Error("تعذر قراءة أحد المرفقات."));
-          reader.readAsDataURL(file);
-        })));
+        const loaded: QuoteAttachment[] = [];
+        for (const file of files) {
+          const attachment = await new Promise<QuoteAttachment>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve({ name: file.name, type: file.type, size: file.size, dataUrl: String(reader.result || "") });
+            reader.onerror = () => reject(new Error("تعذر قراءة أحد المرفقات."));
+            reader.onabort = () => reject(new Error("تم إلغاء قراءة أحد المرفقات."));
+            reader.readAsDataURL(file);
+          });
+          loaded.push(attachment);
+        }
         setAttachments((old) => [...old, ...loaded]);
       } catch (error) {
         feedback(error instanceof Error ? error.message : "تعذر تحميل المرفق.", "error");
@@ -2409,7 +2421,8 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       parts[accountIndex] = value;
       setSaving(true);
       try {
-        const attachments = await Promise.all(files.map(readAttachment));
+        const attachments: Awaited<ReturnType<typeof readAttachment>>[] = [];
+        for (const file of files) attachments.push(await readAttachment(file));
         const voucher = {
           id: makeId(),
           code: nextVoucherCode(date),
@@ -3978,8 +3991,11 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       const selectedFiles = Array.from(files);
       if (selectedFiles.some((file) => file.size > 2 * 1024 * 1024)) return feedback("الحد الأقصى للمرفق الواحد 2 ميجابايت.", "error");
       if (attachments.reduce((sum, file) => sum + file.size, 0) + selectedFiles.reduce((sum, file) => sum + file.size, 0) > 5 * 1024 * 1024) return feedback("إجمالي المرفقات لا يمكن أن يتجاوز 5 ميجابايت.", "error");
-      try { const loaded = await Promise.all(selectedFiles.map(readTransferFile)); setAttachments((current) => [...current, ...loaded]); }
-      catch { feedback("تعذر قراءة أحد المرفقات.", "error"); }
+      try {
+        const loaded: PartyAttachment[] = [];
+        for (const file of selectedFiles) loaded.push(await readTransferFile(file));
+        setAttachments((current) => [...current, ...loaded]);
+      } catch { feedback("تعذر قراءة أحد المرفقات.", "error"); }
     };
     const save = async (event: FormEvent) => {
       event.preventDefault();
@@ -8281,7 +8297,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     if (page === "المستخدمين") {
       if (authSession?.localUser && !authSession.remoteStaff) {
         return userRole === "admin"
-          ? <LocalUsersScreen currentRole={userRole} roles={snapshot.systemSettings.roles.map(role => role.name)} branches={activeBranches.map(branch => ({ id: branch.id, n: branch.n }))} employees={snapshot.hrms.employees.map(employee=>({id:employee.id,code:employee.code,name:employee.name,status:employee.status,branchId:employee.branchId}))} />
+          ? <LocalUsersScreen currentRole={userRole} roles={snapshot.systemSettings.roles.map(role => ({name:role.name,pages:role.pages}))} allowedPages={allowedPages || []} branches={activeBranches.map(branch => ({ id: branch.id, n: branch.n }))} employees={snapshot.hrms.employees.map(employee=>({id:employee.id,code:employee.code,name:employee.name,status:employee.status,branchId:employee.branchId}))} />
           : <Panel title="المستخدمون"><p>إدارة المستخدمين المحليين متاحة لمدير البرنامج فقط.</p></Panel>;
       }
       return <SystemAdminScreen snapshot={snapshot} onCommit={onCommit} authToken={authSession?.token} allowedPages={allowedPages} />;

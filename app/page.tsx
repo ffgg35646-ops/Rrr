@@ -2151,11 +2151,14 @@ export default function HomePage() {
     }
     if (auth && syncMode !== "manual" && navigator.onLine && (auth.token || auth.deviceToken)) {
       if (syncIsOwner) {
-        const sent = await uploadPendingOnly(auth, "automatic", true);
-        if (sent) {
+        // File attachments are already committed to IndexedDB. Never hold the
+        // Windows form/UI open while a cloud upload is waiting on a weak or
+        // unavailable internet connection; synchronization continues in background.
+        void uploadPendingOnly(auth, "automatic", true).then(async (sent) => {
+          if (!sent) return;
           const transferError = await requestCounterpartTransfer(auth);
           if (transferError) console.warn("[sync-background] counterpart request failed:", transferError);
-        }
+        }).catch((error) => console.warn("[sync-background] upload failed:", error));
       } else {
         setSyncMessage("");
       }

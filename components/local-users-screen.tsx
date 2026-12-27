@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { localDb, type AuthSession, type LocalUserRecord } from "@/lib/local-db";
+import { PAGE_GROUPS } from "@/lib/platform-catalog";
 
 async function digest(password: string, salt: string) {
   const key = await window.crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
@@ -10,12 +11,15 @@ async function digest(password: string, salt: string) {
 const makeId=()=>crypto.randomUUID();
 const makeSalt=()=>Array.from(crypto.getRandomValues(new Uint8Array(24))).map(v=>v.toString(16).padStart(2,"0")).join("");
 
-export default function LocalUsersScreen({ currentRole, roles, branches, employees }: { currentRole: string; roles: string[]; branches: Array<{id:string;n:string}>; employees: Array<{id:string;code?:string;name?:string;status?:string;branchId?:string}> }) {
+export default function LocalUsersScreen({ currentRole, roles, branches, employees, allowedPages = [] }: { currentRole: string; roles: Array<{name:string;pages?:Record<string,boolean>}>; branches: Array<{id:string;n:string}>; employees: Array<{id:string;code?:string;name?:string;status?:string;branchId?:string}>; allowedPages?: string[] }) {
+  const manageablePages = Array.from(new Set(allowedPages));
+  const initialRole = roles.find(item=>item.name==="موظف")?.name || roles[0]?.name || "موظف";
   const [users,setUsers]=useState<LocalUserRecord[]>([]);
   const [username,setUsername]=useState("");
   const [password,setPassword]=useState("");
   const [email,setEmail]=useState("");
-  const [role,setRole]=useState<string>(roles.includes("موظف") ? "موظف" : (roles[0] || "موظف"));
+  const [role,setRole]=useState<string>(initialRole);
+  const [userPageAccess,setUserPageAccess]=useState<Record<string,boolean>>(()=>Object.fromEntries(manageablePages.map(page=>[page,roles.find(item=>item.name===initialRole)?.pages?.[page]??true])));
   const [branchId,setBranchId]=useState<string>(branches[0]?.id || "*");
   const [message,setMessage]=useState("");
   const [editingId,setEditingId]=useState<string|null>(null);
@@ -44,14 +48,15 @@ export default function LocalUsersScreen({ currentRole, roles, branches, employe
       const adminId=String((await localDb().kv.get("localDeviceAdminId"))?.value||"");
       const adminUser=adminId?await localDb().localUsers.get(adminId):undefined;
       const currentSession=(await localDb().kv.get("auth"))?.value as AuthSession|undefined;
-      const inheritedDomainKey=existing?.businessDomainKey||adminUser?.businessDomainKey||(currentSession?.deviceOwner?currentSession.user.businessDomainKey:undefined);
+      const scopedPages=Object.fromEntries(manageablePages.map(page=>[page,userPageAccess[page]===true]));
+       const inheritedDomainKey=existing?.businessDomainKey||adminUser?.businessDomainKey||(currentSession?.deviceOwner?currentSession.user.businessDomainKey:undefined);
       const inheritedDomainName=existing?.businessDomainName||adminUser?.businessDomainName||(currentSession?.deviceOwner?currentSession.user.businessDomainName:undefined);
       const normalizedEmail=email.trim().toLowerCase();
-      const values={username:username.trim(),remoteUsername:"",role,branchId,employeeId:existing?.employeeId||undefined,employeeStatusDisabled:existing?.employeeStatusDisabled===true,email:normalizedEmail||undefined,emailVerified:Boolean(existing?.emailVerified===true&&existing.email?.trim().toLowerCase()===normalizedEmail),...(inheritedDomainKey?{businessDomainKey:inheritedDomainKey,businessDomainName:inheritedDomainName||""}:{}),salt,passwordHash,updatedAt:now};
+      const values={username:username.trim(),remoteUsername:"",role,branchId,pages:scopedPages,employeeId:existing?.employeeId||undefined,employeeStatusDisabled:existing?.employeeStatusDisabled===true,email:normalizedEmail||undefined,emailVerified:Boolean(existing?.emailVerified===true&&existing.email?.trim().toLowerCase()===normalizedEmail),...(inheritedDomainKey?{businessDomainKey:inheritedDomainKey,businessDomainName:inheritedDomainName||""}:{}),salt,passwordHash,updatedAt:now};
       if(existing) await localDb().localUsers.update(existing.id,values);
       else await localDb().localUsers.add({id:makeId(),...values,active:true,createdAt:now});
       setUsername("");setPassword("");setEmail("");setEditingId(null);
-      setRole(roles.includes("موظف") ? "موظف" : (roles[0] || "موظف"));
+      setRole(initialRole);setUserPageAccess(Object.fromEntries(manageablePages.map(page=>[page,roles.find(item=>item.name===initialRole)?.pages?.[page]??true])));
       setBranchId(branches[0]?.id||"*");
       setMessage("تم حفظ حساب الموظف محليًا. سينتقل حساب الدخول وكلمة المرور المشفّرة إلى الموقع عند المزامنة.");
       await load();
@@ -118,10 +123,14 @@ export default function LocalUsersScreen({ currentRole, roles, branches, employe
 
       <label style={{display:"grid",gap:5}}>كلمة المرور المحلية<input type="password" value={password} onChange={e=>setPassword(e.target.value)} required={!editingId} placeholder={editingId?"اتركها كما هي بدون تغيير":"4 أحرف على الأقل"} style={{padding:10,border:"1px solid #cbd5e1",borderRadius:8}}/></label><small style={{gridColumn:"1 / -1",color:"#667085",lineHeight:1.7}}>أنشئ حساب الدخول محليًا أو على الموقع؛ المزامنة تنقل الحساب وبيانات الدخول بين الطرفين. ملف الموظف يُدار بشكل مستقل من الموارد البشرية، والمدير المحلي لا ينتقل ضمن حسابات الموظفين.</small>
       <>
-        <label style={{display:"grid",gap:5}}>الدور الوظيفي المحلي<select value={role} onChange={e=>setRole(e.target.value)} style={{padding:10,border:"1px solid #cbd5e1",borderRadius:8}}>{roles.filter(item=>!["owner","admin"].includes(item.toLowerCase())).map(item=><option key={item} value={item}>{item}</option>)}</select></label>
+        <label style={{display:"grid",gap:5}}>الدور الوظيفي المحلي<select value={role} onChange={e=>setRole(e.target.value)} style={{padding:10,border:"1px solid #cbd5e1",borderRadius:8}}>{roles.filter(item=>!["owner","admin"].includes(item.name.toLowerCase())).map(item=><option key={item.name} value={item.name}>{item.name}</option>)}</select></label>
         <label style={{display:"grid",gap:5}}>الفرع المحلي<select value={branchId} onChange={e=>setBranchId(e.target.value)} style={{padding:10,border:"1px solid #cbd5e1",borderRadius:8}}>{branches.map(branch=><option key={branch.id} value={branch.id}>{branch.n}</option>)}<option value="*">جميع الفروع</option></select></label>
       </>
-      <div style={{display:"flex",gap:7,alignSelf:"end"}}><button disabled={busy} style={{padding:11,border:0,borderRadius:8,background:"#10213f",color:"#fff"}}>{busy?"جارٍ الحفظ...":editingId?"حفظ التعديلات":"إنشاء المستخدم"}</button>{editingId&&<button type="button" disabled={busy} onClick={()=>{setEditingId(null);setUsername("");setPassword("");setEmail("");setRole(roles.includes("موظف")?"موظف":roles[0]||"موظف");}} style={{padding:11,border:0,borderRadius:8,background:"#64748b",color:"#fff"}}>إلغاء</button>}</div>
+      <section style={{gridColumn:"1 / -1",display:"grid",gap:9,border:"1px solid #e1e6ef",borderRadius:10,padding:12}}>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8,flexWrap:"wrap"}}><b>الصفحات المسموح بها لهذا المستخدم</b><div style={{display:"flex",gap:7}}><button type="button" onClick={()=>setUserPageAccess(Object.fromEntries(manageablePages.map(page=>[page,true])))} style={{padding:"6px 10px",border:0,borderRadius:7,background:"#eee8f7"}}>تحديد الكل</button><button type="button" onClick={()=>setUserPageAccess(Object.fromEntries(manageablePages.map(page=>[page,false])))} style={{padding:"6px 10px",border:0,borderRadius:7,background:"#f2eef8"}}>إلغاء التحديد</button></div></div>
+        <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(190px,1fr))",gap:10}}>{Object.entries(PAGE_GROUPS).map(([group,pages])=>{const visible=pages.filter(page=>manageablePages.includes(page));return visible.length?<div key={group} style={{border:"1px solid #edf0f5",borderRadius:8,padding:9,display:"grid",gap:6}}><b>{group}</b>{visible.map(page=><label key={page} style={{display:"flex",alignItems:"center",gap:7,fontWeight:400}}><input type="checkbox" checked={userPageAccess[page]===true} onChange={event=>setUserPageAccess(old=>({...old,[page]:event.target.checked}))}/>{page}</label>)}</div>:null;})}</div>
+      </section>
+      <div style={{display:"flex",gap:7,alignSelf:"end"}}><button disabled={busy} style={{padding:11,border:0,borderRadius:8,background:"#10213f",color:"#fff"}}>{busy?"جارٍ الحفظ...":editingId?"حفظ التعديلات":"إنشاء المستخدم"}</button>{editingId&&<button type="button" disabled={busy} onClick={()=>{setEditingId(null);setUsername("");setPassword("");setEmail("");setRole(initialRole);setUserPageAccess(Object.fromEntries(manageablePages.map(page=>[page,roles.find(item=>item.name===initialRole)?.pages?.[page]??true])));}} style={{padding:11,border:0,borderRadius:8,background:"#64748b",color:"#fff"}}>إلغاء</button>}</div>
     </form>}
     {message&&<p role="status" style={{margin:0,padding:11,borderRadius:9,background:"#f1f8f5",border:"1px solid #d9eee2",color:"#176b48",fontSize:13,lineHeight:1.8}}>{message}</p>}
     <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,flexWrap:"wrap"}}>
@@ -135,7 +144,7 @@ export default function LocalUsersScreen({ currentRole, roles, branches, employe
       <div style={{display:"flex",alignItems:"center",gap:7,flexWrap:"wrap"}}>
         <span style={{padding:"4px 9px",borderRadius:99,background:user.remoteUsername?"#edf8f2":"#f2eef8",color:user.remoteUsername?"#20744c":"#65458e",fontSize:11,fontWeight:800}}>{"محلي"}</span>
         <span style={{padding:"4px 9px",borderRadius:99,background:user.active?"#edf8f2":"#fff2f0",color:user.active?"#20744c":"#b42318",fontSize:11,fontWeight:700}}>{user.active?"نشط":"موقوف"}</span>
-      {currentRole==="admin"&&<div style={{display:"flex",gap:7,flexWrap:"wrap"}}>{user.username!=="admin"&&<button onClick={()=>{setEditingId(user.id);setUsername(user.username);setPassword("");setEmail(user.email||"");setRole(user.role);setBranchId(user.branchId||"*");setMessage("");}} style={{padding:"7px 10px",border:0,borderRadius:7,background:"#eaf0f8"}}>تعديل الحساب</button>}<button onClick={()=>void reset(user)} style={{padding:"7px 10px",border:0,borderRadius:7,background:"#eaf0f8"}}>إعادة تعيين كلمة المرور</button>{user.username!=="admin"&&user.email&&<><button disabled={busy} onClick={()=>void verifyEmail(user)} style={{padding:"7px 10px",border:0,borderRadius:7,background:"#eee8f7",color:"#5d3f8d"}}>{user.emailVerified?"إعادة توثيق البريد":"إرسال رابط التوثيق"}</button><button disabled={busy} onClick={()=>void refreshEmailStatus(user)} style={{padding:"7px 10px",border:0,borderRadius:7,background:"#eef4fa"}}>تحديث حالة البريد</button></>}{user.username!=="admin"&&<button onClick={()=>void toggle(user)} style={{padding:"7px 10px",border:0,borderRadius:7,background:user.active?"#fff1f0":"#ecfdf3",color:user.active?"#b42318":"#027a48"}}>{user.active?"إيقاف":"تفعيل"}</button>}</div>}
+      {currentRole==="admin"&&<div style={{display:"flex",gap:7,flexWrap:"wrap"}}>{user.username!=="admin"&&<button onClick={()=>{setEditingId(user.id);setUsername(user.username);setPassword("");setEmail(user.email||"");setRole(user.role);setBranchId(user.branchId||"*");setUserPageAccess(Object.fromEntries(manageablePages.map(page=>[page,typeof user.pages?.[page]==="boolean"?user.pages[page]:(roles.find(item=>item.name===user.role)?.pages?.[page]??true)])));setMessage("");}} style={{padding:"7px 10px",border:0,borderRadius:7,background:"#eaf0f8"}}>تعديل الحساب</button>}<button onClick={()=>void reset(user)} style={{padding:"7px 10px",border:0,borderRadius:7,background:"#eaf0f8"}}>إعادة تعيين كلمة المرور</button>{user.username!=="admin"&&user.email&&<><button disabled={busy} onClick={()=>void verifyEmail(user)} style={{padding:"7px 10px",border:0,borderRadius:7,background:"#eee8f7",color:"#5d3f8d"}}>{user.emailVerified?"إعادة توثيق البريد":"إرسال رابط التوثيق"}</button><button disabled={busy} onClick={()=>void refreshEmailStatus(user)} style={{padding:"7px 10px",border:0,borderRadius:7,background:"#eef4fa"}}>تحديث حالة البريد</button></>}{user.username!=="admin"&&<button onClick={()=>void toggle(user)} style={{padding:"7px 10px",border:0,borderRadius:7,background:user.active?"#fff1f0":"#ecfdf3",color:user.active?"#b42318":"#027a48"}}>{user.active?"إيقاف":"تفعيل"}</button>}</div>}
       </div>
     </div>)}
     {!visibleUsers.length&&<div style={{padding:24,textAlign:"center",border:"1px dashed #ddd4e8",borderRadius:12,color:"#80758c"}}>لا توجد حسابات في هذا النوع.</div>}
