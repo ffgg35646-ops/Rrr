@@ -12,13 +12,13 @@ test("voucher PDF export targets only the requested voucher and forces the prepa
   assert.match(printLib, /\$\{selector\}, \$\{selector\} \* \{ visibility: visible !important; \}/);
   assert.match(printLib, /saveDocumentPdf\(\{ purpose: "a4", fileName: options\.fileName \}\)/);
   assert.match(printLib, /export async function printVoucherDocument\(target: VoucherPrintTarget\)/);
-  assert.match(printLib, /await printDocument\("a4"\)/);
+  assert.match(printLib, /await printDocument\("a4"\)/);\n  assert.match(printLib, /silent: options\.silent \?\? purpose === "receipt"/);
   assert.match(printLib, /finally \{\s*style\.remove\(\);\s*\}/);
 });
 
 test("customer, supplier, and general expense vouchers use the isolated print target", () => {
   const workspace = readFileSync(new URL("../components/erp-workspace.tsx", import.meta.url), "utf8");
-  assert.match(workspace, /printVoucherDocument\("payment-voucher"\)/);
+  assert.match(workspace, /printVoucherDocument\("payment-voucher"\)/);\n  assert.match(workspace, /printDocument\("receipt", \{ documentId: invoice\.id, silent: false \}\)/);
   assert.match(workspace, /saveVoucherDocumentPdf\("payment-voucher"\)/);
   assert.match(workspace, /saveVoucherDocumentPdf\("supplier-voucher"\)/);
   assert.match(workspace, /saveVoucherDocumentPdf\("expense-voucher"\)/);
