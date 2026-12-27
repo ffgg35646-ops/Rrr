@@ -122,7 +122,7 @@ export default function HrmsScreen({snapshot,onCommit,userRole,username,authSess
  const selectEmployee=isEmployee?null:<label className="erp-field"><span>الموظف</span><select required={!isEmployee} value={form.employeeId||""} onChange={e=>{const id=e.target.value;set("employeeId",id);if(tab==="العقود"){const employee=hr.employees.find(row=>row.id===id);set("branchId",String(employee?.branchId||""));set("department",String(employee?.department||""));set("jobTitle",String(employee?.jobTitle||""));}}}><option value="">اختر الموظف</option>{hr.employees.map(e=><option key={e.id} value={e.id}>{e.code} — {e.name}</option>)}</select></label>;
  const attendanceHours=(record:Row)=>{const parse=(value:unknown)=>{const parts=String(value||"").split(":").map(Number);return parts.length===2&&parts.every(Number.isFinite)?parts[0]*60+parts[1]:NaN;};const start=parse(record.checkIn),end=parse(record.checkOut);if(!Number.isFinite(start)||!Number.isFinite(end))return "—";const minutes=(end>=start?end:end+1440)-start;const settings=(snapshot.systemSettings.preferences?.hr||{}) as Record<string,unknown>;const target=Math.max(1,Math.min(24,Number(settings.workdayHours)||8));return (minutes/60).toFixed(2)+" / "+target+" ساعة";};
  const employeeMonthlySalary=(employee:Row,month:string)=>{
-  if(!/^\\d{4}-(0[1-9]|1[0-2])$/.test(month))return Math.round(Number(employee.basicSalary||0)*100)/100;
+  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))return Math.round(Number(employee.basicSalary||0)*100)/100;
   const monthStart=month+"-01";
   const [year,monthNumber]=month.split("-").map(Number);
   const monthEnd=new Date(Date.UTC(year,monthNumber,0)).toISOString().slice(0,10);
