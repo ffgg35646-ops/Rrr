@@ -59,6 +59,9 @@ export type InvoiceDoc = {
   paymentParts?: PaymentPart[];
   sourceSystem?: string;
   bookingId?: string;
+  /** Subscription/service invoice total that does not require an inventory item line. */
+  subscriptionOnly?: boolean;
+  serviceAmount?: number;
   marketerId?: string | null;
   marketerName?: string | null;
   deliveryOrderId?: string;
