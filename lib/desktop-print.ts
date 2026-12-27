@@ -83,7 +83,7 @@ function savePrintCount(documentId: string | undefined, count: number) {
   } catch {}
 }
 
-export async function printDocument(purpose: PrintPurpose = "a4", options: { documentId?: string } = {}): Promise<void> {
+export async function printDocument(purpose: PrintPurpose = "a4", options: { documentId?: string; silent?: boolean } = {}): Promise<void> {
   const bridge = desktopBridge();
   const profile = getPrintProfile();
   const previousPrintCount = getPrintCount(options.documentId);
@@ -121,7 +121,7 @@ export async function printDocument(purpose: PrintPurpose = "a4", options: { doc
     const result = await bridge.printCurrentPage({
       printerName: getSavedPrinterName(purpose),
       // Preserve direct thermal receipt output; A4 documents use the standard chooser.
-      silent: purpose === "receipt",
+      silent: options.silent ?? purpose === "receipt",
       purpose,
       settings: printSettings
     });
