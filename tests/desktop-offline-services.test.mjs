@@ -87,12 +87,17 @@ test("backup screen exposes the running version and a manual update action while
   const main = read("desktop/main.cjs");
   const preload = read("desktop/preload.cjs");
   const updater = read("desktop/updater.cjs");
+  const portableHelper = updater.slice(updater.indexOf("function schedulePortableReplacement"), updater.indexOf("function scheduleInstalledSetupUpdate"));
   assert.match(screen, /currentVersion/);
   assert.match(screen, /Update/);
   assert.match(screen, /checkForUpdate/);
   assert.match(screen, /window\.location\.reload\(\)/);
   assert.match(main, /rrr:check-for-update/);
   assert.match(preload, /checkForUpdate:/);
+  assert.match(preload, /onUpdateProgress:/);
+  assert.match(preload, /applyUpdateAndRestart:/);
+  assert.match(updater, /function requestFile\(/);
+  assert.match(updater, /phase: "downloading"/);
   assert.match(updater, /async function applyPendingWindowsUpdate/);
   assert.ok(portableHelper.includes('return { replacement, scriptPath, logPath: scriptPath + ".log", child }'));
   assert.match(main, /setInterval\(checkWindowsUpdates, 60 \* 60 \* 1000\)/);
@@ -284,5 +289,8 @@ test("portable updates download silently, apply on exit, and use Windows 7-compa
   assert.match(main, /portableUpdater\.hasPendingWindowsUpdate\(\)/);
   assert.match(main, /portableUpdater\.applyPendingWindowsUpdate\(\)/);
   assert.match(main, /portableUpdateCheckPromise/);
-  assert.match(backup, /سيتم تطبيقه تلقائيًا عند إغلاق البرنامج/);
+  assert.match(backup, /يتم التحديث حاليًا/);
+  assert.match(backup, /تم اكتمال التحديث/);
+  assert.match(backup, /يرجى إعادة تشغيل البرنامج لتطبيق التحديث/);
+  assert.match(backup, /إعادة تشغيل البرنامج الآن/);
 });

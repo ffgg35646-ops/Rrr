@@ -2793,6 +2793,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const [selected, setSelected] = useState(0);
     const [payOpen, setPayOpen] = useState(false);
     const [receiptId, setReceiptId] = useState("");
+    const [receiptPreviewOpen, setReceiptPreviewOpen] = useState(false);
     const [pendingPrint, setPendingPrint] = useState(false);
     const [receiptDraft, setReceiptDraft] = useState<InvoiceDoc | null>(null);
     const [returnId, setReturnId] = useState("");
@@ -3196,11 +3197,11 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       let savedPrintProfile: Record<string, unknown> = {};
       try { savedPrintProfile = JSON.parse(window.localStorage.getItem("rrr.print-profile.v1") || "{}"); } catch {}
       const previewBeforePrint = savedPrintProfile.preview === true;
-      const shouldPrintReceipt = posSettings.printAfterCreate !== false && savedPrintProfile.autoPrint !== false && !previewBeforePrint;
-      // Keep sale completion independent from raster PDF export. The receipt preview
-      // provides an explicit print / Save as PDF action, avoiding tainted-canvas
-      // failures and unexpected duplicate print dialogs after a successful sale.
-      setReceiptId(invoice.id);
+      const shouldShowReceipt = posSettings.showInvoiceAfterCreate === true || previewBeforePrint;
+      const shouldPrintReceipt = posSettings.printAfterCreate !== false && savedPrintProfile.autoPrint !== false;
+      // Receipt preview and automatic printing are independent preferences.
+      setReceiptId(shouldShowReceipt ? invoice.id : "");
+      setReceiptPreviewOpen(shouldShowReceipt);
       setPendingPrint(false);
       if (shouldPrintReceipt) window.setTimeout(() => { void printDocument("receipt", { documentId: invoice.id }); }, 180);
       setCarts((old) => old.map((x, i) => i === at ? blank() : x));
@@ -3366,7 +3367,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
             const customerName = activeParties.find((party) => party.id === doc.partyId)?.n || "عميل";
             const invoicePaid = Number(doc.paidAmount ?? (Array.isArray(doc.paymentParts) ? sum(doc.paymentParts.map((part) => Number(part.amount || 0))) : Number(doc.pay) >= 0 ? doc.total : 0));
             const due = Math.max(0, Number(doc.total || 0) - invoicePaid);
-            return <div className="pos-row" key={doc.id}><span><b>{doc.code || "فاتورة"}</b><br/><small>{customerName} · {dateText(doc.date)} · المتبقي {formatMoney(due)}</small></span><b>{formatMoney(doc.total)}</b><span><Action kind="secondary" onClick={() => setReceiptId(doc.id)}>عرض</Action>{doc.name === "المبيعات" && due > 0.009 && <Action onClick={() => beginInvoicePayment(doc)}>Pay</Action>}{doc.name === "المبيعات" && <Action kind="danger" onClick={() => beginReturn(doc)}>Return</Action>}</span></div>;
+            return <div className="pos-row" key={doc.id}><span><b>{doc.code || "فاتورة"}</b><br/><small>{customerName} · {dateText(doc.date)} · المتبقي {formatMoney(due)}</small></span><b>{formatMoney(doc.total)}</b><span><Action kind="secondary" onClick={() => { setReceiptId(doc.id); setReceiptPreviewOpen(true); }}>عرض</Action>{doc.name === "المبيعات" && due > 0.009 && <Action onClick={() => beginInvoicePayment(doc)}>Pay</Action>}{doc.name === "المبيعات" && <Action kind="danger" onClick={() => beginReturn(doc)}>Return</Action>}</span></div>;
           })}</>}
           {(supportsShippingOrders && tab === "shipping" || businessDomainKey && tab === "offers") && <CommerceOperationsScreen key={tab + ":" + businessDomainKey} snapshot={snapshot} onCommit={onCommit} onNavigate={onNavigate || (() => undefined)} viewMode="cashier" initialTab={tab} sourceSystem={businessDomainKey} businessLabel={businessDomainLabel} enableShipping={supportsShippingOrders} />}
         </div>
@@ -3435,14 +3436,14 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           <div className="pos-grid"><Action kind="danger" onClick={() => void doReturn()}>تأكيد المرتجع</Action><Action kind="secondary" onClick={() => setReturnId("")}>إلغاء</Action></div>
         </div></div>;
       })()}
-      {receipt && <div className="pos-modal pos-receipt-modal">
+      {receipt && receiptPreviewOpen && <div className="pos-modal pos-receipt-modal">
         <section className="pos-dialog pos-receipt-dialog" role="dialog" aria-modal="true" aria-label="معاينة فاتورة البيع">
           <header className="pos-receipt-toolbar">
             <b>معاينة الفاتورة وتصدير PDF</b>
             <div>
               <button type="button" onClick={() => void saveDocumentPdf({ purpose: "receipt" })}>طباعة / حفظ كـ PDF</button>
               <button type="button" className="primary" onClick={() => void saveDocumentPdf({ purpose: "receipt" })}>تحميل ملف PDF</button>
-              <button type="button" onClick={() => setReceiptId("")}>إغلاق</button>
+              <button type="button" onClick={() => { setReceiptPreviewOpen(false); setReceiptId(""); }}>إغلاق</button>
             </div>
           </header>
           <div className="pos-receipt-stage">

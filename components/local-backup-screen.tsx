@@ -8,9 +8,13 @@ import { createDefaultSnapshot, normaliseSnapshot, type ShopSnapshot } from "@/l
 import { clearBusinessIdentity, RESET_PRESERVED_LOCAL_KEYS } from "@/lib/data-reset-policy";
 
 type Props = { session?: AuthSession };
+type DesktopUpdateProgress = { phase?: string; downloadedBytes?: number; totalBytes?: number; percent?: number | null; releaseTag?: string };
 type DesktopUpdateBridge = {
   getAppVersion?: () => Promise<string>;
-  checkForUpdate?: () => Promise<{ supported?: boolean; updateAvailable?: boolean; downloaded?: boolean; restarting?: boolean; pendingRestart?: boolean; deferred?: boolean; checkInProgress?: boolean; reason?: string }>;
+  checkForUpdate?: () => Promise<{ supported?: boolean; updateAvailable?: boolean; downloaded?: boolean; restarting?: boolean; pendingRestart?: boolean; deferred?: boolean; checkInProgress?: boolean; reason?: string; releaseTag?: string }>;
+  getUpdateStatus?: () => Promise<{ pendingRestart?: boolean; releaseTag?: string }>;
+  applyUpdateAndRestart?: () => Promise<{ applied?: boolean }>;
+  onUpdateProgress?: (callback: (progress: DesktopUpdateProgress) => void) => () => void;
 };
 type BackupPayload = {
   format: "RRR-ENCRYPTED-BACKUP";
@@ -73,6 +77,8 @@ export default function LocalBackupScreen({ session }: Props) {
   const [currentVersion, setCurrentVersion] = useState(String(appPackage.version));
   const [updating, setUpdating] = useState(false);
   const [updateNotice, setUpdateNotice] = useState("");
+  const [updateProgress, setUpdateProgress] = useState<DesktopUpdateProgress | null>(null);
+  const [updateReady, setUpdateReady] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const canReset = session?.deviceOwner === true || ["owner", "admin"].includes(String(session?.user?.role || "").trim().toLowerCase());
 
@@ -86,13 +92,33 @@ export default function LocalBackupScreen({ session }: Props) {
     } else {
       setCurrentVersion(String(appPackage.version || desktopPackage.version));
     }
-    return () => { active = false; };
+    const unsubscribe = desktop?.onUpdateProgress?.(progress => {
+      if (!active) return;
+      setUpdateProgress(progress);
+      if (progress.phase === "complete") {
+        setUpdateReady(true);
+        setUpdating(false);
+        setUpdateNotice("تم اكتمال التحديث. يرجى إعادة تشغيل البرنامج لتطبيق التحديث.");
+      } else if (progress.phase === "downloading") {
+        setUpdateNotice("يتم التحديث حاليًا...");
+      }
+    });
+    desktop?.getUpdateStatus?.().then(status => {
+      if (active && status.pendingRestart) {
+        setUpdateReady(true);
+        setUpdateProgress({ phase: "complete", percent: 100, releaseTag: status.releaseTag });
+        setUpdateNotice("تم اكتمال التحديث. يرجى إعادة تشغيل البرنامج لتطبيق التحديث.");
+      }
+    }).catch(() => {});
+    return () => { active = false; unsubscribe?.(); };
   }, []);
 
   async function updateApplication() {
     if (updating || busy) return;
     setUpdating(true);
     setUpdateNotice("");
+    setUpdateProgress({ phase: "checking", percent: 0 });
+    setUpdateReady(false);
     try {
       const desktop = (window as Window & { rrrDesktop?: DesktopUpdateBridge }).rrrDesktop;
       if (desktop?.checkForUpdate) {
@@ -104,18 +130,34 @@ export default function LocalBackupScreen({ session }: Props) {
         } else if (result.restarting) {
           setUpdateNotice("جارٍ إعادة تشغيل البرنامج لتثبيت التحديث.");
         } else if (result.updateAvailable && result.downloaded) {
-          setUpdateNotice("تم تنزيل التحديث والتحقق من سلامته. سيتم تطبيقه تلقائيًا عند إغلاق البرنامج.");
+          setUpdateReady(true);
+          setUpdateProgress({ phase: "complete", percent: 100, releaseTag: result.releaseTag });
+          setUpdateNotice("تم اكتمال التحديث. يرجى إعادة تشغيل البرنامج لتطبيق التحديث.");
         } else {
+          setUpdateProgress(null);
           setUpdateNotice("أنت تستخدم أحدث إصدار من البرنامج.");
         }
       } else {
+        setUpdateProgress(null);
         setUpdateNotice("جارٍ تحديث صفحة الويب إلى أحدث إصدار منشور...");
         window.location.reload();
       }
     } catch (error) {
       setUpdateNotice(error instanceof Error ? error.message : "تعذر فحص التحديثات الآن.");
+      setUpdateProgress({ phase: "error" });
     } finally {
       setUpdating(false);
+    }
+  }
+
+  async function restartToApplyUpdate() {
+    const desktop = (window as Window & { rrrDesktop?: DesktopUpdateBridge }).rrrDesktop;
+    if (!desktop?.applyUpdateAndRestart) return;
+    try {
+      setUpdateNotice("جارٍ إعادة تشغيل البرنامج لتطبيق التحديث...");
+      await desktop.applyUpdateAndRestart();
+    } catch (error) {
+      setUpdateNotice(error instanceof Error ? error.message : "تعذر إعادة تشغيل البرنامج لتطبيق التحديث.");
     }
   }
 
@@ -353,7 +395,19 @@ export default function LocalBackupScreen({ session }: Props) {
         <p style={{ margin: 0, color: "#64748b", fontSize: 12, lineHeight: 1.8 }}>
           التحديث التلقائي مفعّل افتراضيًا. زر Update يفحص التحديث فورًا؛ في Windows ينزّل التحديث ويتحقق منه قبل طلب إعادة التشغيل، وعلى الويب يعيد تحميل الصفحة بالإصدار المنشور.
         </p>
+        {updateProgress && (updateProgress.phase === "downloading" || updateProgress.phase === "checking" || updateProgress.phase === "complete") && (
+          <div role="status" aria-live="polite" style={{ display: "grid", gap: 7 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: 13, color: "#475569" }}>
+              <span>{updateProgress.phase === "downloading" ? "يتم التحديث حاليًا" : updateProgress.phase === "complete" ? "تم اكتمال التحديث" : "جارٍ فحص التحديثات..."}</span>
+              <span>{typeof updateProgress.percent === "number" ? updateProgress.percent + "%" : updateProgress.phase === "downloading" ? "جارٍ التنزيل" : ""}</span>
+            </div>
+            <div style={{ height: 7, width: "100%", overflow: "hidden", borderRadius: 99, background: "#e5e7eb" }}>
+              <div style={{ height: "100%", width: (typeof updateProgress.percent === "number" ? updateProgress.percent : updateProgress.phase === "checking" ? 8 : 35) + "%", borderRadius: 99, background: "#6d28d9", transition: "width 180ms ease" }} />
+            </div>
+          </div>
+        )}
         {updateNotice && <p role="status" style={{ margin: 0, padding: 10, borderRadius: 8, background: "#eef5ff", color: "#24466d", lineHeight: 1.8 }}>{updateNotice}</p>}
+        {updateReady && <button type="button" onClick={() => void restartToApplyUpdate()} style={{ ...button, background: "#6d28d9", justifySelf: "start" }}>إعادة تشغيل البرنامج الآن</button>}
       </section>
 
 
