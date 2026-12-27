@@ -2214,7 +2214,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     {activeModuleDef && isReportModule && liveReport && <section className="erp-panel">
       <div className="erp-page-title">
         <div><span>{selected.english}</span><h2>{isBookingSystem ? bookingModuleLabel(activeModuleDef.key, activeModuleDef.label) : activeModuleDef.label}</h2></div>
-        <button type="button" className="erp-action secondary no-print" onClick={() => { const bridge = (window as Window & { rrrDesktop?: { printCurrentPage?: unknown } }).rrrDesktop; if (typeof bridge?.printCurrentPage === "function") void printDocument("a4"); else window.print(); }}>طباعة التقرير</button>
+        <button type="button" className="erp-action secondary no-print" onClick={() => { const runPrint = async () => { document.body.classList.add("booking-report-printing"); try { const bridge = (window as Window & { rrrDesktop?: { printCurrentPage?: unknown } }).rrrDesktop; if (typeof bridge?.printCurrentPage === "function") await printDocument("a4"); else window.print(); } finally { window.setTimeout(() => document.body.classList.remove("booking-report-printing"), 500); } }; void runPrint(); }}>طباعة التقرير</button>
       </div>
       <p className="erp-muted">تقرير مباشر من سجلات {selected.name} المحفوظة. لا تُنشأ سجلات تقارير وهمية؛ يتم احتساب النتائج من بيانات الأقسام الفعلية.</p>
       {selected.key === "shipping" && (() => {
