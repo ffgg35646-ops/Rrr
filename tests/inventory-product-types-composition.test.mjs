@@ -187,8 +187,12 @@ test("stock count posts separate positive and negative stock movements and balan
   assert.equal(decreaseJournal.date, "2026-12-15");
   assert.match(increaseJournal.description, /22:28/);
   assert.equal(state.counts.some((entry) => entry.branchId === "branch-main"), false);
-  assert.ok(state.moves.some((entry) => entry.name === "إضافة جردية"));
-  assert.ok(state.moves.some((entry) => entry.name === "صرف جردي"));
+  const countIncreaseMove = state.moves.find((entry) => entry.name === "إضافة جردية");
+  const countDecreaseMove = state.moves.find((entry) => entry.name === "صرف جردي");
+  assert.ok(countIncreaseMove);
+  assert.ok(countDecreaseMove);
+  assert.match(countIncreaseMove.text, /صنف count-increase — إضافة 2 — الرصيد المتبقي 12/);
+  assert.match(countDecreaseMove.text, /صنف count-decrease — خصم 2 — الرصيد المتبقي 3/);
 });
 
 test("stock count requires a valid date and an active detailed counterpart account", () => {
@@ -375,4 +379,20 @@ test("manual stock issue rejects shortages without changing stock and posts coun
   const journal = state.journalEntries.find((entry) => entry.id === "stock-manual-journal:ST-MANUAL-ISSUE-001");
   assert.equal(journal.total, 16);
   assert.deepEqual(journal.lines.map((line) => [line.account, line.debit, line.credit]), [["5201", 16, 0], ["1201", 0, 16]]);
+});
+
+test("quick stock adjustment history names every item and records quantity plus remaining balance", () => {
+  let state = addStockItem(createDefaultSnapshot(), "quick-adjust-history", "QUICK-ADJ-1", 12, 5, "622000000950");
+  state = run(state, "quick-adjust-history-save", "stock.adjust", {
+    mode: "waste",
+    branchId: "branch-main",
+    note: "تالف",
+    lines: [{ itemId: "quick-adjust-history", quantity: 3 }]
+  });
+  const movement = state.moves.find((entry) => entry.id === "quick-adjust-history-save");
+  assert.ok(movement);
+  assert.match(movement.text, /صنف quick-adjust-history/);
+  assert.match(movement.text, /خصم 3/);
+  assert.match(movement.text, /الرصيد المتبقي 9/);
+  assert.equal(state.items.find((item) => item.id === "quick-adjust-history").stock["branch-main"], 9);
 });

@@ -59,6 +59,9 @@ export type InvoiceDoc = {
   paymentParts?: PaymentPart[];
   sourceSystem?: string;
   bookingId?: string;
+  /** Subscription/service invoice total that does not require an inventory item line. */
+  subscriptionOnly?: boolean;
+  serviceAmount?: number;
   marketerId?: string | null;
   marketerName?: string | null;
   deliveryOrderId?: string;
@@ -2304,22 +2307,30 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
     case "finance.treasury.save": {
       const input = payload.treasury as FinanceTreasury;
       if (!input || !String(input.name || "").trim()) throw new Error("اسم الخزنة مطلوب.");
-      if (!state.financeAccounts.some((a) => a.code === String(input.code) && a.active && !state.financeAccounts.some((child) => child.parent === a.code && child.active))) throw new Error("اربط الخزنة بحساب تفصيلي نشط.");
+      const requestedCode = String(input.code || "").trim();
+      if (!state.financeAccounts.some((a) => a.code === requestedCode && a.active && !state.financeAccounts.some((child) => child.parent === a.code && child.active))) throw new Error("اختر حسابًا محاسبيًا تفصيليًا نشطًا من دليل الحسابات، وليس حسابًا رئيسيًا.");
       if (!state.branches.some((b) => b.id === input.branchId && !b.off)) throw new Error("اختر فرعًا نشطًا.");
       const type = input.type === "bank" ? "bank" as const : input.type === "wallet" ? "wallet" as const : "cash" as const;
       const category = input.category || (type === "bank" ? "bank" : type === "wallet" ? "wallet" : "cash");
-      const requiresDedicatedTreasuryAccount = category === "pos" || category === "employee";
-      if (state.treasuries.some((treasury) => treasury.id !== String(input.id || operation.id) && treasury.active && treasury.code === String(input.code) && (requiresDedicatedTreasuryAccount || treasury.category === "pos" || treasury.category === "employee"))) {
-        throw new Error("صندوق نقاط البيع وعهدة الموظف يحتاج كل منهما حسابًا محاسبيًا تفصيليًا مستقلًا؛ اختر كود حساب غير مستخدم.");
-      }
-      if (state.treasuries.some((treasury) => treasury.id !== String(input.id || operation.id) && treasury.code === String(input.code))) {
-        throw new Error("كل خزينة أو حساب بنكي أو محفظة أو عهدة أو صندوق نقطة بيع يجب أن يرتبط بحساب محاسبي تفصيلي مستقل؛ لا يمكن مشاركة كود الحساب بين أكثر من خزينة.");
+      const currentTreasuryId = String(input.id || operation.id);
+      const duplicateCode = state.treasuries.some((treasury) => treasury.id !== currentTreasuryId && treasury.code === requestedCode);
+      let accountCode = requestedCode;
+      if (duplicateCode && (category === "pos" || category === "employee")) {
+        const parentAccount = state.financeAccounts.find((account) => account.code === "11" && account.active);
+        if (!parentAccount) throw new Error("تعذر إنشاء حساب مستقل؛ فعّل حساب «النقدية وما في حكمها» أولًا.");
+        const usedCodes = new Set(state.financeAccounts.map((account) => String(account.code)));
+        let sequence = 1104;
+        while (usedCodes.has(String(sequence))) sequence += 1;
+        accountCode = String(sequence);
+        state.financeAccounts.push({ code: accountCode, name: (category === "pos" ? "صندوق نقطة البيع - " : "عهدة الموظف - ") + String(input.name).trim(), parent: "11", active: true });
+      } else if (duplicateCode) {
+        throw new Error("الحساب المحاسبي المحدد مرتبط بالفعل بخزينة أو حساب آخر. اختر حسابًا تفصيليًا غير مستخدم.");
       }
       const requestedBranchIds = Array.isArray(input.branchIds) ? Array.from(new Set(input.branchIds.map(String).filter(Boolean))) : [];
       const branchIds = type === "bank" ? (requestedBranchIds.length ? requestedBranchIds : [input.branchId]) : [input.branchId];
       if (!branchIds.length || branchIds.some((branchId) => !state.branches.some((branch) => branch.id === branchId && !branch.off))) throw new Error("حدد فروعًا نشطة وصحيحة للحساب البنكي.");
       if (type !== "bank" && requestedBranchIds.some((branchId) => branchId !== input.branchId)) throw new Error("الخزائن النقدية وصناديق نقاط البيع وعهد الموظفين تتبع فرعًا واحدًا فقط.");
-      const clean = { ...input, id: String(input.id || operation.id), name: String(input.name).trim(), type, branchId: branchIds[0], branchIds, receive: Boolean(input.receive), issue: Boolean(input.issue), active: input.active !== false };
+      const clean = { ...input, id: currentTreasuryId, name: String(input.name).trim(), code: accountCode, type, category, branchId: branchIds[0], branchIds, receive: Boolean(input.receive), issue: Boolean(input.issue), active: input.active !== false };
       const index = state.treasuries.findIndex((t) => t.id === clean.id);
       if (index >= 0) state.treasuries[index] = clean; else state.treasuries.unshift(clean);
       break;
@@ -4822,11 +4833,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const salaryItems = Array.isArray(contract?.salaryItems) ? contract.salaryItems : [];
         const configuredEarnings = salaryItems.filter((item) => item.kind === "earning").reduce((sum, item) => sum + Number(item.amount || 0), 0);
         const configuredDeductions = salaryItems.filter((item) => item.kind === "deduction").reduce((sum, item) => sum + Number(item.amount || 0), 0);
-        const employeeShift = state.hrms.shifts.find(shift => String(employee.shiftId || "") === String(shift.id || "") || String(employee.shiftId || "") === String(shift.name || ""));
-        const shiftSalaryValue = employeeShift?.shiftSalary;
-        const hasShiftSalary = shiftSalaryValue !== undefined && shiftSalaryValue !== null && String(shiftSalaryValue).trim() !== "" && Number.isFinite(Number(shiftSalaryValue)) && Number(shiftSalaryValue) >= 0;
         const contractBasic = Number(contract?.basicSalary ?? employee.basicSalary ?? 0);
-        const rawBasic = Number(hasShiftSalary ? shiftSalaryValue : contractBasic);
+        // Salary is always a monthly employee/contract amount; shift schedules never override it.
+        const rawBasic = contractBasic;
         const rawAllowances = salaryItems.length ? Math.max(0, configuredEarnings - contractBasic) : Number(contract?.allowances || 0);
         const rawDeductions = salaryItems.length ? configuredDeductions : Number(contract?.deductions || 0);
         let prorationDays = 30;
@@ -4890,9 +4899,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const gross = Math.round((basic + allowances + rewardEarnings + Math.max(0, commissionAmount)) * 100) / 100;
         const net = Math.round((gross - deductions) * 100) / 100;
         const salaryItemsForPayroll = salaryItems.length
-          ? salaryItems.map(item=>({...item,amount:Math.round((hasShiftSalary && item.kind === "earning" && String(item.name || "").replace(/[أإآ]/g, "ا").includes("اساسي") ? rawBasic : Number(item.amount||0))*proration*100)/100}))
-          : [{id:"basic-"+employee.id,name:"الراتب الأساسي",kind:"earning" as const,calculationType:"fixed" as const,amount:basic,accountCode:"5309"}, ...(allowances>0?[{id:"allowances-"+employee.id,name:"البدلات",kind:"earning" as const,calculationType:"fixed" as const,amount:allowances,accountCode:"5309"}]:[])];
-        if (hasShiftSalary && salaryItems.length && !salaryItems.some(item => item.kind === "earning" && String(item.name || "").replace(/[أإآ]/g, "ا").includes("اساسي"))) salaryItemsForPayroll.unshift({id:"basic-"+employee.id,name:"الراتب الأساسي",kind:"earning",calculationType:"fixed",amount:basic,accountCode:"5309"});
+          ? salaryItems.map(item=>({...item,amount:Math.round(Number(item.amount||0)*proration*100)/100}))
+          : [{id:"basic-"+employee.id,name:"الراتب الأساسي الشهري",kind:"earning" as const,calculationType:"fixed" as const,amount:basic,accountCode:"5309"}, ...(allowances>0?[{id:"allowances-"+employee.id,name:"البدلات",kind:"earning" as const,calculationType:"fixed" as const,amount:allowances,accountCode:"5309"}]:[])];
         if (commissionAmount > 0) { ensureFinanceAccount(state, "53", "مصروفات إدارية وعمومية", "5"); ensureFinanceAccount(state, "5310", "مصروف العمولات", "53"); salaryItemsForPayroll.push({id:"commission-"+employee.id,name:"عمولات مستحقة",kind:"earning",calculationType:"fixed",amount:commissionAmount,accountCode:"5310",source:"commission"}); }
         if (commissionAmount < 0) salaryItemsForPayroll.push({id:"commission-return-"+employee.id,name:"تسوية مرتجع عمولة",kind:"deduction",calculationType:"fixed",amount:Math.abs(commissionAmount),accountCode:"2104",source:"commission"});
         if (rewardEarnings > 0) salaryItemsForPayroll.push({id:"reward-"+employee.id,name:"مكافآت",kind:"earning",calculationType:"fixed",amount:rewardEarnings,accountCode:"5309",source:"reward"});
@@ -6288,7 +6296,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
     }
     case "invoice.create": {
       const doc = payload.invoice as InvoiceDoc;
-      if (!doc || !Array.isArray(doc.cart) || !doc.cart.length) throw new Error("أضف صنفًا واحدًا على الأقل.");
+      if (!doc || !Array.isArray(doc.cart) || (!doc.cart.length && !(doc.subscriptionOnly === true && Number(doc.serviceAmount) > 0))) throw new Error("أضف صنفًا واحدًا على الأقل أو أصدر فاتورة اشتراك خدمة.");
       const docDate = String(doc.date || today());
       if (!validDateOnly(docDate)) throw new Error("تاريخ الفاتورة غير صحيح.");
       if (isAccountingDateClosed(state, docDate)) throw new Error("لا يمكن إصدار فاتورة بتاريخ داخل فترة محاسبية مقفولة.");
@@ -6334,7 +6342,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!["المبيعات", "المشتريات", "مرتجع مبيعات", "مرتجع مشتريات"].includes(doc.name)) throw new Error("نوع الفاتورة غير صحيح.");
       const account = doc.pay === null ? -1 : Number(doc.pay);
       if (!Number.isInteger(account) || account < -1 || account > 2) throw new Error("طريقة الدفع غير صحيحة.");
-      const grossAmount = totalOf(doc.cart, (line) => Number(line.q) * Number(line.p));
+      const grossAmount = totalOf(doc.cart, (line) => Number(line.q) * Number(line.p)) + (doc.subscriptionOnly === true ? Number(doc.serviceAmount || 0) : 0);
       const discount = Number(doc.disc || 0);
       let taxAmount = Number(doc.taxAmount || 0);
       let taxIncludedAmount = Number(doc.taxIncludedAmount || 0);
@@ -7835,6 +7843,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const adjustmentKeys = lines.map((line) => String(line.itemId) + "::" + String(line.variantId || ""));
       if (new Set(adjustmentKeys).size !== adjustmentKeys.length) throw new Error("يوجد صنف مكرر في قائمة التسوية.");
       if (mode === "opening" && state.openedBranches.includes(branchId)) throw new Error("تم تسجيل مخزون أول المدة لهذا الفرع من قبل.");
+      const movementDescriptions: string[] = [];
       lines.forEach((line) => {
         const item = findItem(state, line.itemId);
         if (item.kind === "service") throw new Error("الخدمات لا تدخل في التسويات المخزنية.");
@@ -7855,12 +7864,16 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           difference = -quantity;
         } else throw new Error("نوع تسوية المخزون غير صحيح.");
         if (variant) item.stock[branchId] = item.variants!.reduce((sum, entry) => sum + Number(entry.stock[branchId] || 0), 0);
+        const balanceAfter = Number((variant ? variant.stock : item.stock)[branchId] || 0);
+        const itemLabel = item.n + (variant ? " · " + variant.color + " · " + variant.size : "");
+        const movementLabel = difference < 0 ? "خصم " + Math.abs(difference) : difference > 0 ? "إضافة " + difference : "دون تغيير";
+        movementDescriptions.push(itemLabel + " — " + movementLabel + " — الرصيد المتبقي " + balanceAfter);
         const detail = String(payload.note || "") + (variant ? " · " + variant.color + " · " + variant.size : "");
         addStockMovement(state, operation, item, branchId, difference, mode === "waste" ? "التوالف والهالك" : mode === "opening" ? "مخزون أول المدة" : "تسوية سريعة", detail);
       });
       if (mode === "opening") state.openedBranches.push(branchId);
       const branch = state.branches.find((x) => x.id === branchId);
-      state.moves.unshift({ id: operation.id, name: mode === "opening" ? "مخزون أول المدة" : mode === "set" ? "تسوية سريعة" : "التوالف والهالك", text: String(payload.note || lines.length + " صنف") + " · " + (branch?.n || ""), date: today() });
+      state.moves.unshift({ id: operation.id, name: mode === "opening" ? "مخزون أول المدة" : mode === "set" ? "تسوية سريعة" : "التوالف والهالك", text: movementDescriptions.join(" | ") + " · " + (branch?.n || ""), date: today() });
       addTransaction(state, operation, mode === "waste" ? "توالف وهالك" : "تسوية مخزون", String(payload.note || ""), 0, totalOf(lines, (x) => x.quantity));
       break;
     }
@@ -7927,6 +7940,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const countId = "stock-count:" + branchId + ":" + session.openedAt;
       let increaseValue = 0;
       let decreaseValue = 0;
+      const increaseDescriptions: string[] = [];
+      const decreaseDescriptions: string[] = [];
       const countDescription = (session.description || "جرد مخزني") + " · " + (session.time || String(session.openedAt).slice(11, 16));
       entries.forEach(([key, rawCounted]) => {
         const [itemId, variantId] = key.split("::");
@@ -7947,8 +7962,15 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         } else item.stock[branchId] = nextStock;
         const unitCost = Number(variant?.cost ?? item.cost) || 0;
         const differenceValue = Math.round(Math.abs(difference) * unitCost * 100) / 100;
-        if (difference > 0) increaseValue += differenceValue;
-        if (difference < 0) decreaseValue += differenceValue;
+        const itemLabel = item.n + (variant ? " · " + variant.color + " · " + variant.size : "");
+        if (difference > 0) {
+          increaseValue += differenceValue;
+          increaseDescriptions.push(itemLabel + " — إضافة " + difference + " — الرصيد المتبقي " + nextStock);
+        }
+        if (difference < 0) {
+          decreaseValue += differenceValue;
+          decreaseDescriptions.push(itemLabel + " — خصم " + Math.abs(difference) + " — الرصيد المتبقي " + nextStock);
+        }
         const detail = (session.description ? session.description + " · " : "") + (variant ? variant.color + " · " + variant.size : "اعتماد جرد");
         if (difference) addStockMovement(state, operation, item, branchId, difference, difference > 0 ? "زيادة جردية" : "عجز جردي", detail, countDate, countId);
       });
@@ -7976,8 +7998,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       postCountJournal("ISSUE", decreaseValue, false);
       state.counts = state.counts.filter((x) => x.branchId !== branchId);
       const branch = state.branches.find((entry) => entry.id === branchId);
-      state.moves.unshift({ id: operation.id + "-issue", name: "صرف جردي", text: countDescription + " · " + (branch?.n || ""), date: countDate });
-      state.moves.unshift({ id: operation.id + "-add", name: "إضافة جردية", text: countDescription + " · " + (branch?.n || ""), date: countDate });
+      if (decreaseDescriptions.length) state.moves.unshift({ id: operation.id + "-issue", name: "صرف جردي", text: decreaseDescriptions.join(" | ") + " · " + (branch?.n || ""), date: countDate });
+      if (increaseDescriptions.length) state.moves.unshift({ id: operation.id + "-add", name: "إضافة جردية", text: increaseDescriptions.join(" | ") + " · " + (branch?.n || ""), date: countDate });
       break;
     }
     case "item.composition": {

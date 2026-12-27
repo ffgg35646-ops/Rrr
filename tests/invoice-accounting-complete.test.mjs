@@ -577,3 +577,26 @@ test("complete credit-purchase, cash-sale and supplier-settlement cycle reconcil
   assert.equal(cashDebits + nonCashDebit, cashCredits + nonCashCredit);
   assert.equal(cashLedgerMovement, 400);
 });
+
+
+test("subscription-only invoice accepts an empty product cart and posts the package amount", () => {
+  const state = createDefaultSnapshot();
+  const invoice = makeInvoice({
+    id: "subscription-only-invoice",
+    code: "SUB-ONLY-001",
+    cart: [],
+    subscriptionOnly: true,
+    serviceAmount: 1250,
+    disc: 150,
+    invoiceDiscountAmount: 150,
+    total: 1100,
+    pay: -1,
+    paidAmount: 0
+  });
+  const saved = run(state, "invoice.create", { invoice }, "create-subscription-only-invoice");
+  const doc = saved.docs.find((entry) => entry.id === "subscription-only-invoice");
+  assert.ok(doc);
+  assert.equal(doc.cart.length, 0);
+  assert.equal(doc.total, 1100);
+  assert.equal(doc.subscriptionOnly, true);
+});

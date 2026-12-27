@@ -175,3 +175,13 @@ test("booking service is required while provider is an optional predefined choic
   assert.match(screen, /بدون تحديد/);
   assert.match(screen, /predefinedResourceChoice = isBookingSystem && activeModuleDef\.key === "module-06" && field\.key === "resource"/);
 });
+
+
+test("booking workday chips and occupancy report printing are shared by every booking domain", () => {
+  const screen = readFileSync(new URL("../components/business-systems-screen.tsx", import.meta.url), "utf8");
+  assert.match(screen, /const isBookingSystem = selectedSystemKey === "custom-bookings" \|\| selectedSystemKey === "playgrounds"/);
+  assert.match(screen, /isBookingSystem && field\.key === "workingDays"/);
+  assert.match(screen, /booking-weekday-options/);
+  assert.match(screen, /booking-report-print-area/);
+  assert.match(screen, /booking-report-printing/);
+});

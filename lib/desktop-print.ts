@@ -208,13 +208,13 @@ export async function saveVoucherDocumentPdf(
 export type HRMSPrintTarget = "reports" | "contract" | "payroll-run";
 
 /** Isolate HRMS content from the surrounding page and modal controls before PDF export. */
-export async function saveHRMSDocumentPdf(target: HRMSPrintTarget, options: { fileName?: string } = {}): Promise<void> {
+export async function saveHRMSDocumentPdf(target: HRMSPrintTarget, options: { fileName?: string; selector?: string } = {}): Promise<void> {
   const selectors: Record<HRMSPrintTarget, string> = {
     reports: ".hrms-report-print-area",
     contract: ".hrms-contract-print-document",
     "payroll-run": ".hrms-payroll-run-print-document"
   };
-  const selector = selectors[target];
+  const selector = options.selector || selectors[target];
   const element = document.querySelector<HTMLElement>(selector);
   if (!element || !element.textContent?.trim()) {
     window.dispatchEvent(new CustomEvent("ree:feedback", { detail: { text: "تعذر العثور على بيانات الموارد البشرية المطلوب تصديرها.", tone: "error" } }));

@@ -1336,7 +1336,7 @@ export default function InvoiceManagementScreen(props: Props) {
     const printedFields = (position: "beforeLines" | "afterLines" | "end") =>
       invoiceCustomFields.filter((field) => (field.position || "end") === position && String(doc.customData?.[field.id] ?? "").trim())
         .map((field) => <div key={field.id} style={{display:"grid",gridTemplateColumns:"minmax(100px,auto) minmax(0,1fr)",gap:8,padding:"3px 0"}}><b>{field.name}</b><span style={{whiteSpace:"pre-wrap"}}>{doc.customData?.[field.id]}</span></div>);
-    return <article className={"rrr-invoice-print-document" + (isThermal ? " thermal" : paperSizeClass) + orientationClass} key={doc.id} style={{borderTop:"4px solid "+accentColor, ...(forceVisible ? {display:"block"} : {})}}>
+    return <article dir="rtl" className={"rrr-invoice-print-document" + (isThermal ? " thermal" : paperSizeClass) + orientationClass} key={doc.id} style={{direction:"rtl",borderTop:"4px solid "+accentColor, ...(forceVisible ? {display:"block"} : {})}}>
       <header className="rrr-invoice-paper-head">
         {showCompany && companyLogo && <div className="rrr-invoice-paper-logo-slot" aria-label="شعار الشركة" style={{width:isThermal?72:88,height:isThermal?72:88,minWidth:isThermal?72:88,display:"grid",placeItems:"center",boxSizing:"border-box"}}>
           <img src={companyLogo} alt="شعار الشركة أو المؤسسة" style={{display:"block",width:"auto",maxWidth:isThermal?68:84,height:"auto",maxHeight:isThermal?68:84,objectFit:"contain"}} />

@@ -383,7 +383,7 @@ export default function BarcodeLabelWorkspace({ snapshot, items, onCreateBarcode
     }
   };
 
-  const browserPrintCss = "@media print{@page{size:" + labelWidth + "mm " + labelHeight + "mm;margin:0}body *{visibility:hidden!important}.erp-labels,.erp-labels *{visibility:visible!important}.erp-labels{display:grid!important;grid-template-columns:1fr!important;gap:0!important;position:absolute!important;left:0!important;top:0!important;width:" + labelWidth + "mm!important;margin:0!important;padding:0!important}.barcode-print-label{box-sizing:border-box!important;width:" + labelWidth + "mm!important;height:" + labelHeight + "mm!important;min-height:" + labelHeight + "mm!important;max-height:" + labelHeight + "mm!important;margin:0!important;padding:1mm!important;overflow:hidden!important;break-after:page!important}.barcode-print-label:last-child{break-after:auto!important}}";
+  const browserPrintCss = "@media print{@page{size:" + labelWidth + "mm " + labelHeight + "mm;margin:0}html,body{height:0!important;min-height:0!important;margin:0!important;padding:0!important;overflow:hidden!important}body *{visibility:hidden!important}.barcode-print-output,.barcode-print-output *{visibility:visible!important}.barcode-print-output{display:block!important;position:fixed!important;left:0!important;top:0!important;width:" + labelWidth + "mm!important;height:auto!important;margin:0!important;padding:0!important;overflow:visible!important}.barcode-print-label{box-sizing:border-box!important;display:block!important;width:" + labelWidth + "mm!important;height:" + labelHeight + "mm!important;min-height:" + labelHeight + "mm!important;max-height:" + labelHeight + "mm!important;margin:0!important;padding:1mm!important;overflow:hidden!important;break-after:page!important;page-break-after:always!important}.barcode-print-label:last-child{break-after:auto!important;page-break-after:auto!important}}";
 
   return <section className="barcode-label-workspace" dir="rtl">
     <style>{browserPrintCss}</style>
@@ -536,7 +536,7 @@ export default function BarcodeLabelWorkspace({ snapshot, items, onCreateBarcode
       </aside>
     </div>
     {message && <p className="barcode-workspace-message" role="status" aria-live="polite">{message}</p>}
-    <div className="erp-labels barcode-print-output" data-print-purpose="label" aria-hidden="true">
+    <div id="rrr-barcode-print-output" className="erp-labels barcode-print-output" data-print-purpose="label" aria-hidden="true">
       {printableLabels}
     </div>
   </section>;

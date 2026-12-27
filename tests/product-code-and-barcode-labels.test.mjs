@@ -23,7 +23,10 @@ test("barcode workspace supports item, variant and unit labels with print and PD
   assert.ok(barcodeWorkspace.includes('const dispatchPrint = useCallback(async (fileName?: string) => {'));
   assert.ok(barcodeWorkspace.includes('await saveDocumentPdf({ purpose: "label", fileName });'));
   assert.ok(!barcodeWorkspace.includes("printWebDocument"));
-  assert.ok(!barcodeWorkspace.includes("page-break-after:"));
+  assert.ok(barcodeWorkspace.includes("page-break-after:always"));
+  assert.ok(barcodeWorkspace.includes("page-break-after:auto"));
+  assert.ok(barcodeWorkspace.includes("html,body{height:0"));
+  assert.ok(barcodeWorkspace.includes("rrr-barcode-print-output"));
   assert.ok(barcodeWorkspace.includes("onCreateBarcode(selectedItem)"));
 });
 
