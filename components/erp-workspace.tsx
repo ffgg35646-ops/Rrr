@@ -1027,7 +1027,8 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       }
       setSaving(true);
       try {
-        const attachments = await Promise.all(files.map(readFile));
+        const attachments: Awaited<ReturnType<typeof readFile>>[] = [];
+        for (const file of files) attachments.push(await readFile(file));
         const party = {
           id: makeId(), n: draft.name.trim(), phone: draft.mobile || draft.phone,
           c: 1, bal: Number(draft.opening) || 0, ...(draft.creditLimit.trim() ? { creditLimit: Number(draft.creditLimit) } : {}), branchId: activeBranches[0]?.id || "", code: draft.code.trim(),
@@ -1270,12 +1271,17 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       const picked = Array.from(files);
       if (picked.some((file) => file.size > 2 * 1024 * 1024)) return feedback("الحد الأقصى لحجم الملف الواحد 2 ميجابايت.", "error");
       if (attachments.reduce((n, file) => n + file.size, 0) + picked.reduce((n, file) => n + file.size, 0) > 5 * 1024 * 1024) return feedback("إجمالي المرفقات لا يمكن أن يتجاوز 5 ميجابايت.", "error");
-      const encoded = await Promise.all(picked.map((file) => new Promise<PurchaseOrder["attachments"][number]>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve({ name: file.name, type: file.type, size: file.size, dataUrl: String(reader.result || "") });
-        reader.onerror = () => reject(new Error("تعذر قراءة أحد المرفقات."));
-        reader.readAsDataURL(file);
-      })));
+      const encoded: PurchaseOrder["attachments"] = [];
+      for (const file of picked) {
+        const attachment = await new Promise<PurchaseOrder["attachments"][number]>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve({ name: file.name, type: file.type || "application/octet-stream", size: file.size, dataUrl: String(reader.result || "") });
+          reader.onerror = () => reject(new Error("تعذر قراءة أحد المرفقات."));
+          reader.onabort = () => reject(new Error("تم إلغاء قراءة أحد المرفقات."));
+          reader.readAsDataURL(file);
+        });
+        encoded.push(attachment);
+      }
       setAttachments((old) => [...old, ...encoded]);
     };
     const receive = async (order: PurchaseOrder) => {
@@ -2415,7 +2421,8 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       parts[accountIndex] = value;
       setSaving(true);
       try {
-        const attachments = await Promise.all(files.map(readAttachment));
+        const attachments: Awaited<ReturnType<typeof readAttachment>>[] = [];
+        for (const file of files) attachments.push(await readAttachment(file));
         const voucher = {
           id: makeId(),
           code: nextVoucherCode(date),
