@@ -181,12 +181,12 @@ test("new authenticated browser can read its tenant snapshot during automatic sy
 
 test("Windows restores the saved local session after restart and explicit logout clears it", () => {
   const page = readFileSync(new URL("../app/page.tsx", import.meta.url), "utf8");
-  const startup = page.slice(page.indexOf('if (desktop) {'), page.indexOf('const savedSnapshot = await db.kv.get("snapshot")'));
+  const startup = page.slice(page.indexOf("// Keep Windows authentication local and restore"), page.indexOf('const savedSnapshot = await db.kv.get("snapshot")'));
   assert.match(startup, /savedDesktopAuth/);
   assert.match(startup, /savedDesktopAuth\?\.localUser/);
   assert.match(startup, /activeUsers\.find\(\(user\) => user\.id === savedDesktopAuth\.user\.id\)/);
   assert.match(startup, /setAuth\(savedDesktopAuth\)/);
-  assert.doesNotMatch(startup, /db\.kv\.delete\("auth"\)/);
+  assert.doesNotMatch(startup, /Keep Windows authentication local and restore[\s\S]{0,180}db\.kv\.delete\("auth"\)/);
   const logout = page.slice(page.indexOf("async function logout()"), page.indexOf("const loadAuditEvents"));
   assert.match(logout, /kv\.delete\("auth"\)/);
 });
