@@ -8,7 +8,7 @@ import { createDefaultSnapshot, normaliseSnapshot, type ShopSnapshot } from "@/l
 import { clearBusinessIdentity, RESET_PRESERVED_LOCAL_KEYS } from "@/lib/data-reset-policy";
 
 type Props = { session?: AuthSession };
-type DesktopUpdateProgress = { phase?: string; downloadedBytes?: number; totalBytes?: number; percent?: number | null; releaseTag?: string };
+type DesktopUpdateProgress = { phase?: string; downloadedBytes?: number; totalBytes?: number; percent?: number | null; releaseTag?: string; message?: string };
 type DesktopUpdateBridge = {
   getAppVersion?: () => Promise<string>;
   checkForUpdate?: () => Promise<{ supported?: boolean; updateAvailable?: boolean; downloaded?: boolean; restarting?: boolean; pendingRestart?: boolean; deferred?: boolean; checkInProgress?: boolean; reason?: string; releaseTag?: string }>;
@@ -101,6 +101,14 @@ export default function LocalBackupScreen({ session }: Props) {
         setUpdateNotice("تم اكتمال التحديث. يرجى إعادة تشغيل البرنامج لتطبيق التحديث.");
       } else if (progress.phase === "downloading") {
         setUpdateNotice("يتم التحديث حاليًا...");
+      } else if (progress.phase === "up-to-date") {
+        setUpdateProgress(null);
+        setUpdating(false);
+        setUpdateNotice("البرنامج محدث، لا توجد تحديثات جديدة.");
+      } else if (progress.phase === "error") {
+        setUpdateProgress({ phase: "error" });
+        setUpdating(false);
+        setUpdateNotice(progress.message || "تعذر الاتصال بخادم التحديث. تحقق من اتصال الإنترنت وحاول مرة أخرى.");
       }
     });
     desktop?.getUpdateStatus?.().then(status => {
@@ -117,7 +125,7 @@ export default function LocalBackupScreen({ session }: Props) {
     if (updating || busy) return;
     setUpdating(true);
     setUpdateNotice("");
-    setUpdateProgress({ phase: "checking", percent: 0 });
+    setUpdateProgress({ phase: "checking" });
     setUpdateReady(false);
     try {
       const desktop = (window as Window & { rrrDesktop?: DesktopUpdateBridge }).rrrDesktop;
@@ -395,14 +403,21 @@ export default function LocalBackupScreen({ session }: Props) {
         <p style={{ margin: 0, color: "#64748b", fontSize: 12, lineHeight: 1.8 }}>
           التحديث التلقائي مفعّل افتراضيًا. زر Update يفحص التحديث فورًا؛ في Windows ينزّل التحديث ويتحقق منه قبل طلب إعادة التشغيل، وعلى الويب يعيد تحميل الصفحة بالإصدار المنشور.
         </p>
-        {updateProgress && (updateProgress.phase === "downloading" || updateProgress.phase === "checking" || updateProgress.phase === "complete") && (
+        {updateProgress && updateProgress.phase === "checking" && (
+          <div role="status" aria-live="polite" style={{ display: "flex", alignItems: "center", gap: 10, color: "#475569", fontSize: 13 }}>
+            <style>{"@keyframes rrrUpdateSpin { to { transform: rotate(360deg); } }"}</style>
+            <span aria-hidden="true" style={{ width: 17, height: 17, border: "2px solid #ddd6fe", borderTopColor: "#6d28d9", borderRadius: "50%", animation: "rrrUpdateSpin .8s linear infinite", flex: "0 0 auto" }} />
+            <span>جارٍ فحص التحديثات...</span>
+          </div>
+        )}
+        {updateProgress && (updateProgress.phase === "downloading" || updateProgress.phase === "complete") && (
           <div role="status" aria-live="polite" style={{ display: "grid", gap: 7 }}>
             <div style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: 13, color: "#475569" }}>
-              <span>{updateProgress.phase === "downloading" ? "يتم التحديث حاليًا" : updateProgress.phase === "complete" ? "تم اكتمال التحديث" : "جارٍ فحص التحديثات..."}</span>
-              <span>{typeof updateProgress.percent === "number" ? updateProgress.percent + "%" : updateProgress.phase === "downloading" ? "جارٍ التنزيل" : ""}</span>
+              <span>{updateProgress.phase === "downloading" ? "يتم التحديث حاليًا" : "تم اكتمال التحديث"}</span>
+              <span>{typeof updateProgress.percent === "number" ? updateProgress.percent + "%" : "جارٍ التنزيل"}</span>
             </div>
             <div style={{ height: 7, width: "100%", overflow: "hidden", borderRadius: 99, background: "#e5e7eb" }}>
-              <div style={{ height: "100%", width: (typeof updateProgress.percent === "number" ? updateProgress.percent : updateProgress.phase === "checking" ? 8 : 35) + "%", borderRadius: 99, background: "#6d28d9", transition: "width 180ms ease" }} />
+              <div style={{ height: "100%", width: (typeof updateProgress.percent === "number" ? updateProgress.percent : 35) + "%", borderRadius: 99, background: "#6d28d9", transition: "width 180ms ease" }} />
             </div>
           </div>
         )}

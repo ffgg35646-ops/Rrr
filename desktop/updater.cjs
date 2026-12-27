@@ -128,37 +128,60 @@ function schedulePortableReplacement(stagedExe, targetExe, processIds = {}, opti
     "$target = " + quotePowerShell(targetExe),
     "$replacement = " + quotePowerShell(replacement),
     "$backup = " + quotePowerShell(backup),
-    "$deadline = (Get-Date).AddMinutes(3)",
-    "while ((Get-Process -Id $rrrProcessId -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }",
-    "$parent = $null",
-    "try { $parent = Get-WmiObject Win32_Process -Filter ('ProcessId=' + $rrrParentProcessId) -ErrorAction SilentlyContinue } catch {}",
-    "if ($parent -and $parent.ExecutablePath -and ([IO.Path]::GetFullPath($parent.ExecutablePath) -ieq [IO.Path]::GetFullPath($target))) { Wait-Process -Id $rrrParentProcessId -ErrorAction SilentlyContinue }",
-    "if (-not (Test-Path -LiteralPath $replacement)) { exit 21 }",
-    "if (Test-Path -LiteralPath $backup) { Remove-Item -LiteralPath $backup -Force }",
-    "$movedOld = $false",
     "$logPath = " + quotePowerShell(scriptPath + ".log"),
     "try { Start-Transcript -LiteralPath $logPath -Append -Force | Out-Null } catch {}",
-    "$lastMoveError = ''",
-    "while (-not $movedOld -and (Get-Date) -lt $deadline) {",
-    "  try { Move-Item -LiteralPath $target -Destination $backup -Force; $movedOld = $true }",
-    "  catch { $lastMoveError = $_.Exception.Message; Start-Sleep -Seconds 1 }",
-    "}",
-    "if (-not $movedOld) { throw ('Unable to move the old portable executable: ' + $lastMoveError) }",
+    "$deadline = (Get-Date).AddMinutes(3)",
+    "$movedOld = $false",
     "try {",
-    "  Move-Item -LiteralPath $replacement -Destination $target -Force",
-    "  $newProcess = Start-Process -FilePath $target -WorkingDirectory (Split-Path -Parent $target) -PassThru",
-    "  Start-Sleep -Seconds 15",
-    "  $newProcess.Refresh()",
-    "  if ($newProcess.HasExited) { throw ('Updated application exited during startup with code ' + $newProcess.ExitCode) }",
+    "  if (-not (Test-Path -LiteralPath $replacement)) { throw 'The staged update executable is missing.' }",
+    "  while ((Get-Process -Id $rrrProcessId -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }",
+    "  if (Get-Process -Id $rrrProcessId -ErrorAction SilentlyContinue) { throw 'Timed out waiting for the old application process to exit.' }",
+    "  $parent = $null",
+    "  try { $parent = Get-WmiObject Win32_Process -Filter ('ProcessId=' + $rrrParentProcessId) -ErrorAction SilentlyContinue } catch {}",
+    "  if ($parent -and $parent.ExecutablePath -and ([IO.Path]::GetFullPath($parent.ExecutablePath) -ieq [IO.Path]::GetFullPath($target))) {",
+    "    while ((Get-Process -Id $rrrParentProcessId -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }",
+    "    if (Get-Process -Id $rrrParentProcessId -ErrorAction SilentlyContinue) { throw 'Timed out waiting for the old launcher process to exit.' }",
+    "  }",
+    "  if ((Test-Path -LiteralPath $backup) -and -not (Test-Path -LiteralPath $target)) { Move-Item -LiteralPath $backup -Destination $target -Force }",
     "  if (Test-Path -LiteralPath $backup) { Remove-Item -LiteralPath $backup -Force }",
+    "  $lastMoveError = ''",
+    "  while (-not $movedOld -and (Get-Date) -lt $deadline) {",
+    "    try { Move-Item -LiteralPath $target -Destination $backup -Force; $movedOld = $true }",
+    "    catch { $lastMoveError = $_.Exception.Message; Start-Sleep -Seconds 1 }",
+    "  }",
+    "  if (-not $movedOld) { throw ('Unable to move the old executable to its backup: ' + $lastMoveError) }",
+    "  Move-Item -LiteralPath $replacement -Destination $target -Force",
+    "  if (-not (Test-Path -LiteralPath $target)) { throw 'The application executable is missing after replacement.' }",
+    "  $newProcess = Start-Process -FilePath $target -WorkingDirectory (Split-Path -Parent $target) -PassThru",
+    "  $startupDeadline = (Get-Date).AddSeconds(20)",
+    "  $started = $false",
+    "  while ((Get-Date) -lt $startupDeadline) {",
+    "    $newProcess.Refresh()",
+    "    if (-not $newProcess.HasExited) { $started = $true; break }",
+    "    $runningTarget = Get-WmiObject Win32_Process -Filter \"ExecutablePath='$($target.Replace('\\', '\\\\'))'\" -ErrorAction SilentlyContinue",
+    "    if ($runningTarget) { $started = $true; break }",
+    "    Start-Sleep -Milliseconds 500",
+    "  }",
+    "  if (-not $started) { $newProcess.Refresh(); throw ('The updated application did not remain running after replacement. ExitCode=' + $newProcess.ExitCode) }",
+    "  Start-Sleep -Seconds 5",
+    "  $newProcess.Refresh()",
+    "  if ($newProcess.HasExited) {",
+    "    $runningTarget = Get-WmiObject Win32_Process -Filter \"ExecutablePath='$($target.Replace('\\', '\\\\'))'\" -ErrorAction SilentlyContinue",
+    "    if (-not $runningTarget) { throw ('The updated application exited during startup. ExitCode=' + $newProcess.ExitCode) }",
+    "  }",
+    "  if (Test-Path -LiteralPath $backup) { Remove-Item -LiteralPath $backup -Force }",
+    "  Write-Output 'Portable update applied and the new application process was verified.'",
     "} catch {",
     "  $failure = $_",
-    "  if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Force -ErrorAction SilentlyContinue }",
-    "  if (Test-Path -LiteralPath $backup) { Move-Item -LiteralPath $backup -Destination $target -Force -ErrorAction SilentlyContinue }",
+    "  if ($movedOld -and (Test-Path -LiteralPath $backup)) {",
+    "    if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Force -ErrorAction SilentlyContinue }",
+    "    Move-Item -LiteralPath $backup -Destination $target -Force -ErrorAction SilentlyContinue",
+    "  }",
     "  Write-Error ('Portable update replacement failed: ' + $failure.Exception.Message)",
     "  exit 22",
-    "}",
-    "try { Stop-Transcript | Out-Null } catch {}"
+    "} finally {",
+    "  try { Stop-Transcript | Out-Null } catch {}",
+    "}"
   ].join("\r\n");
   fs.writeFileSync(scriptPath, script, "utf8");
   const waitForHelper = options.waitForHelper === true;
@@ -219,9 +242,16 @@ async function checkForWindowsUpdate(options = {}) {
     try { return JSON.parse(fs.readFileSync(path.join(__dirname, "build-info.json"), "utf8")); }
     catch { return { releaseTag: "" }; }
   })();
-  const release = await requestBuffer(RELEASES_API).then((buffer) => JSON.parse(buffer.toString("utf8")));
+  let release;
+  try {
+    release = await requestBuffer(RELEASES_API).then((buffer) => JSON.parse(buffer.toString("utf8")));
+  } catch (error) {
+    if (onProgress) onProgress({ phase: "error", message: String(error && error.message || error) });
+    throw error;
+  }
   if (!release || release.draft || release.prerelease || !release.tag_name ||
       release.tag_name === current.releaseTag) {
+    if (onProgress) onProgress({ phase: "up-to-date" });
     return { supported: true, updateAvailable: false };
   }
 

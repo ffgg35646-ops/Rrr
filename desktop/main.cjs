@@ -266,11 +266,16 @@ ipcMain.handle("rrr:get-app-version", () => app.getVersion());
 ipcMain.handle("rrr:check-for-update", async () => {
   // If the automatic check is already downloading, wait for its real progress to finish.
   if (portableUpdateCheckPromise) await portableUpdateCheckPromise;
-  return portableUpdater.checkForWindowsUpdate({
-    window: mainWindow,
-    force: true,
-    onProgress: (entry) => publishDesktopEvent("rrr:update-progress", entry)
-  });
+  try {
+    return await portableUpdater.checkForWindowsUpdate({
+      window: mainWindow,
+      force: true,
+      onProgress: (entry) => publishDesktopEvent("rrr:update-progress", entry)
+    });
+  } catch (error) {
+    publishDesktopEvent("rrr:update-progress", { phase: "error", message: String(error && error.message || error) });
+    throw error;
+  }
 });
 ipcMain.handle("rrr:get-update-status", () => portableUpdater.getPendingWindowsUpdateStatus());
 ipcMain.handle("rrr:apply-update-and-restart", async () => {
@@ -461,8 +466,10 @@ app.whenReady().then(() => {
         }
         return result;
       }).catch((error) => {
+        const message = String(error && error.message || error);
+        publishDesktopEvent("rrr:update-progress", { phase: "error", message });
         desktopError("تعذر فحص أو تنزيل تحديث Windows في الخلفية. سيستمر البرنامج بالإصدار المحلي.", error);
-        return { supported: true, updateAvailable: false, error: String(error && error.message || error) };
+        return { supported: true, updateAvailable: false, error: message };
       }).finally(() => { portableUpdateCheckPromise = null; });
       return portableUpdateCheckPromise;
     };
