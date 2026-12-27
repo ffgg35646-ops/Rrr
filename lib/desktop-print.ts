@@ -142,3 +142,65 @@ export async function saveDocumentPdf(options: { purpose?: PrintPurpose; fileNam
     if (options.fileName) window.setTimeout(() => { document.title = previousTitle; }, 1000);
   }
 }
+
+export type VoucherPrintTarget = "payment-voucher" | "supplier-voucher" | "expense-voucher";
+
+/**
+ * Print only the visible voucher document, not the surrounding ERP page or modal.
+ * The temporary print stylesheet stays in place until the PDF dialog/print job completes.
+ */
+export async function saveVoucherDocumentPdf(
+  target: VoucherPrintTarget,
+  options: { fileName?: string } = {}
+): Promise<void> {
+  const selectors: Record<VoucherPrintTarget, string> = {
+    "payment-voucher": ".payment-print-sheet",
+    "supplier-voucher": ".supplier-voucher-document",
+    "expense-voucher": "#expenseVoucherPrintArea"
+  };
+  const selector = selectors[target];
+  const element = document.querySelector<HTMLElement>(selector);
+  if (!element || !element.textContent?.trim()) {
+    window.dispatchEvent(new CustomEvent("ree:feedback", {
+      detail: { text: "تعذر العثور على محتوى السند المطلوب طباعته.", tone: "error" }
+    }));
+    return;
+  }
+
+  const style = document.createElement("style");
+  style.id = "rrr-voucher-print-target";
+  style.textContent = `
+    @media print {
+      @page { size: A4; margin: 0; }
+      html, body { width: 100% !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; background: #fff !important; }
+      body * { visibility: hidden !important; }
+      ${selector}, ${selector} * { visibility: visible !important; }
+      ${selector} {
+        display: block !important;
+        position: absolute !important;
+        inset: 0 auto auto 0 !important;
+        z-index: 2147483647 !important;
+        box-sizing: border-box !important;
+        width: 100% !important;
+        max-width: none !important;
+        min-height: 0 !important;
+        margin: 0 !important;
+        padding: 12mm !important;
+        overflow: visible !important;
+        border: 0 !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+        background: #fff !important;
+        color: #111 !important;
+        print-color-adjust: exact !important;
+        -webkit-print-color-adjust: exact !important;
+      }
+    }
+  `;
+  document.head.appendChild(style);
+  try {
+    await saveDocumentPdf({ purpose: "a4", fileName: options.fileName });
+  } finally {
+    style.remove();
+  }
+}

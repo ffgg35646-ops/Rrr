@@ -1,4 +1,5 @@
 import { normalizeCustomFieldValues, type CustomFieldDefinition } from "./custom-fields.ts";
+import { normalizeHRMSShiftDays } from "./hrms-shifts.ts";
 
 export type AccountIndex = 0 | 1 | 2;
 export type PaymentPart = { account: AccountIndex; amount: number; paymentMethodId?: string; methodName?: string; treasuryId?: string; treasuryName?: string };
@@ -4973,6 +4974,20 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         record.paid = Math.round(paid * 100) / 100;
         record.remaining = Math.round((amount - record.paid) * 100) / 100;
         if (existingRecord?.status === "مسدد بالكامل") throw new Error("السلفة مسددة بالكامل ولا يمكن تعديلها.");
+      }
+      if (kind === "shifts") {
+        const days = normalizeHRMSShiftDays(record.days);
+        const validTime = (value: unknown) => { const parts = String(value || "").split(":"); const hour = Number(parts[0]), minute = Number(parts[1]); return parts.length === 2 && parts[0].length === 2 && parts[1].length === 2 && Number.isInteger(hour) && hour >= 0 && hour <= 23 && Number.isInteger(minute) && minute >= 0 && minute <= 59; };
+        const graceMinutes = Number(record.graceMinutes ?? 0);
+        if (!String(record.name || "").trim() || !validTime(record.start) || !validTime(record.end)) {
+          throw new Error("أدخل اسم الوردية ووقت بداية ونهاية صحيحين.");
+        }
+        if (!days.length) throw new Error("حدد يوم عمل واحدًا على الأقل من أيام الأسبوع.");
+        if (!Number.isInteger(graceMinutes) || graceMinutes < 0) throw new Error("سماح التأخير يجب أن يكون عدد دقائق صحيحًا غير سالب.");
+        record.name = String(record.name).trim();
+        record.days = days;
+        record.weeklyDaysCount = days.length;
+        record.graceMinutes = graceMinutes;
       }
       if (kind === "rewards") {
         const amount = Number(record.amount || 0);
