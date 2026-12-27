@@ -441,7 +441,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
   const canEditPurchasePrice = purchasesSettings.allowEditPrice !== false;
   const canApplyPurchaseInvoiceDiscount = purchasesSettings.invoiceDiscount !== false;
   const canApplyPurchaseItemDiscount = purchasesSettings.itemDiscount !== false;
-  const canEditInvoiceNo = salesSettings.allowEditInvoiceNo === true;
+  const canEditInvoiceNo = true; // Invoice numbers are always editable when creating documents.
   const canEditSalesAccount = salesSettings.allowEditSalesAccount === true;
   const enableAccountingDiscount = salesSettings.accountingDiscount === true;
   const allowCreateProductInInvoice = salesSettings.allowCreateProductInInvoice === true;
