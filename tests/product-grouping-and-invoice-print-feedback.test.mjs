@@ -23,7 +23,7 @@ test("POS browser receipt printing is isolated and uses content-sized thermal pa
   const workspace = readFileSync(new URL("../components/erp-workspace.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(printer, /من فضلك حمّل نسخة Windows لتشغيل الطباعة التلقائية/);
   assert.match(printer, /posReceiptPdfArea/);
-  assert.match(printer, /@page \\{ size: \\${paperWidthMm}mm \\${paperHeightMm}mm/);
+  assert.ok(printer.includes("@page { size: ${paperWidthMm}mm ${paperHeightMm}mm"));
   assert.match(workspace, /فاتورة مبيعات/);
-  assert.match(workspace, /receiptCodeParts\\[0\\]\\.toUpperCase\\(\\) === receiptCodeParts\\[1\\]\\.toUpperCase\\(\\)/);
+  assert.ok(workspace.includes("receiptCodeParts[0].toUpperCase() === receiptCodeParts[1].toUpperCase()"));
 });
