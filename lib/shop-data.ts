@@ -2312,25 +2312,24 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const type = input.type === "bank" ? "bank" as const : input.type === "wallet" ? "wallet" as const : "cash" as const;
       const category = input.category || (type === "bank" ? "bank" : type === "wallet" ? "wallet" : "cash");
       const currentTreasuryId = String(input.id || operation.id);
-      const duplicateCode = state.treasuries.some((treasury) => treasury.id !== currentTreasuryId && treasury.code === requestedCode);
+      const duplicateTreasuries = state.treasuries.filter((treasury) => treasury.id !== currentTreasuryId && treasury.code === requestedCode);
+      const duplicateCode = duplicateTreasuries.length > 0;
+      const duplicateIsLegacyCashOnly = duplicateCode && duplicateTreasuries.every((treasury) =>
+        treasury.type === "cash" && (treasury.category || "cash") === "cash"
+      );
       const isDetailedActiveAccount = (code: string) => state.financeAccounts.some((account) =>
         account.code === code && account.active && !state.financeAccounts.some((child) => child.parent === code && child.active)
       );
       let accountCode = requestedCode;
-      // A newly-created POS till or employee custody must not depend on the generic
-      // 1101 default being a leaf account. Give it its own child account automatically.
-      const requiresDedicatedAccount = category === "pos" || category === "employee";
-      const requestedAccountIsDetailed = isDetailedActiveAccount(requestedCode);
-      // Generic/parent cash codes (such as the legacy 1101 default) are replaced
-      // with a newly-created child account for POS and employee custody. A code
-      // that is already a dedicated leaf account must never be silently reassigned.
-      if (duplicateCode && (!requiresDedicatedAccount || requestedAccountIsDetailed)) {
-        if (requiresDedicatedAccount) {
-          throw new Error("يجب ربط كل صندوق نقطة بيع أو عهدة موظف بحسابًا محاسبيًا تفصيليًا مستقلًا غير مستخدم.");
-        }
+      // POS tills and employee custody may replace a shared legacy cash default
+      // with their own leaf account, but may not reuse another dedicated treasury account.
+      if (duplicateCode && category !== "pos" && category !== "employee") {
         throw new Error("لا يمكن مشاركة كود الحساب بين أكثر من خزينة.");
       }
-      if (requiresDedicatedAccount && !requestedAccountIsDetailed) {
+      if (duplicateCode && (category === "pos" || category === "employee") && !duplicateIsLegacyCashOnly) {
+        throw new Error("يجب ربط كل صندوق نقطة بيع أو عهدة موظف بحسابًا محاسبيًا تفصيليًا مستقلًا غير مستخدم.");
+      }
+      if ((category === "pos" || category === "employee") && (duplicateIsLegacyCashOnly || !isDetailedActiveAccount(requestedCode))) {
         const parentAccount = state.financeAccounts.find((account) => account.code === "11" && account.active);
         if (!parentAccount) throw new Error("تعذر إنشاء حساب مستقل؛ فعّل حساب «النقدية وما في حكمها» أولًا.");
         const usedCodes = new Set([
