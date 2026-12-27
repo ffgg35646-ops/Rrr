@@ -96,3 +96,35 @@ test("HRMS weekday controls are compact and shift salary is available", () => {
   assert.ok(screen.includes("calculateHRMSShiftMonthlyDays"));
   assert.ok(screen.includes("hrms-weekday-options"));
 });
+
+
+test("shift salary replaces the contract base while preserving contract allowances", () => {
+  const state = createDefaultSnapshot();
+  const employeeState = applyShopOperation(state, op("employee-contract-shift", "hrms.save", {
+    kind: "employees",
+    record: { id: "employee-contract-shift", name: "موظف بعقد ووردية", status: "نشط", basicSalary: 3000, shiftId: "shift-contract-salary" }
+  }));
+  const contractState = applyShopOperation(employeeState, op("contract-shift-salary", "hrms.save", {
+    kind: "contracts",
+    record: {
+      id: "contract-shift-salary", employeeId: "employee-contract-shift", status: "نشط",
+      startDate: "2026-01-01", endDate: "2027-01-01", basicSalary: 3000,
+      salaryItems: [
+        { id: "base", name: "الراتب الأساسي", kind: "earning", calculationType: "fixed", amount: 3000 },
+        { id: "allowance", name: "بدل انتقال", kind: "earning", calculationType: "fixed", amount: 500 }
+      ]
+    }
+  }));
+  const shiftState = applyShopOperation(contractState, op("shift-contract-salary", "hrms.save", {
+    kind: "shifts",
+    record: { id: "shift-contract-salary", name: "وردية العقد", start: "09:00", end: "17:00", days: ["السبت", "الأحد", "الإثنين", "الثلاثاء"], graceMinutes: 0, shiftSalary: 5200 }
+  }));
+  const payrollState = applyShopOperation(shiftState, op("payroll-run-contract-shift", "hrms.payroll.run", {
+    runName: "مسير العقد والوردية", month: "2026-12", dueDate: "2026-12-31", employeeIds: ["employee-contract-shift"]
+  }));
+  const payslip = payrollState.hrms.payroll.find(row => row.employeeId === "employee-contract-shift");
+  assert.equal(payslip.basic, 5200);
+  assert.equal(payslip.allowances, 500);
+  assert.equal(payslip.net, 5700);
+  assert.equal(payslip.salaryItems.find(item => item.name === "الراتب الأساسي").amount, 5200);
+});
