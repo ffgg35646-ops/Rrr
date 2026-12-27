@@ -71,7 +71,7 @@ jobs:
           if ($desktopMain -notmatch "PORTABLE_EXECUTABLE_DIR" -or $desktopMain -notmatch "RRR-Data") {
             throw "Portable data-folder configuration is missing from the desktop runtime."
           }
-          Write-Host "Portable package verified. Launcher: $($portable.FullName). App: $($appExe.FullName). Portable data-folder configuration verified."
+          Write-Host "Windows Portable package verified: $($portable.Name)."
 
       - name: Launch portable Windows executable and smoke-test its real startup
         shell: pwsh
@@ -156,7 +156,7 @@ jobs:
           Remove-Item Env:RRR_TEST_STAGED -ErrorAction SilentlyContinue
           Remove-Item Env:RRR_TEST_TARGET -ErrorAction SilentlyContinue
 
-      - name: Upload standalone Windows portable executable
+      - name: Upload Windows portable executable
         uses: actions/upload-artifact@v4
         with:
           name: RRR-Windows-Portable
@@ -164,13 +164,14 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Publish Windows portable update
+      - name: Publish Windows updates
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $assets = @(Get-Item "desktop/release-portable/RRR-Windows-Portable.exe")
+          if ($assets.Count -ne 1) { throw "Expected exactly one Windows Portable update package." }
           $checksums = @()
           foreach ($asset in $assets) {
             $hash = (Get-FileHash -LiteralPath $asset.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -180,5 +181,5 @@ jobs:
           }
           $tag = "desktop-build-${{ github.run_number }}"
           $releaseFiles = @($assets | ForEach-Object { $_.FullName }) + @($checksums | ForEach-Object { $_.FullName })
-          gh release create $tag $releaseFiles --title "تحديث Windows للسيستم - ${{ github.run_number }}" --notes "تحديث Windows المحمول Portable فقط. يتم التحقق من SHA-256 قبل التحديث مع الحفاظ على البيانات المحلية."
+          gh release create $tag $releaseFiles --title "تحديث Windows للسيستم - ${{ github.run_number }}" --notes "تحديث Windows Portable. يتم التحقق من SHA-256 قبل التحديث مع الحفاظ على البيانات المحلية."
           if ($LASTEXITCODE -ne 0) { throw "Failed to publish Windows update release assets." }
