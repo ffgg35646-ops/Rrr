@@ -187,8 +187,12 @@ test("stock count posts separate positive and negative stock movements and balan
   assert.equal(decreaseJournal.date, "2026-12-15");
   assert.match(increaseJournal.description, /22:28/);
   assert.equal(state.counts.some((entry) => entry.branchId === "branch-main"), false);
-  assert.ok(state.moves.some((entry) => entry.name === "إضافة جردية"));
-  assert.ok(state.moves.some((entry) => entry.name === "صرف جردي"));
+  const countIncreaseMove = state.moves.find((entry) => entry.name === "إضافة جردية");
+  const countDecreaseMove = state.moves.find((entry) => entry.name === "صرف جردي");
+  assert.ok(countIncreaseMove);
+  assert.ok(countDecreaseMove);
+  assert.match(countIncreaseMove.text, /صنف count-increase — إضافة 2 — الرصيد المتبقي 12/);
+  assert.match(countDecreaseMove.text, /صنف count-decrease — خصم 2 — الرصيد المتبقي 3/);
 });
 
 test("stock count requires a valid date and an active detailed counterpart account", () => {
