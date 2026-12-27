@@ -146,13 +146,26 @@ test("sales invoices always use the generic customer label regardless of busines
   assert.ok(invoiceUi.includes("حالة الفاتورة: {invoiceStatusLabel(doc)}"));
 });
 
-test("invoice print button uses the native print dialog on web and Windows", () => {
+test("invoice PDF button saves a real PDF file on Windows while browser PDF keeps its native dialog", () => {
   assert.ok(invoiceUi.includes('await saveDocumentPdf({ purpose: "a4", fileName: "فاتورة-" + printDocId + ".pdf" })'));
   const printModule = read("lib/desktop-print.ts");
-  assert.ok(printModule.includes("window.print()"));
-  assert.match(printModule, /if \(bridge\?\.printCurrentPage\)/);
-  assert.match(printModule, /silent: false/);
+  assert.match(printModule, /if \(bridge\?\.saveCurrentPagePdf\)/);
+  assert.match(printModule, /bridge\.saveCurrentPagePdf\(\{[\s\S]*?fileName: options\.fileName/);
+  assert.match(printModule, /تم حفظ ملف PDF بنجاح/);
+  assert.match(printModule, /if \(!bridge\?\.printCurrentPage\)/);
+  assert.match(printModule, /window\.print\(\)/);
   assert.doesNotMatch(invoiceUi, /printDocument\("a4"/);
+});
+
+test("Windows PDF export uses the Electron save dialog handler and preserves print-to-printer separately", () => {
+  const printer = read("desktop/printer.cjs");
+  const preload = read("desktop/preload.cjs");
+  assert.match(preload, /saveCurrentPagePdf: \(options\) => ipcRenderer\.invoke\("rrr:print:pdf", options \|\| \{\}\)/);
+  assert.match(printer, /ipcMain\.handle\("rrr:print:pdf", async \(event, options = \{\}\)/);
+  assert.match(printer, /dialog\.showSaveDialog/);
+  assert.match(printer, /event\.sender\.printToPDF\(/);
+  assert.match(printer, /fs\.writeFileSync\(choice\.filePath, data\)/);
+  assert.match(printer, /ipcMain\.handle\("rrr:print:page"/);
 });
 
 test("invoice PDF export replaces unsafe cloned canvases and blocks pseudo-element image resources", () => {

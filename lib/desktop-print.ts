@@ -145,14 +145,17 @@ export async function saveDocumentPdf(options: { purpose?: PrintPurpose; fileNam
   const previousTitle = document.title;
   if (options.fileName) document.title = options.fileName.replace(/\\.pdf$/i, "");
   try {
-    if (bridge?.printCurrentPage) {
-      const result = await bridge.printCurrentPage({
+    if (bridge?.saveCurrentPagePdf) {
+      const result = await bridge.saveCurrentPagePdf({
         purpose: options.purpose || "a4",
-        silent: false,
+        fileName: options.fileName,
         settings: getPrintProfile()
       });
       if (result.canceled) return;
-      if (!result.ok) throw new Error(result.error || "تعذر فتح نافذة الطباعة.");
+      if (!result.ok) throw new Error(result.error || "تعذر حفظ ملف PDF.");
+      window.dispatchEvent(new CustomEvent("ree:feedback", {
+        detail: { text: "تم حفظ ملف PDF بنجاح.", tone: "success" }
+      }));
       return;
     }
     // In the browser, isolate the POS receipt so the ERP page cannot create blank pages.

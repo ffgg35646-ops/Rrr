@@ -40,17 +40,22 @@ test("Electron queue starts with the app and exposes list, retry and remove cont
   assert.match(printer, /rrr:print:queue:remove/);
 });
 
-test("A4 print and PDF actions open the standard chooser while thermal receipts stay queued", () => {
+test("A4 printing stays separate, Windows PDF saves a file, and thermal receipts stay queued", () => {
   assert.match(printClient, /getSavedPrinterName\(purpose\)/);
   assert.match(printClient, /bridge\.printCurrentPage\(/);
   assert.match(printClient, /silent: purpose === "receipt"/);
   assert.match(printClient, /export async function saveDocumentPdf/);
   assert.match(printClient, /window\.print\(\)/);
-  assert.match(printClient.slice(printClient.indexOf("export async function saveDocumentPdf")), /bridge\?\.printCurrentPage/);
-  assert.match(printClient.slice(printClient.indexOf("export async function saveDocumentPdf")), /silent: false/);
+  const pdfExport = printClient.slice(printClient.indexOf("export async function saveDocumentPdf"));
+  assert.match(pdfExport, /bridge\?\.saveCurrentPagePdf/);
+  assert.match(pdfExport, /purpose: options\.purpose \|\| "a4"/);
+  assert.match(pdfExport, /fileName: options\.fileName/);
+  assert.match(pdfExport, /if \(result\.canceled\) return/);
+  assert.match(pdfExport, /تم حفظ ملف PDF بنجاح/);
+  assert.doesNotMatch(pdfExport, /bridge\?\.printCurrentPage/);
+  assert.doesNotMatch(pdfExport, /silent: false/);
   assert.match(printer, /if \(options\.silent === false\)/);
   assert.match(printer, /silent: false/);
-  assert.match(printClient, /window\.print\(\)/);
   assert.match(printClient, /PRINTED_DOCUMENTS_KEY/);
   assert.match(printClient, /isCopy = previousPrintCount > 0/);
   assert.match(printer, /settings\.isCopy \? "نسخة"/);
@@ -60,9 +65,6 @@ test("A4 print and PDF actions open the standard chooser while thermal receipts 
   assert.match(printSettings, /labelPrinter/);
   assert.match(printSettings, /kitchenPrinter/);
   assert.match(printClient, /const previousTitle = document\.title/);
-  assert.match(printClient, /export async function saveDocumentPdf/);
-  assert.match(printClient, /window\.print\(\)/);
-  assert.match(printClient.slice(printClient.indexOf("export async function saveDocumentPdf")), /bridge\?\.printCurrentPage/);
   assert.match(preload, /saveCurrentPagePdf: \(options\) => ipcRenderer\.invoke\("rrr:print:pdf", options \|\| \{\}\)/);
   assert.match(printer, /purpose: options\.purpose \|\| options\.settings\?\.purpose \|\| "a4"/);
   assert.match(printer, /if \(hasPrintPurpose\) await preparePageForPrinting\(event\.sender, settings\)/);
@@ -71,7 +73,6 @@ test("A4 print and PDF actions open the standard chooser while thermal receipts 
   assert.match(qzClient, /content\.classList\.remove\("barcode-print-output"\)/);
   assert.match(qzClient, /min-height:" \+ labelHeight \+ "mm/);
 });
-
 test("QZ web queue is persistent, does not switch printers, and protects signing", () => {
   assert.match(qzClient, /rrr\.qz-print-queue\.v1/);
   assert.match(qzClient, /localStorage\.setItem\(WEB_QUEUE_KEY/);
