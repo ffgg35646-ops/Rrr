@@ -50,9 +50,6 @@ jobs:
       - name: Prepare the complete offline app bundle
         run: node desktop/build-app.mjs
 
-      - name: Build Windows installer packages (32-bit and 64-bit)
-        run: npm --prefix desktop run dist
-
       - name: Build standalone Windows portable executable
         run: npm --prefix desktop run portable
 
@@ -74,15 +71,7 @@ jobs:
           if ($desktopMain -notmatch "PORTABLE_EXECUTABLE_DIR" -or $desktopMain -notmatch "RRR-Data") {
             throw "Portable data-folder configuration is missing from the desktop runtime."
           }
-          $installerX64 = Get-ChildItem -Path "desktop/release/RRR-Windows-7-Offline-x64-*-Setup.exe" -File | Select-Object -First 1
-          $installerIa32 = Get-ChildItem -Path "desktop/release/RRR-Windows-7-Offline-ia32-*-Setup.exe" -File | Select-Object -First 1
-          if (-not $installerX64 -or -not $installerIa32) {
-            throw "Both x64 and ia32 Windows 7 installer packages are required for automatic updates."
-          }
-          if ($installerX64.Length -lt 1MB -or $installerIa32.Length -lt 1MB) {
-            throw "A Windows installer package is unexpectedly small."
-          }
-          Write-Host "Portable and installed Windows packages verified. x64: $($installerX64.Name). ia32: $($installerIa32.Name). Portable: $($portable.Name)."
+          Write-Host "Windows Portable package verified: $($portable.Name)."
 
       - name: Launch portable Windows executable and smoke-test its real startup
         shell: pwsh
@@ -167,13 +156,11 @@ jobs:
           Remove-Item Env:RRR_TEST_STAGED -ErrorAction SilentlyContinue
           Remove-Item Env:RRR_TEST_TARGET -ErrorAction SilentlyContinue
 
-      - name: Upload Windows installers and portable executable
+      - name: Upload Windows portable executable
         uses: actions/upload-artifact@v4
         with:
-          name: RRR-Windows-Installers-and-Portable
-          path: |
-            desktop/release/RRR-Windows-7-Offline-*-Setup.exe
-            desktop/release-portable/*Portable*.exe
+          name: RRR-Windows-Portable
+          path: desktop/release-portable/*Portable*.exe
           if-no-files-found: error
           retention-days: 14
 
@@ -183,11 +170,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $assets = @(
-            Get-Item "desktop/release-portable/RRR-Windows-Portable.exe"
-            Get-ChildItem -Path "desktop/release/RRR-Windows-7-Offline-*-Setup.exe" -File
-          )
-          if ($assets.Count -ne 3) { throw "Expected Portable, x64 Setup, and ia32 Setup update packages; found $($assets.Count)." }
+          $assets = @(Get-Item "desktop/release-portable/RRR-Windows-Portable.exe")
+          if ($assets.Count -ne 1) { throw "Expected exactly one Windows Portable update package." }
           $checksums = @()
           foreach ($asset in $assets) {
             $hash = (Get-FileHash -LiteralPath $asset.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -197,5 +181,5 @@ jobs:
           }
           $tag = "desktop-build-${{ github.run_number }}"
           $releaseFiles = @($assets | ForEach-Object { $_.FullName }) + @($checksums | ForEach-Object { $_.FullName })
-          gh release create $tag $releaseFiles --title "تحديث Windows للسيستم - ${{ github.run_number }}" --notes "تحديث Windows لنسختي Portable وSetup بمعماريتي 32-bit و64-bit. يتم التحقق من SHA-256 قبل التحديث مع الحفاظ على البيانات المحلية."
+          gh release create $tag $releaseFiles --title "تحديث Windows للسيستم - ${{ github.run_number }}" --notes "تحديث Windows Portable. يتم التحقق من SHA-256 قبل التحديث مع الحفاظ على البيانات المحلية."
           if ($LASTEXITCODE -ne 0) { throw "Failed to publish Windows update release assets." }
