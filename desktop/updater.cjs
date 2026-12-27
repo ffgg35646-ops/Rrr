@@ -256,7 +256,7 @@ async function checkForWindowsUpdate(options = {}) {
   if (!ready) {
     const temporary = staged + ".download";
     try { fs.rmSync(temporary, { force: true }); } catch {}
-    const [downloadResult, checksumText] = await Promise.all([
+    const [, checksumText] = await Promise.all([
       requestFile(updateAsset.browser_download_url, temporary, onProgress),
       requestBuffer(checksumAsset.browser_download_url)
     ]);
