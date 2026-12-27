@@ -8281,7 +8281,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     if (page === "المستخدمين") {
       if (authSession?.localUser && !authSession.remoteStaff) {
         return userRole === "admin"
-          ? <LocalUsersScreen currentRole={userRole} roles={snapshot.systemSettings.roles.map(role => role.name)} branches={activeBranches.map(branch => ({ id: branch.id, n: branch.n }))} employees={snapshot.hrms.employees.map(employee=>({id:employee.id,code:employee.code,name:employee.name,status:employee.status,branchId:employee.branchId}))} />
+          ? <LocalUsersScreen currentRole={userRole} roles={snapshot.systemSettings.roles.map(role => ({name:role.name,pages:role.pages}))} allowedPages={allowedPages || []} branches={activeBranches.map(branch => ({ id: branch.id, n: branch.n }))} employees={snapshot.hrms.employees.map(employee=>({id:employee.id,code:employee.code,name:employee.name,status:employee.status,branchId:employee.branchId}))} />
           : <Panel title="المستخدمون"><p>إدارة المستخدمين المحليين متاحة لمدير البرنامج فقط.</p></Panel>;
       }
       return <SystemAdminScreen snapshot={snapshot} onCommit={onCommit} authToken={authSession?.token} allowedPages={allowedPages} />;
