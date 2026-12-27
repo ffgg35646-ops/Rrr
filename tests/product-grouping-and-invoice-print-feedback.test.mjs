@@ -17,3 +17,13 @@ test("invoice print and PDF failures produce visible feedback", () => {
   assert.match(screen, /تعذرت طباعة الفاتورة أو حفظها PDF/);
   assert.match(screen, /getUserFacingError\(error/);
 });
+
+test("POS browser receipt printing is isolated and uses content-sized thermal pages", () => {
+  const printer = readFileSync(new URL("../lib/desktop-print.ts", import.meta.url), "utf8");
+  const workspace = readFileSync(new URL("../components/erp-workspace.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(printer, /من فضلك حمّل نسخة Windows لتشغيل الطباعة التلقائية/);
+  assert.match(printer, /posReceiptPdfArea/);
+  assert.match(printer, /@page \\{ size: \\${paperWidthMm}mm \\${paperHeightMm}mm/);
+  assert.match(workspace, /فاتورة مبيعات/);
+  assert.match(workspace, /replace\\(\/\^\\(\\[A-Za-z0-9\\]\\+\\)-\\\\1/);
+});
