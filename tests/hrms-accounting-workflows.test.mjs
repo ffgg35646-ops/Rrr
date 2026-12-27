@@ -149,11 +149,42 @@ test("leave decisions cannot be changed after approval or rejection, and a paid 
 
 test("HRMS forms only require fields essential to each workflow", () => {
   const screen = readFileSync(new URL("../components/hrms-screen.tsx", import.meta.url), "utf8");
-  assert.match(screen, /requiredFields:Record<string,string\[\]>=\{employees:\["name"\],applicants:\["name"\],shifts:\["name","start","end"\],leaves:\["type","from","days"\],loans:\["amount","installments"\]\}/);
+  assert.match(screen, /requiredFields:Record<string,string\[\]>=\{employees:\["name"\],applicants:\["name"\],shifts:\["name","start","end"\],leaves:\["type","from","days"\],loans:\["amount","installments"\],rewards:\["kind","amount"\]\}/);
   assert.match(screen, /required=\{required\}/);
   assert.match(screen, /required=\{!isEmployee\}/);
   assert.match(screen, /يمكن استكمال باقي بياناته لاحقًا/);
   assert.match(screen, /else delete record\.score/);
+});
+
+
+test("reward and penalty forms require a canonical kind and positive amount, then feed payroll correctly", () => {
+  const state = setup();
+  state.hrms.payroll = [];
+  const withReward = applyShopOperation(state, op("reward-create", "hrms.save", {
+    kind: "rewards", record: { id: "reward-1", employeeId: "employee-1", kind: "مكافأة", amount: "125", date: "2026-12-12" }
+  }));
+  const withPenalty = applyShopOperation(withReward, op("penalty-create", "hrms.save", {
+    kind: "rewards", record: { id: "penalty-1", employeeId: "employee-1", kind: "جزاء", amount: "25", date: "2026-12-13" }
+  }));
+  assert.equal(withPenalty.hrms.rewards.find(row => row.id === "reward-1").amount, 125);
+  assert.equal(withPenalty.hrms.rewards.find(row => row.id === "penalty-1").amount, 25);
+  assert.throws(() => applyShopOperation(state, op("reward-invalid-kind", "hrms.save", {
+    kind: "rewards", record: { id: "reward-invalid-kind", employeeId: "employee-1", kind: "حافز حضور", amount: 125 }
+  })), /حدد نوع الجزاء أو المكافأة/);
+  assert.throws(() => applyShopOperation(state, op("reward-invalid-amount", "hrms.save", {
+    kind: "rewards", record: { id: "reward-invalid-amount", employeeId: "employee-1", kind: "مكافأة", amount: 0 }
+  })), /مبلغًا صحيحًا أكبر من صفر/);
+
+  const payroll = applyShopOperation(withPenalty, op("reward-payroll-run", "hrms.payroll.run", {
+    runName: "مسير اختبار المكافآت", month: "2026-12", dueDate: "2026-12-31",
+    employeeIds: ["employee-1"], criteria: "عام", branch: "*", department: "*"
+  }));
+  const payslip = payroll.hrms.payroll.find(row => row.runId === "reward-payroll-run");
+  assert.equal(payslip.gross, 925);
+  assert.equal(payslip.deductions, 25);
+  assert.equal(payslip.net, 900);
+  assert.equal(payroll.hrms.rewards.find(row => row.id === "reward-1").payrollId, payslip.id);
+  assert.equal(payroll.hrms.rewards.find(row => row.id === "penalty-1").payrollId, payslip.id);
 });
 
 test("linked online administrators keep the same privileged HRMS access on Windows while unlinked local users do not inherit it", () => {
