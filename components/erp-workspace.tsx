@@ -70,7 +70,10 @@ function configuredInvoiceCode(snapshot: ShopSnapshot, kind: "sale" | "purchase"
     ? raw as Record<string, unknown>
     : {};
   const configuredPrefix = String(coding.prefix || "INV").trim().replace(/[^A-Za-z0-9_-]/g, "").slice(0, 16) || "INV";
-  const prefix = configuredPrefix.replace(/^([A-Za-z0-9]+)(?:[-_]\\1)+$/i, "$1") || "INV";
+  const prefixParts = configuredPrefix.split(/[-_]/);
+  const prefix = prefixParts.length === 2 && prefixParts[0].toLowerCase() === prefixParts[1].toLowerCase()
+    ? prefixParts[0]
+    : configuredPrefix;
   const length = Math.min(10, Math.max(1, Math.trunc(Number(coding.length) || 6)));
   const separator = ["-", "/", "_"].includes(String(coding.separator || "-")) ? String(coding.separator || "-") : "-";
   const branch = snapshot.branches.find((entry) => entry.id === branchId) ||
@@ -2978,7 +2981,11 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       }
     };
     const receipt = receiptDraft?.id === receiptId ? receiptDraft : snapshot.docs.find((x) => x.id === receiptId);
-    const receiptCode = String(receipt?.code || receipt?.id.slice(0, 12) || "").replace(/^([A-Za-z0-9]+)-\\1(?=-)/i, "$1");
+    const rawReceiptCode = String(receipt?.code || receipt?.id.slice(0, 12) || "");
+    const receiptCodeParts = rawReceiptCode.split("-");
+    const receiptCode = receiptCodeParts.length > 2 && receiptCodeParts[0].toUpperCase() === receiptCodeParts[1].toUpperCase()
+      ? receiptCodeParts.slice(1).join("-")
+      : rawReceiptCode;
     const receiptJournal = receipt ? snapshot.journalEntries.find((entry) => entry.id === "invoice-journal:" + receipt.id) : undefined;
     const posInvoiceTemplate = snapshot.systemSettings.invoiceTemplates.find((template) => template.id === String(posSettings.templateId || ""));
     useEffect(() => {
