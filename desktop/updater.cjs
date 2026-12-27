@@ -48,6 +48,60 @@ function requestBuffer(address, redirects = 0) {
   });
 }
 
+function requestFile(address, destination, onProgress, redirects = 0) {
+  return new Promise((resolve, reject) => {
+    let target;
+    try { target = new URL(address); } catch { reject(new Error("رابط التحديث غير صالح.")); return; }
+    if (target.protocol !== "https:") { reject(new Error("تم رفض اتصال تحديث غير آمن.")); return; }
+    if (redirects > 5) { reject(new Error("تجاوز رابط التحديث عدد التحويلات المسموح.")); return; }
+    const request = https.get(target, {
+      headers: { "User-Agent": USER_AGENT, "Accept": "application/octet-stream" },
+      timeout: 30000
+    }, (response) => {
+      if ([301, 302, 303, 307, 308].includes(response.statusCode)) {
+        const location = response.headers.location;
+        response.resume();
+        if (!location) return reject(new Error("خادم التحديث أعاد رابط تحويل غير صالح."));
+        return resolve(requestFile(new URL(location, target).toString(), destination, onProgress, redirects + 1));
+      }
+      if (response.statusCode !== 200) {
+        response.resume();
+        return reject(new Error("خادم التحديث أعاد الحالة " + response.statusCode + "."));
+      }
+      const totalBytes = Number(response.headers["content-length"]) || 0;
+      let downloadedBytes = 0;
+      const output = fs.createWriteStream(destination);
+      const fail = (error) => {
+        output.destroy();
+        try { fs.rmSync(destination, { force: true }); } catch {}
+        reject(error);
+      };
+      response.on("data", (chunk) => {
+        downloadedBytes += chunk.length;
+        if (typeof onProgress === "function") {
+          try {
+            onProgress({
+              phase: "downloading",
+              downloadedBytes,
+              totalBytes,
+              percent: totalBytes > 0 ? Math.min(99, Math.floor(downloadedBytes / totalBytes * 100)) : null
+            });
+          } catch {}
+        }
+      });
+      response.on("error", fail);
+      output.on("error", fail);
+      output.on("finish", () => output.close(() => resolve({ downloadedBytes, totalBytes })));
+      response.pipe(output);
+    });
+    request.on("timeout", () => request.destroy(new Error("انتهت مهلة الاتصال بخادم التحديث.")));
+    request.on("error", (error) => {
+      try { fs.rmSync(destination, { force: true }); } catch {}
+      reject(error);
+    });
+  });
+}
+
 function parseChecksum(value) {
   const match = String(value || "").trim().match(/^([a-f0-9]{64})\s+/i);
   if (!match) throw new Error("ملف التحقق من التحديث غير صالح.");
@@ -159,6 +213,8 @@ async function checkForWindowsUpdate(options = {}) {
     return { supported: false, reason: "not-packaged-windows" };
   }
 
+  const onProgress = typeof options.onProgress === "function" ? options.onProgress : null;
+  if (onProgress) onProgress({ phase: "checking", percent: 0 });
   const current = (() => {
     try { return JSON.parse(fs.readFileSync(path.join(__dirname, "build-info.json"), "utf8")); }
     catch { return { releaseTag: "" }; }
@@ -198,14 +254,17 @@ async function checkForWindowsUpdate(options = {}) {
   } catch {}
 
   if (!ready) {
-    const [binary, checksumText] = await Promise.all([
-      requestBuffer(updateAsset.browser_download_url),
+    const temporary = staged + ".download";
+    try { fs.rmSync(temporary, { force: true }); } catch {}
+    const [downloadResult, checksumText] = await Promise.all([
+      requestFile(updateAsset.browser_download_url, temporary, onProgress),
       requestBuffer(checksumAsset.browser_download_url)
     ]);
     const expected = parseChecksum(checksumText.toString("utf8"));
-    if (sha256(binary) !== expected) throw new Error("تم رفض التحديث: فشل التحقق من سلامة الملف (SHA-256).");
-    const temporary = staged + ".download";
-    fs.writeFileSync(temporary, binary);
+    if (sha256(fs.readFileSync(temporary)) !== expected) {
+      try { fs.rmSync(temporary, { force: true }); } catch {}
+      throw new Error("تم رفض التحديث: فشل التحقق من سلامة الملف (SHA-256).");
+    }
     try { fs.rmSync(staged, { force: true }); } catch {}
     fs.renameSync(temporary, staged);
     fs.writeFileSync(metadataPath, JSON.stringify({
@@ -219,6 +278,7 @@ async function checkForWindowsUpdate(options = {}) {
   // Keep the verified package staged silently. The normal close/quit path applies it,
   // so downloading never interrupts the user's work with a modal dialog.
   pendingWindowsUpdate = { staged, executable, isPortable, releaseTag: release.tag_name };
+  if (onProgress) onProgress({ phase: "complete", downloadedBytes: fs.statSync(staged).size, totalBytes: fs.statSync(staged).size, percent: 100 });
   return {
     supported: true,
     updateAvailable: true,
@@ -249,7 +309,12 @@ function hasPendingWindowsUpdate() {
   return Boolean(pendingWindowsUpdate);
 }
 
+function getPendingWindowsUpdateStatus() {
+  if (!pendingWindowsUpdate) return { pendingRestart: false };
+  return { pendingRestart: true, releaseTag: pendingWindowsUpdate.releaseTag, isPortable: pendingWindowsUpdate.isPortable };
+}
+
 module.exports = {
-  checkForWindowsUpdate, applyPendingWindowsUpdate, hasPendingWindowsUpdate,
-  parseChecksum, sha256, schedulePortableReplacement
+  checkForWindowsUpdate, applyPendingWindowsUpdate, hasPendingWindowsUpdate, getPendingWindowsUpdateStatus,
+  parseChecksum, sha256, schedulePortableReplacement, requestFile
 };
