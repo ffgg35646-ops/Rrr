@@ -204,3 +204,46 @@ export async function saveVoucherDocumentPdf(
     style.remove();
   }
 }
+
+export type HRMSPrintTarget = "reports" | "contract" | "payroll-run";
+
+/** Isolate HRMS content from the surrounding page and modal controls before PDF export. */
+export async function saveHRMSDocumentPdf(target: HRMSPrintTarget, options: { fileName?: string } = {}): Promise<void> {
+  const selectors: Record<HRMSPrintTarget, string> = {
+    reports: ".hrms-report-print-area",
+    contract: ".hrms-contract-print-document",
+    "payroll-run": ".hrms-payroll-run-print-document"
+  };
+  const selector = selectors[target];
+  const element = document.querySelector<HTMLElement>(selector);
+  if (!element || !element.textContent?.trim()) {
+    window.dispatchEvent(new CustomEvent("ree:feedback", { detail: { text: "تعذر العثور على بيانات الموارد البشرية المطلوب تصديرها.", tone: "error" } }));
+    return;
+  }
+  document.getElementById("rrr-hrms-print-target")?.remove();
+  const style = document.createElement("style");
+  style.id = "rrr-hrms-print-target";
+  const payrollColumns = target === "payroll-run" ? `
+    ${selector} > .erp-form-grid { display:none !important; }
+    ${selector} .erp-table th:first-child, ${selector} .erp-table td:first-child,
+    ${selector} .erp-table th:last-child, ${selector} .erp-table td:last-child { display:none !important; }
+  ` : "";
+  style.textContent = `
+    @media print {
+      @page { size:A4; margin:10mm; }
+      html, body { width:100% !important; min-height:0 !important; margin:0 !important; padding:0 !important; background:#fff !important; }
+      body * { visibility:hidden !important; }
+      ${selector}, ${selector} * { visibility:visible !important; }
+      ${selector} { display:block !important; position:absolute !important; inset:0 auto auto 0 !important; z-index:2147483647 !important; box-sizing:border-box !important; width:100% !important; max-width:none !important; min-height:0 !important; margin:0 !important; padding:10mm !important; overflow:visible !important; border:0 !important; border-radius:0 !important; box-shadow:none !important; background:#fff !important; color:#111 !important; direction:rtl !important; print-color-adjust:exact !important; -webkit-print-color-adjust:exact !important; }
+      ${selector} .erp-modal-heading > button, ${selector} .erp-actions, ${selector} .erp-form-actions, ${selector} .hrms-print-exclude { display:none !important; }
+      ${selector} .erp-table-wrap { overflow:visible !important; }
+      ${selector} .erp-table { width:100% !important; min-width:0 !important; border-collapse:collapse !important; }
+      ${selector} .erp-table th, ${selector} .erp-table td { color:#111 !important; background:#fff !important; border:1px solid #ddd !important; white-space:normal !important; }
+      ${selector} .erp-summary { background:#fff !important; color:#111 !important; border:1px solid #ddd !important; box-shadow:none !important; }
+      ${payrollColumns}
+    }
+  `;
+  document.head.appendChild(style);
+  try { await saveDocumentPdf({ purpose:"a4", fileName:options.fileName }); }
+  finally { style.remove(); }
+}

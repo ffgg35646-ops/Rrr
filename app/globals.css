@@ -4370,3 +4370,7 @@ button.primary, button.secondary, .sync-button {
   .barcode-field-row { grid-template-columns:minmax(0,1fr) 62px 78px 32px; gap:5px; }
   .erp-report-groups { grid-template-columns:minmax(0,1fr); }
 }
+
+/* HRMS weekday selector: compact cells and checkboxes. */
+.hrms-workspace .hrms-weekday-options > label { min-height:30px; }
+.hrms-workspace .hrms-weekday-options input[type="checkbox"] { width:14px !important; height:14px !important; min-width:14px !important; min-height:14px !important; margin:0 !important; padding:0 !important; flex:0 0 14px !important; accent-color:#65449d; }
