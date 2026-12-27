@@ -10,7 +10,7 @@ type PrinterInfo = {
 type DesktopPrintBridge = {
   offlineOnly?: boolean;
   getPrinters?: () => Promise<PrinterInfo[]>;
-  printCurrentPage?: (options?: { printerName?: string; silent?: boolean; purpose?: PrintPurpose; settings?: PrintProfile }) => Promise<{ ok: boolean; error?: string; printerName?: string; queued?: boolean; jobId?: string }>;
+  printCurrentPage?: (options?: { printerName?: string; silent?: boolean; purpose?: PrintPurpose; settings?: PrintProfile }) => Promise<{ ok: boolean; canceled?: boolean; error?: string; printerName?: string; queued?: boolean; jobId?: string }>;
   getPrintQueue?: () => Promise<{ pending: Array<{id:string;printerName:string;purpose:string;queuedAt:string;attempts:number;lastError:string}>; recent: Array<Record<string,unknown>> }>;
   retryPrintJob?: (jobId: string) => Promise<{ok:boolean;error?:string}>;
   removePrintJob?: (jobId: string) => Promise<{ok:boolean;error?:string}>;
@@ -92,7 +92,6 @@ export async function printDocument(purpose: PrintPurpose = "a4", options: { doc
     ? await QRCode.toDataURL(String(profile.qrFooterContent).slice(0, 1500), { width: 180, margin: 1, errorCorrectionLevel: "M" }).catch(() => "")
     : "";
   const printSettings = { ...profile, qrDataUrl, isCopy };
-  if (!bridge?.printCurrentPage) return;
   const receiptElement = purpose === "receipt" ? document.querySelector<HTMLElement>("#posReceiptPdfArea") : null;
   let receiptPrintStyle: HTMLStyleElement | undefined;
   if (receiptElement) {
@@ -115,9 +114,14 @@ export async function printDocument(purpose: PrintPurpose = "a4", options: { doc
     document.head.appendChild(receiptPrintStyle);
   }
   try {
+    if (!bridge?.printCurrentPage) {
+      window.print();
+      return;
+    }
     const result = await bridge.printCurrentPage({
       printerName: getSavedPrinterName(purpose),
-      silent: true,
+      // Preserve direct thermal receipt output; A4 documents use the standard chooser.
+      silent: purpose === "receipt",
       purpose,
       settings: printSettings
     });
@@ -141,16 +145,14 @@ export async function saveDocumentPdf(options: { purpose?: PrintPurpose; fileNam
   const previousTitle = document.title;
   if (options.fileName) document.title = options.fileName.replace(/\\.pdf$/i, "");
   try {
-    if (bridge?.saveCurrentPagePdf) {
-      const result = await bridge.saveCurrentPagePdf({
+    if (bridge?.printCurrentPage) {
+      const result = await bridge.printCurrentPage({
         purpose: options.purpose || "a4",
-        fileName: options.fileName
+        silent: false,
+        settings: getPrintProfile()
       });
       if (result.canceled) return;
-      if (!result.ok) throw new Error(result.error || "تعذر حفظ ملف PDF.");
-      window.dispatchEvent(new CustomEvent("ree:feedback", {
-        detail: { text: "تم حفظ ملف PDF بنجاح." + (result.filePath ? " " + result.filePath : ""), tone: "success" }
-      }));
+      if (!result.ok) throw new Error(result.error || "تعذر فتح نافذة الطباعة.");
       return;
     }
     // In the browser, isolate the POS receipt so the ERP page cannot create blank pages.

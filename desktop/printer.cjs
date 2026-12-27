@@ -570,6 +570,22 @@ ipcMain.handle("rrr:print:page", async (event, options = {}) => {
     const settings = queueSafeSettings({ ...(options.settings || {}), purpose: options.purpose || options.settings?.purpose || "a4" });
     const printerName = String(options.printerName || "");
     await preparePageForPrinting(event.sender, settings);
+    if (options.silent === false) {
+      try {
+        const printed = await printWithTimeout(event.sender, {
+          silent: false,
+          printBackground: true,
+          margins: { marginType: "none" }
+        }, 120000);
+        if (!printed.ok && /cancel/i.test(String(printed.error || ""))) {
+          return { ok: true, canceled: true };
+        }
+        if (!printed.ok) return printed;
+        return { ok: true, printerName: "", queued: false };
+      } finally {
+        await removePrintProfile(event.sender);
+      }
+    }
     let pdfBytes;
     try {
       pdfBytes = await event.sender.printToPDF({ printBackground: true, preferCSSPageSize: true, marginsType: 1 });
