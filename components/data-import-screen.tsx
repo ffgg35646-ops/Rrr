@@ -81,7 +81,10 @@ export default function DataImportScreen({ snapshot, onCommit }: Props) {
       return;
     }
     try {
-      const rows = parseCsv(await file.text());
+      const csvText = typeof file.text === "function"
+        ? await file.text()
+        : await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||""));reader.onerror=()=>reject(new Error("تعذر قراءة ملف CSV من الجهاز."));reader.readAsText(file,"UTF-8");});
+      const rows = parseCsv(csvText);
       if (rows.length < 2) throw new Error("الملف فارغ أو لا يحتوي على صفوف بيانات.");
       if (rows.length - 1 > 500) throw new Error("الاستيراد يدعم 500 سجل كحد أقصى في الدفعة الواحدة.");
       const headers = rows[0].map(headerKey);
@@ -221,7 +224,10 @@ export default function DataImportScreen({ snapshot, onCommit }: Props) {
     const link = document.createElement("a");
     link.href = url;
     link.download = "RRR-" + (kind === "items" ? "items" : kind === "customers" ? "customers" : "suppliers") + "-" + new Date().toISOString().slice(0, 10) + ".csv";
-    document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url);
+    document.body.appendChild(link); link.click(); link.remove();
+    // Chromium/Electron dispatches the download asynchronously; revoking immediately
+    // can cancel it before the Windows save/download handler receives the blob.
+    window.setTimeout(() => URL.revokeObjectURL(url), 30000);
     setMessage("تم تصدير " + exportRows.length + " سجل من البيانات المحفوظة.");
   };
 
@@ -248,7 +254,7 @@ export default function DataImportScreen({ snapshot, onCommit }: Props) {
       </div>
       {tab==="import"?<>
         <label style={{display:"grid",gap:6,fontSize:12,fontWeight:700,color:"#544762"}}>ملف CSV
-          <input type="file" accept=".csv,text/csv" onChange={(event)=>void chooseFile(event.target.files?.[0])} style={{padding:9,border:"1px solid #ddd5e8",borderRadius:9,background:"#fff"}}/>
+          <input type="file" accept=".csv" onChange={(event)=>void chooseFile(event.target.files?.[0])} style={{padding:9,border:"1px solid #ddd5e8",borderRadius:9,background:"#fff"}}/>
         </label>
         <div style={{background:"#f5f1fa",border:"1px solid #e9e1f2",borderRadius:9,padding:12,lineHeight:1.8,fontSize:12}}>
           <b>الأعمدة المدعومة:</b><div dir="ltr" style={{textAlign:"left",color:"#684d8a",marginTop:4}}>{kind==="items"?"code, name, barcode, category, unit, cost, price, min, stock":"name, phone, email, code, balance"}</div>
