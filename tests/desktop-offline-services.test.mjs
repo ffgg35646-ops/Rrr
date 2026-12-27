@@ -87,6 +87,7 @@ test("backup screen exposes the running version and a manual update action while
   const main = read("desktop/main.cjs");
   const preload = read("desktop/preload.cjs");
   const updater = read("desktop/updater.cjs");
+  const portableHelper = updater.slice(updater.indexOf("function schedulePortableReplacement"), updater.indexOf("function scheduleInstalledSetupUpdate"));
   assert.match(screen, /currentVersion/);
   assert.match(screen, /Update/);
   assert.match(screen, /checkForUpdate/);
