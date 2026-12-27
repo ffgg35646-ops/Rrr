@@ -3198,7 +3198,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       try { savedPrintProfile = JSON.parse(window.localStorage.getItem("rrr.print-profile.v1") || "{}"); } catch {}
       const previewBeforePrint = savedPrintProfile.preview === true;
       const shouldShowReceipt = posSettings.showInvoiceAfterCreate === true || previewBeforePrint;
-      const shouldPrintReceipt = posSettings.printAfterCreate !== false && savedPrintProfile.autoPrint !== false;
+      const shouldPrintReceipt = true;
       // Receipt preview and automatic printing are independent preferences.
       setReceiptId(shouldShowReceipt ? invoice.id : "");
       setReceiptPreviewOpen(shouldShowReceipt);
