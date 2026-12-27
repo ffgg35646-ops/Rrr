@@ -3004,7 +3004,15 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const posInvoiceTemplate = snapshot.systemSettings.invoiceTemplates.find((template) => template.id === String(posSettings.templateId || ""));
     useEffect(() => {
       if (!pendingPrint || !receipt) return;
-      const handle = window.setTimeout(() => { void printDocument("receipt", { documentId: receipt.id }); setPendingPrint(false); }, 180);
+      const handle = window.setTimeout(() => {
+        void (async () => {
+          try {
+            await printDocument("receipt", { documentId: receipt.id, silent: false });
+          } finally {
+            setPendingPrint(false);
+          }
+        })();
+      }, 180);
       return () => window.clearTimeout(handle);
     }, [pendingPrint, receipt?.id]);
     const receiptBranch = receipt ? snapshot.branches.find((entry) => entry.id === receipt.branchId) : undefined;
@@ -3200,10 +3208,10 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       const shouldShowReceipt = posSettings.showInvoiceAfterCreate === true || previewBeforePrint;
       const shouldPrintReceipt = true;
       // Preview remains configurable; payment confirmation always opens the print chooser.
-      setReceiptId(shouldShowReceipt ? invoice.id : "");
+      // Mount the receipt before opening the native print dialog, even when preview is disabled.
+      setReceiptId(invoice.id);
       setReceiptPreviewOpen(shouldShowReceipt);
-      setPendingPrint(false);
-      if (shouldPrintReceipt) window.setTimeout(() => { void printDocument("receipt", { documentId: invoice.id, silent: false }); }, 180);
+      setPendingPrint(shouldPrintReceipt);
       setCarts((old) => old.map((x, i) => i === at ? blank() : x));
       setPayOpen(false);
       feedback("تم تسجيل فاتورة البيع وتحديث المخزون والحسابات.");
@@ -3436,7 +3444,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           <div className="pos-grid"><Action kind="danger" onClick={() => void doReturn()}>تأكيد المرتجع</Action><Action kind="secondary" onClick={() => setReturnId("")}>إلغاء</Action></div>
         </div></div>;
       })()}
-      {receipt && receiptPreviewOpen && <div className="pos-modal pos-receipt-modal">
+      {receipt && (receiptPreviewOpen || pendingPrint) && <div className="pos-modal pos-receipt-modal">
         <section className="pos-dialog pos-receipt-dialog" role="dialog" aria-modal="true" aria-label="معاينة فاتورة البيع">
           <header className="pos-receipt-toolbar">
             <b>معاينة الفاتورة وتصدير PDF</b>

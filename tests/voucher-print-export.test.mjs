@@ -25,3 +25,12 @@ test("customer, supplier, and general expense vouchers use the isolated print ta
   assert.match(workspace, /saveVoucherDocumentPdf\("supplier-voucher"\)/);
   assert.match(workspace, /saveVoucherDocumentPdf\("expense-voucher"\)/);
 });
+
+
+test("POS confirmation mounts the receipt before opening the native print dialog", () => {
+  const workspace = readFileSync(new URL("../components/erp-workspace.tsx", import.meta.url), "utf8");
+  assert.match(workspace, /setReceiptId\(invoice\.id\)/);
+  assert.match(workspace, /receiptPreviewOpen \|\| pendingPrint/);
+  assert.match(workspace, /await printDocument\("receipt", \{ documentId: receipt\.id, silent: false \}\)/);
+  assert.match(workspace, /setPendingPrint\(shouldPrintReceipt\)/);
+});
