@@ -7840,6 +7840,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const adjustmentKeys = lines.map((line) => String(line.itemId) + "::" + String(line.variantId || ""));
       if (new Set(adjustmentKeys).size !== adjustmentKeys.length) throw new Error("يوجد صنف مكرر في قائمة التسوية.");
       if (mode === "opening" && state.openedBranches.includes(branchId)) throw new Error("تم تسجيل مخزون أول المدة لهذا الفرع من قبل.");
+      const movementDescriptions: string[] = [];
       lines.forEach((line) => {
         const item = findItem(state, line.itemId);
         if (item.kind === "service") throw new Error("الخدمات لا تدخل في التسويات المخزنية.");
@@ -7860,12 +7861,16 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           difference = -quantity;
         } else throw new Error("نوع تسوية المخزون غير صحيح.");
         if (variant) item.stock[branchId] = item.variants!.reduce((sum, entry) => sum + Number(entry.stock[branchId] || 0), 0);
+        const balanceAfter = Number((variant ? variant.stock : item.stock)[branchId] || 0);
+        const itemLabel = item.n + (variant ? " · " + variant.color + " · " + variant.size : "");
+        const movementLabel = difference < 0 ? "خصم " + Math.abs(difference) : difference > 0 ? "إضافة " + difference : "دون تغيير";
+        movementDescriptions.push(itemLabel + " — " + movementLabel + " — الرصيد المتبقي " + balanceAfter);
         const detail = String(payload.note || "") + (variant ? " · " + variant.color + " · " + variant.size : "");
         addStockMovement(state, operation, item, branchId, difference, mode === "waste" ? "التوالف والهالك" : mode === "opening" ? "مخزون أول المدة" : "تسوية سريعة", detail);
       });
       if (mode === "opening") state.openedBranches.push(branchId);
       const branch = state.branches.find((x) => x.id === branchId);
-      state.moves.unshift({ id: operation.id, name: mode === "opening" ? "مخزون أول المدة" : mode === "set" ? "تسوية سريعة" : "التوالف والهالك", text: String(payload.note || lines.length + " صنف") + " · " + (branch?.n || ""), date: today() });
+      state.moves.unshift({ id: operation.id, name: mode === "opening" ? "مخزون أول المدة" : mode === "set" ? "تسوية سريعة" : "التوالف والهالك", text: movementDescriptions.join(" | ") + " · " + (branch?.n || ""), date: today() });
       addTransaction(state, operation, mode === "waste" ? "توالف وهالك" : "تسوية مخزون", String(payload.note || ""), 0, totalOf(lines, (x) => x.quantity));
       break;
     }
