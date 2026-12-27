@@ -3,7 +3,7 @@
 import SystemAdminScreen from "@/components/system-admin-screen";
 import ErpModal from "@/components/erp-modal";
 import { getUserFacingError } from "@/lib/user-facing-error";
-import { getPrintProfile, printDocument, saveDocumentPdf, saveVoucherDocumentPdf, setPrintAuthToken } from "@/lib/desktop-print";
+import { getPrintProfile, printDocument, printVoucherDocument, saveDocumentPdf, saveVoucherDocumentPdf, setPrintAuthToken } from "@/lib/desktop-print";
 import { parseScaleBarcode } from "@/lib/barcode";
 import CommerceOperationsScreen from "@/components/clothing-commerce-screen";
 import ManagementWorkspaces from "@/components/management-workspaces-screen";
@@ -692,7 +692,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           <CustomFieldsEditor fields={customPartyFields.filter((field) => field.entity === "المنتجات")} value={form.customData || {}} onChange={(value) => set("customData", value)} />
           {canViewPurchaseCost&&<Field label="سعر الشراء"><TextInput type="number" min="0" step="0.01" value={form.cost} onChange={(e) => set("cost", Number(e.target.value))} /></Field>}
           <Field label="سعر البيع"><TextInput type="number" min="0" step="0.01" value={form.price} onChange={(e) => set("price", Number(e.target.value))} /></Field>
-          {canViewPurchaseCost&&<Field label="هامش الربح %"><TextInput type="number" min="0" step="0.01" value={Number(form.cost) > 0 ? (((Number(form.price) - Number(form.cost)) / Number(form.cost)) * 100).toFixed(2) : "0"} onChange={(event) => { const margin = Number(event.target.value); if (Number.isFinite(margin) && margin >= 0) set("price", Math.round(Number(form.cost) * (1 + margin / 100) * 100) / 100); }} disabled={Number(form.cost) <= 0} /></Field>}
+          {canViewPurchaseCost&&<Field label="هامش الربح %"><TextInput type="number" min="-100" step="0.01" value={Number(form.cost) > 0 ? (((Number(form.price) - Number(form.cost)) / Number(form.cost)) * 100).toFixed(2) : "0"} onChange={(event) => { const margin = Number(event.target.value); if (Number.isFinite(margin) && margin >= -100) set("price", Math.round(Number(form.cost) * (1 + margin / 100) * 100) / 100); }} disabled={Number(form.cost) <= 0} /></Field>}
           <Field label="أقل سعر بيع"><TextInput type="number" min="0" step="0.01" value={form.minimumSalePrice || 0} onChange={(e) => set("minimumSalePrice", Number(e.target.value))} /></Field>
           <Field label="حد الطلب"><TextInput type="number" min="0" value={form.min} onChange={(e) => set("min", Number(e.target.value))} /></Field>
           {form.kind === "composite" && <section className="erp-panel" style={{gridColumn:"1 / -1"}}><div className="erp-page-title"><div><h3>مكونات المنتج المجمع</h3><small>حدد كمية كل مكوّن اللازمة لإنتاج وحدة واحدة من المنتج المجمع.</small></div><Action type="button" onClick={addComponent}>＋ إضافة مكوّن</Action></div>{components.map((component,index)=>{const part=snapshot.items.find((item)=>item.id===component.itemId);const partVariants=part?.variants?.filter((variant)=>!variant.off)||[];return <div className="erp-form-grid" key={index}><Field label="المكوّن"><SelectInput value={component.itemId} onChange={(event)=>set("components",components.map((row,at)=>at===index?{...row,itemId:event.target.value,variantId:undefined}:row))}><option value="">اختر مكوّنًا</option>{componentCandidates.map((item)=><option key={item.id} value={item.id}>{item.code} · {item.n}</option>)}</SelectInput></Field>{partVariants.length>0&&<Field label="المقاس / اللون"><SelectInput value={component.variantId||""} onChange={(event)=>updateComponent(index,"variantId",event.target.value)}><option value="">اختر المتغير</option>{partVariants.map((variant)=><option key={variant.id} value={variant.id}>{variant.color} · {variant.size} · {variant.model||""}</option>)}</SelectInput></Field>}<Field label="الكمية لكل وحدة"><TextInput type="number" min="0.001" step="0.001" value={component.quantity} onChange={(event)=>updateComponent(index,"quantity",Number(event.target.value))}/></Field><Action type="button" kind="danger" onClick={()=>set("components",components.filter((_,at)=>at!==index))}>حذف المكوّن</Action></div>;})}{!components.length&&<p className="erp-muted">لم تتم إضافة مكونات بعد.</p>}</section>}
@@ -2645,7 +2645,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         <div className="payment-summary-cards">
           <div className="payment-summary-grid payment-summary-grid--top">
             <article><small>العميل</small><b className="payment-value-link">{voucherPartyName(voucher)}</b></article>
-            <article><small>المستند</small><div className="payment-document-actions"><button type="button" onClick={() => void saveVoucherDocumentPdf("payment-voucher")}>طباعة</button><button type="button" onClick={() => void saveVoucherDocumentPdf("payment-voucher")}>PDF</button><button type="button" onClick={() => void shareVoucher(voucher)}>مشاركة</button></div></article>
+            <article><small>المستند</small><div className="payment-document-actions"><button type="button" onClick={() => void printVoucherDocument("payment-voucher")}>طباعة</button><button type="button" onClick={() => void saveVoucherDocumentPdf("payment-voucher")}>PDF</button><button type="button" onClick={() => void shareVoucher(voucher)}>مشاركة</button></div></article>
             <article><small>الحالة</small><b className={reversed ? "payment-value-danger" : "payment-value-green"}>{voucherStatus(voucher)}</b></article>
             <article><small>سند القبض</small><b className="payment-value-link">{voucherNumber(voucher)}</b></article>
           </div>
@@ -3198,12 +3198,12 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       try { savedPrintProfile = JSON.parse(window.localStorage.getItem("rrr.print-profile.v1") || "{}"); } catch {}
       const previewBeforePrint = savedPrintProfile.preview === true;
       const shouldShowReceipt = posSettings.showInvoiceAfterCreate === true || previewBeforePrint;
-      const shouldPrintReceipt = posSettings.printAfterCreate !== false && savedPrintProfile.autoPrint !== false;
-      // Receipt preview and automatic printing are independent preferences.
+      const shouldPrintReceipt = true;
+      // Preview remains configurable; payment confirmation always opens the print chooser.
       setReceiptId(shouldShowReceipt ? invoice.id : "");
       setReceiptPreviewOpen(shouldShowReceipt);
       setPendingPrint(false);
-      if (shouldPrintReceipt) window.setTimeout(() => { void printDocument("receipt", { documentId: invoice.id }); }, 180);
+      if (shouldPrintReceipt) window.setTimeout(() => { void printDocument("receipt", { documentId: invoice.id, silent: false }); }, 180);
       setCarts((old) => old.map((x, i) => i === at ? blank() : x));
       setPayOpen(false);
       feedback("تم تسجيل فاتورة البيع وتحديث المخزون والحسابات.");
