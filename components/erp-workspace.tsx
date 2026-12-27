@@ -3200,10 +3200,10 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       const shouldShowReceipt = posSettings.showInvoiceAfterCreate === true || previewBeforePrint;
       const shouldPrintReceipt = posSettings.printAfterCreate !== false && savedPrintProfile.autoPrint !== false;
       // Receipt preview and automatic printing are independent preferences.
-      // Keep the receipt data available for printing even when its preview is hidden.
-      setReceiptId(shouldShowReceipt || shouldPrintReceipt ? invoice.id : "");
+      setReceiptId(shouldShowReceipt ? invoice.id : "");
       setReceiptPreviewOpen(shouldShowReceipt);
-      setPendingPrint(shouldPrintReceipt);
+      setPendingPrint(false);
+      if (shouldPrintReceipt) window.setTimeout(() => { void printDocument("receipt", { documentId: invoice.id }); }, 180);
       setCarts((old) => old.map((x, i) => i === at ? blank() : x));
       setPayOpen(false);
       feedback("تم تسجيل فاتورة البيع وتحديث المخزون والحسابات.");
