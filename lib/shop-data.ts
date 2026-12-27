@@ -7937,6 +7937,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const countId = "stock-count:" + branchId + ":" + session.openedAt;
       let increaseValue = 0;
       let decreaseValue = 0;
+      const increaseDescriptions: string[] = [];
+      const decreaseDescriptions: string[] = [];
       const countDescription = (session.description || "جرد مخزني") + " · " + (session.time || String(session.openedAt).slice(11, 16));
       entries.forEach(([key, rawCounted]) => {
         const [itemId, variantId] = key.split("::");
@@ -7957,8 +7959,15 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         } else item.stock[branchId] = nextStock;
         const unitCost = Number(variant?.cost ?? item.cost) || 0;
         const differenceValue = Math.round(Math.abs(difference) * unitCost * 100) / 100;
-        if (difference > 0) increaseValue += differenceValue;
-        if (difference < 0) decreaseValue += differenceValue;
+        const itemLabel = item.n + (variant ? " · " + variant.color + " · " + variant.size : "");
+        if (difference > 0) {
+          increaseValue += differenceValue;
+          increaseDescriptions.push(itemLabel + " — إضافة " + difference + " — الرصيد المتبقي " + nextStock);
+        }
+        if (difference < 0) {
+          decreaseValue += differenceValue;
+          decreaseDescriptions.push(itemLabel + " — خصم " + Math.abs(difference) + " — الرصيد المتبقي " + nextStock);
+        }
         const detail = (session.description ? session.description + " · " : "") + (variant ? variant.color + " · " + variant.size : "اعتماد جرد");
         if (difference) addStockMovement(state, operation, item, branchId, difference, difference > 0 ? "زيادة جردية" : "عجز جردي", detail, countDate, countId);
       });
@@ -7986,8 +7995,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       postCountJournal("ISSUE", decreaseValue, false);
       state.counts = state.counts.filter((x) => x.branchId !== branchId);
       const branch = state.branches.find((entry) => entry.id === branchId);
-      state.moves.unshift({ id: operation.id + "-issue", name: "صرف جردي", text: countDescription + " · " + (branch?.n || ""), date: countDate });
-      state.moves.unshift({ id: operation.id + "-add", name: "إضافة جردية", text: countDescription + " · " + (branch?.n || ""), date: countDate });
+      if (decreaseDescriptions.length) state.moves.unshift({ id: operation.id + "-issue", name: "صرف جردي", text: decreaseDescriptions.join(" | ") + " · " + (branch?.n || ""), date: countDate });
+      if (increaseDescriptions.length) state.moves.unshift({ id: operation.id + "-add", name: "إضافة جردية", text: increaseDescriptions.join(" | ") + " · " + (branch?.n || ""), date: countDate });
       break;
     }
     case "item.composition": {
