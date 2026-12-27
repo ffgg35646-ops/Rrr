@@ -92,30 +92,47 @@ export async function printDocument(purpose: PrintPurpose = "a4", options: { doc
     ? await QRCode.toDataURL(String(profile.qrFooterContent).slice(0, 1500), { width: 180, margin: 1, errorCorrectionLevel: "M" }).catch(() => "")
     : "";
   const printSettings = { ...profile, qrDataUrl, isCopy };
-  if (!bridge?.printCurrentPage) {
-    window.dispatchEvent(new CustomEvent("ree:feedback", {
-      detail: {
-        text: "من فضلك حمّل نسخة Windows لتشغيل الطباعة التلقائية. الطباعة من المتصفح غير مدعومة.",
-        tone: "warning"
-      }
-    }));
-    return;
+  if (!bridge?.printCurrentPage) return;
+  const receiptElement = purpose === "receipt" ? document.querySelector<HTMLElement>("#posReceiptPdfArea") : null;
+  let receiptPrintStyle: HTMLStyleElement | undefined;
+  if (receiptElement) {
+    const bounds = receiptElement.getBoundingClientRect();
+    const thermal = bounds.width <= 420;
+    const paperWidth = thermal ? "80mm" : "210mm";
+    const paperHeight = thermal ? Math.max(40, Math.ceil(bounds.height * 25.4 / 96) + 8) + "mm" : "auto";
+    receiptPrintStyle = document.createElement("style");
+    receiptPrintStyle.textContent = `@media print {
+      @page { size: ${thermal ? paperWidth + " " + paperHeight : "A4 portrait"}; margin: 0; }
+      html, body { width: ${paperWidth} !important; height: auto !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; }
+      .pos-shell { display: block !important; width: ${paperWidth} !important; height: auto !important; min-height: 0 !important; }
+      .pos-shell > :not(.pos-receipt-modal) { display: none !important; }
+      .pos-receipt-modal { position: absolute !important; inset: 0 auto auto 0 !important; display: block !important; width: ${paperWidth} !important; max-width: none !important; min-height: 0 !important; height: auto !important; margin: 0 !important; padding: 0 !important; overflow: visible !important; background: #fff !important; }
+      .pos-receipt-dialog, .pos-receipt-stage { display: block !important; position: static !important; width: ${paperWidth} !important; max-width: none !important; min-height: 0 !important; height: auto !important; margin: 0 !important; padding: 0 !important; overflow: visible !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; background: #fff !important; }
+      .pos-receipt-toolbar { display: none !important; }
+      .pos-receipt-sheet { display: block !important; position: static !important; inset: auto !important; width: ${paperWidth} !important; max-width: none !important; min-width: 0 !important; min-height: 0 !important; height: auto !important; margin: 0 !important; padding: 3mm !important; box-sizing: border-box !important; overflow: visible !important; background: #fff !important; color: #111 !important; box-shadow: none !important; }
+      .pos-shell, .pos-receipt-modal, .pos-receipt-dialog, .pos-receipt-stage, .pos-receipt-sheet { break-inside: auto !important; page-break-inside: auto !important; }
+    }`;
+    document.head.appendChild(receiptPrintStyle);
   }
-  const result = await bridge.printCurrentPage({
-    printerName: getSavedPrinterName(purpose),
-    silent: true,
-    purpose,
-    settings: printSettings
-  });
-  if (!result.ok) window.alert(result.error || "تعذرت إضافة المهمة لقائمة الطباعة.");
-  else if (result.queued) {
-    savePrintCount(options.documentId, previousPrintCount + 1);
-    window.dispatchEvent(new CustomEvent("ree:feedback", {
-      detail: {
-        text: isCopy ? "تم حفظ إعادة الطباعة بعلامة «نسخة»." : "تم حفظ مهمة الطباعة في قائمة الانتظار.",
-        tone: "success"
-      }
-    }));
+  try {
+    const result = await bridge.printCurrentPage({
+      printerName: getSavedPrinterName(purpose),
+      silent: true,
+      purpose,
+      settings: printSettings
+    });
+    if (!result.ok) window.alert(result.error || "تعذرت إضافة المهمة لقائمة الطباعة.");
+    else if (result.queued) {
+      savePrintCount(options.documentId, previousPrintCount + 1);
+      window.dispatchEvent(new CustomEvent("ree:feedback", {
+        detail: {
+          text: isCopy ? "تم حفظ إعادة الطباعة بعلامة «نسخة»." : "تم حفظ مهمة الطباعة في قائمة الانتظار.",
+          tone: "success"
+        }
+      }));
+    }
+  } finally {
+    receiptPrintStyle?.remove();
   }
 }
 
@@ -136,7 +153,63 @@ export async function saveDocumentPdf(options: { purpose?: PrintPurpose; fileNam
       }));
       return;
     }
-    // Preserve the existing browser print flow on the web.
+    // In the browser, isolate the POS receipt so the ERP page cannot create blank pages.
+    const receipt = options.purpose === "receipt" ? document.querySelector<HTMLElement>("#posReceiptPdfArea") : null;
+    if (receipt) {
+      const bounds = receipt.getBoundingClientRect();
+      const thermal = bounds.width <= 420;
+      const paperWidthMm = thermal ? 80 : Math.max(148, Math.round(bounds.width * 25.4 / 96));
+      const paperHeightMm = Math.max(40, Math.ceil(bounds.height * 25.4 / 96) + 8);
+      const frame = document.createElement("iframe");
+      frame.setAttribute("aria-hidden", "true");
+      frame.style.cssText = "position:fixed;left:0;bottom:0;width:0;height:0;border:0;visibility:hidden;";
+      document.body.appendChild(frame);
+      const printWindow = frame.contentWindow;
+      const printDocument = frame.contentDocument;
+      if (!printWindow || !printDocument) {
+        frame.remove();
+        window.print();
+        return;
+      }
+      const clone = receipt.cloneNode(true) as HTMLElement;
+      const copyComputedStyles = (source: Element, target: Element) => {
+        const computed = window.getComputedStyle(source);
+        for (let index = 0; index < computed.length; index += 1) {
+          const property = computed[index];
+          target instanceof HTMLElement && target.style.setProperty(property, computed.getPropertyValue(property));
+        }
+        const sourceChildren = Array.from(source.children);
+        const targetChildren = Array.from(target.children);
+        sourceChildren.forEach((child, index) => {
+          if (targetChildren[index]) copyComputedStyles(child, targetChildren[index]);
+        });
+      };
+      copyComputedStyles(receipt, clone);
+      clone.style.setProperty("display", "block", "important");
+      clone.style.setProperty("position", "static", "important");
+      clone.style.setProperty("width", paperWidthMm + "mm", "important");
+      clone.style.setProperty("max-width", "none", "important");
+      clone.style.setProperty("min-height", "0", "important");
+      clone.style.setProperty("height", "auto", "important");
+      clone.style.setProperty("margin", "0", "important");
+      clone.style.setProperty("padding", "3mm", "important");
+      clone.style.setProperty("box-sizing", "border-box", "important");
+      printDocument.open();
+      printDocument.write("<!doctype html><html><head><meta charset=\"utf-8\"><title>فاتورة مبيعات</title></head><body></body></html>");
+      printDocument.close();
+      const style = printDocument.createElement("style");
+      style.textContent = `@page { size: ${thermal ? paperWidthMm + "mm " + paperHeightMm + "mm" : "A4 portrait"}; margin: 0; } html, body { width: ${paperWidthMm}mm; height: auto; min-height: 0; margin: 0; padding: 0; background: #fff; } body { color: #111; } * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; } table { width: 100%; border-collapse: collapse; } img { max-width: 100%; }`;
+      printDocument.head.appendChild(style);
+      printDocument.body.appendChild(clone);
+      void Promise.all(Array.from(printDocument.images).map((image) => image.decode().catch(() => undefined))).then(() => {
+        printWindow.focus();
+        printWindow.print();
+      });
+      const cleanup = () => window.setTimeout(() => frame.remove(), 1000);
+      printWindow.addEventListener("afterprint", cleanup, { once: true });
+      window.setTimeout(cleanup, 60000);
+      return;
+    }
     window.print();
   } finally {
     if (options.fileName) window.setTimeout(() => { document.title = previousTitle; }, 1000);
