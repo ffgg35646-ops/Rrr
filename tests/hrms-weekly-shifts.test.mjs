@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { applyShopOperation, createDefaultSnapshot } from "../lib/shop-data.ts";
-import { countHRMSShiftDaysInMonth, normalizeHRMSShiftDays } from "../lib/hrms-shifts.ts";
+import { calculateHRMSShiftMonthlyDays, countHRMSShiftDaysInMonth, normalizeHRMSShiftDays } from "../lib/hrms-shifts.ts";
 
 const op = (id, type, payload) => ({ id, type, payload, createdAt: "2026-12-26T12:00:00.000Z" });
 
@@ -66,4 +66,33 @@ test("HRMS shift page uses weekday checkboxes, employee shift selection, monthly
   assert.match(screen, /employeeMonthlySalary/);
   assert.match(screen, /إجمالي المرتبات/);
   assert.match(screen, /لا يتم إنشاء مرتب منفصل للوردية/);
+});
+
+test("four selected weekdays immediately display sixteen monthly workdays", () => {
+  assert.equal(calculateHRMSShiftMonthlyDays(["السبت", "الأحد", "الإثنين", "الثلاثاء"]), 16);
+  assert.equal(calculateHRMSShiftMonthlyDays(["السبت", "الأحد"]), 8);
+  assert.equal(calculateHRMSShiftMonthlyDays([]), 0);
+});
+test("shift monthly salary is applied to linked employee payroll runs", () => {
+  const state = createDefaultSnapshot();
+  const employeeState = applyShopOperation(state, op("employee-shift-salary", "hrms.save", {
+    kind: "employees",
+    record: { id: "employee-shift-salary", name: "موظف الوردية", status: "نشط", basicSalary: 3000, shiftId: "shift-salary" }
+  }));
+  const shiftState = applyShopOperation(employeeState, op("shift-save-salary", "hrms.save", {
+    kind: "shifts",
+    record: { id: "shift-salary", name: "وردية براتب", start: "09:00", end: "17:00", days: ["السبت", "الأحد", "الإثنين", "الثلاثاء"], graceMinutes: 0, shiftSalary: 5200 }
+  }));
+  const payrollState = applyShopOperation(shiftState, op("payroll-run-shift-salary", "hrms.payroll.run", {
+    runName: "مسير راتب الوردية", month: "2026-12", dueDate: "2026-12-31", employeeIds: ["employee-shift-salary"]
+  }));
+  const payslip = payrollState.hrms.payroll.find(row => row.employeeId === "employee-shift-salary");
+  assert.equal(payslip.basic, 5200);
+  assert.equal(payslip.net, 5200);
+});
+test("HRMS weekday controls are compact and shift salary is available", () => {
+  const screen = readFileSync(new URL("../components/hrms-screen.tsx", import.meta.url), "utf8");
+  assert.ok(screen.includes("shiftSalary"));
+  assert.ok(screen.includes("calculateHRMSShiftMonthlyDays"));
+  assert.ok(screen.includes("hrms-weekday-options"));
 });

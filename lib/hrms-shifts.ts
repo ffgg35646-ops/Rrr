@@ -64,3 +64,8 @@ export function countHRMSShiftDaysInMonth(days: unknown, month: string): number 
   }
   return count;
 }
+
+/** HRMS monthly estimate based on four standard working weeks. */
+export function calculateHRMSShiftMonthlyDays(days: unknown): number {
+  return normalizeHRMSShiftDays(days).length * 4;
+}
