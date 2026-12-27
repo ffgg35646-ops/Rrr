@@ -51,3 +51,16 @@ test("package module is detected by its domain label rather than being clinic-on
   assert.match(screen, /playgrounds: \{ "module-03": "الفرق والعملاء"/);
   assert.match(screen, /salon: \{ "module-03": "العملاء"/);
 });
+
+
+test("booking package invoice is a paid service amount and does not require a product record", () => {
+  assert.match(screen, /const itemId = packageMode \? "" : await bookingServiceItem/);
+  assert.match(screen, /cart: \[\.\.\.\(packageMode \? \[\] : \[\{ itemId/);
+  assert.match(screen, /subscriptionOnly: true, serviceAmount: configuredPrice/);
+  assert.match(screen, /booking-report-printing/);
+  assert.match(screen, /booking-weekday-option selected/);
+});
+
+test("booking payment account field explains which receiving account to select", () => {
+  assert.match(screen, /خزينة للنقدي، حساب بنكي للبطاقة أو التحويل، أو محفظة للمحفظة الإلكترونية/);
+});
