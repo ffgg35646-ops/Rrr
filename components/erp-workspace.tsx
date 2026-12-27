@@ -4,6 +4,7 @@ import SystemAdminScreen from "@/components/system-admin-screen";
 import ErpModal from "@/components/erp-modal";
 import { getUserFacingError } from "@/lib/user-facing-error";
 import { getPrintProfile, printDocument, saveDocumentPdf, saveVoucherDocumentPdf, setPrintAuthToken } from "@/lib/desktop-print";
+import { downloadInvoicePdf } from "@/lib/invoice-pdf";
 import { parseScaleBarcode } from "@/lib/barcode";
 import CommerceOperationsScreen from "@/components/clothing-commerce-screen";
 import ManagementWorkspaces from "@/components/management-workspaces-screen";
@@ -3175,10 +3176,20 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       try { savedPrintProfile = JSON.parse(window.localStorage.getItem("rrr.print-profile.v1") || "{}"); } catch {}
       const previewBeforePrint = savedPrintProfile.preview === true;
       const shouldPrintReceipt = posSettings.printAfterCreate !== false && savedPrintProfile.autoPrint !== false && !previewBeforePrint;
-      const shouldShowReceipt = posSettings.showInvoiceAfterCreate === true || previewBeforePrint;
-      setReceiptId(shouldShowReceipt ? invoice.id : "");
+      // Always render the receipt so the browser can download its PDF after the sale is saved.
+      setReceiptId(invoice.id);
       setPendingPrint(false);
       if (shouldPrintReceipt) window.setTimeout(() => { void printDocument("receipt", { documentId: invoice.id }); }, 180);
+      window.setTimeout(() => {
+        const receiptElement = document.getElementById("posReceiptPdfArea");
+        if (!receiptElement) {
+          feedback("تم تسجيل البيع، لكن تعذر تجهيز معاينة الفاتورة لتنزيل PDF.", "error");
+          return;
+        }
+        void downloadInvoicePdf(receiptElement, "فاتورة-" + String(invoice.code || invoice.id))
+          .then(() => feedback("تم تسجيل البيع وتنزيل ملف PDF للفاتورة."))
+          .catch((error) => feedback("تم تسجيل البيع، لكن تعذر إنشاء ملف PDF: " + (error instanceof Error ? error.message : String(error)), "error"));
+      }, 350);
       setCarts((old) => old.map((x, i) => i === at ? blank() : x));
       setPayOpen(false);
       feedback("تم تسجيل فاتورة البيع وتحديث المخزون والحسابات.");

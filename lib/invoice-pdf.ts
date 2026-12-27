@@ -332,3 +332,23 @@ export async function createInvoicePdf(element: HTMLElement): Promise<Blob> {
     return buildPdfFromCanvas(await renderElementToCanvas(element, true));
   }
 }
+
+
+/** Create and download a PDF from the rendered invoice element without opening the browser print dialog. */
+export async function downloadInvoicePdf(element: HTMLElement, fileName: string): Promise<void> {
+  if (!element || !element.textContent?.trim()) throw new Error("لم يتم العثور على محتوى الفاتورة لإنشاء PDF.");
+  const blob = await createInvoicePdf(element);
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  const safeName = Array.from(fileName || "invoice", (character) => "\\\\/:*?\\\"<>|".includes(character) ? "-" : character).join("");
+  link.download = (safeName.toLowerCase().endsWith(".pdf") ? safeName.slice(0, -4) : safeName) + ".pdf";
+  link.style.display = "none";
+  document.body.appendChild(link);
+  try {
+    link.click();
+  } finally {
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 30000);
+  }
+}
