@@ -198,7 +198,10 @@ export async function saveDocumentPdf(options: { purpose?: PrintPurpose; fileNam
       printDocument.write("<!doctype html><html><head><meta charset=\"utf-8\"><title>فاتورة مبيعات</title></head><body></body></html>");
       printDocument.close();
       const style = printDocument.createElement("style");
-      style.textContent = `@page { size: ${thermal ? paperWidthMm + "mm " + paperHeightMm + "mm" : "A4 portrait"}; margin: 0; } html, body { width: ${paperWidthMm}mm; height: auto; min-height: 0; margin: 0; padding: 0; background: #fff; } body { color: #111; } * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; } table { width: 100%; border-collapse: collapse; } img { max-width: 100%; }`;
+      const pageRule = thermal
+        ? `@page { size: ${paperWidthMm}mm ${paperHeightMm}mm; margin: 0; }`
+        : "@page { size: A4 portrait; margin: 0; }";
+      style.textContent = `${pageRule} html, body { width: ${paperWidthMm}mm; height: auto; min-height: 0; margin: 0; padding: 0; background: #fff; } body { color: #111; } * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; } table { width: 100%; border-collapse: collapse; } img { max-width: 100%; }`;
       printDocument.head.appendChild(style);
       printDocument.body.appendChild(clone);
       void Promise.all(Array.from(printDocument.images).map((image) => image.decode().catch(() => undefined))).then(() => {
