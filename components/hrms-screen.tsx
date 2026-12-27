@@ -127,7 +127,7 @@ export default function HrmsScreen({snapshot,onCommit,userRole,username,authSess
    const shiftSalaryValue=shift?.shiftSalary;
    const hasShiftSalary=shiftSalaryValue!==undefined&&shiftSalaryValue!==null&&String(shiftSalaryValue).trim()!==""&&Number.isFinite(Number(shiftSalaryValue))&&Number(shiftSalaryValue)>=0;
    const shiftBasic=hasShiftSalary?Number(shiftSalaryValue):null;
-   if(!/^\\d{4}-(0[1-9]|1[0-2])$/.test(month))return Math.round(Number(shiftBasic??employee.basicSalary??0)*100)/100;
+   if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))return Math.round(Number(shiftBasic??employee.basicSalary??0)*100)/100;
    const monthStart=month+"-01";
    const [year,monthNumber]=month.split("-").map(Number);
    const monthEnd=new Date(Date.UTC(year,monthNumber,0)).toISOString().slice(0,10);
