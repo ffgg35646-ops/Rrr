@@ -141,9 +141,11 @@ test("invoice sharing posts invoice data directly and opens the printable public
 });
 
 test("sales invoices always use the generic customer label regardless of business specialization overrides", () => {
+  const invoicePrint = read("components/invoice-print-document.tsx");
   assert.match(invoiceUi, /const counterpartyLabel = isSale \? "العميل" : \(textOverrides\["المورد"\] \|\| "المورد"\);/);
-  assert.ok(invoiceUi.includes("<div><b>{counterpartyLabel}</b><span>{partyName}</span>"));
-  assert.ok(invoiceUi.includes("حالة الفاتورة: {invoiceStatusLabel(doc)}"));
+  assert.ok(invoiceUi.includes("counterpartyLabel={counterpartyLabel}"));
+  assert.ok(invoicePrint.includes("<div><b>{counterpartyLabel}</b><span>{partyName}</span>"));
+  assert.ok(invoicePrint.includes("حالة الفاتورة: {invoiceStatusLabel}"));
 });
 
 test("invoice Print button opens the native print dialog while PDF button saves a file", () => {
@@ -195,7 +197,8 @@ test("shared invoice page prints cleanly and keeps invoice number, date, and cus
 
 
 test("cashier invoice PDF uses centered A4-width RTL layout instead of left-aligned overflow", () => {
-  assert.match(invoiceUi, /<article dir="rtl" className=\{"rrr-invoice-print-document"/);
+  const invoicePrint = read("components/invoice-print-document.tsx");
+  assert.match(invoicePrint, /<article dir="rtl" className=\{"rrr-invoice-print-document"/);
   const styles = read("app/globals.css");
   assert.match(styles, /\.rrr-invoice-print-host[\s\S]*?justify-content:center/);
   assert.match(styles, /\.rrr-invoice-print-document[\s\S]*?direction:rtl !important/);

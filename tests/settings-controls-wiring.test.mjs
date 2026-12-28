@@ -31,18 +31,17 @@ test("POS allowed payment methods are selected in settings and enforced in every
   assert.doesNotMatch(pos, /paymentMethodsForUI\.map\(\(method\)/);
 });
 
-test("POS keypad and receipt preview preferences are wired while sale confirmation opens the print chooser", () => {
+test("POS keypad and invoice preview preferences are wired while sale confirmation prints the shared A4 invoice", () => {
   const start = workspace.indexOf("function PosScreen()");
   const end = workspace.indexOf("\n  function ", start + 10);
   const pos = workspace.slice(start, end);
   assert.ok(pos.includes("posSettings.showOnScreenKeypad"));
   assert.ok(pos.includes("posSettings.showInvoiceAfterCreate === true"));
-  assert.ok(pos.includes("const shouldPrintReceipt = true"));
   assert.ok(pos.includes("savedPrintProfile.preview === true"));
-  assert.ok(pos.includes("if (!pendingPrint || !receipt) return"));
-  assert.ok(pos.includes('printDocument("receipt", { documentId: receipt.id })'));
-  assert.ok(pos.includes("posInvoiceTemplate?.showJournal"));
-  assert.ok(pos.includes("posInvoiceTemplate?.orientation"));
+  assert.ok(pos.includes("const shouldShowReceipt = posSettings.showInvoiceAfterCreate === true || previewBeforePrint"));
+  assert.ok(pos.includes("setPrintInvoice(invoice)"));
+  assert.match(pos, /printDocument\("a4", \{ documentId: printInvoice\.id, silent: false \}\)/);
+  assert.doesNotMatch(pos, /pendingPrint|posInvoiceTemplate/);
 });
 test("expense categories configured in settings populate expense form account and tax defaults", () => {
   assert.match(settings, /newExpenseTaxId/);
@@ -151,8 +150,9 @@ test("business domain identity fields are saved, shown on the home page, and opt
   assert.match(loginRoute, /businessSpecialization: String\(user\.businessSpecialization \|\| ""\)/);
   assert.match(settings, /showBusinessIdentityOnInvoices/);
   assert.match(settings, /إظهار اسم النشاط والتخصص أعلى الفواتير/);
-  assert.match(invoice, /showBusinessIdentityOnInvoices/);
-  assert.match(invoice, /rrr-invoice-paper-business-identity/);
+  const invoicePrint = await readFile(new URL("../components/invoice-print-document.tsx", import.meta.url), "utf8");
+  assert.match(invoicePrint, /showBusinessIdentityOnInvoices/);
+  assert.match(invoicePrint, /rrr-invoice-paper-business-identity/);
 });
 
 
@@ -193,10 +193,10 @@ test("POS keeps named payment method and treasury per payment row and calculates
   const start = workspace.indexOf("function PosScreen()");
   const end = workspace.indexOf("\n  function ", start + 10);
   const pos = workspace.slice(start, end);
-  assert.match(pos, /paymentMethodId\?: string/);
+  assert.match(pos, /type Payment = \{ account: 0 \| 1 \| 2; amount: number; paymentMethodId\?: string; methodName\?: string; treasuryId\?: string; treasuryName\?: string \}/);
   assert.match(pos, /buildPosPayment/);
   assert.match(pos, /paymentTreasuriesForMethod/);
-  assert.match(pos, /part\.methodName \|\| posPaymentMethodsForUI\.find\(\(method\) => method\.id === part\.paymentMethodId\)/);
+  assert.match(pos, /paymentParts: payments\.filter\(\(x\) => x\.amount > 0\)/);
   assert.match(pos, /const posTaxAmount = Math\.round\(\(posExclusiveTax \+ posIncludedTax\) \* 100\) \/ 100/);
   assert.match(pos, /subtotal - cart\.discount \+ posExclusiveTax/);
   assert.match(pos, /taxAmount: posTaxAmount/);
@@ -232,10 +232,12 @@ test("POS device settings only allow cash POS tills and keep device drawer polic
   assert.doesNotMatch(workspace, /activePosDevice\?\.autoOpenDrawer === true \|\| globalDrawerAuto/);
 });
 
-test("POS receipt preview is configurable and sale confirmation opens the print chooser", () => {
-  assert.match(workspace, /const shouldPrintReceipt = true/);
+test("POS invoice preview is optional while confirmation always prints the shared A4 invoice", () => {
   assert.match(workspace, /const shouldShowReceipt = posSettings\.showInvoiceAfterCreate === true \|\| previewBeforePrint/);
-  assert.match(workspace, /if \(shouldPrintReceipt\) window\.setTimeout\(\(\) => \{ void printDocument\("receipt", \{ documentId: invoice\.id, silent: false \}\); \}, 180\)/);
+  assert.match(workspace, /setPrintInvoice\(invoice\)/);
+  assert.match(workspace, /printDocument\("a4", \{ documentId: printInvoice\.id, silent: false \}\)/);
+  assert.match(workspace, /<InvoicePrintDocument doc=\{\(printInvoice \|\| receipt\)!\}/);
+  assert.doesNotMatch(workspace, /printDocument\("receipt", \{ documentId: invoice\.id/);
 });
 
 test("treasury category tabs select the category being created and show the corresponding list", () => {

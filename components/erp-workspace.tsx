@@ -4,6 +4,7 @@ import SystemAdminScreen from "@/components/system-admin-screen";
 import ErpModal from "@/components/erp-modal";
 import { getUserFacingError } from "@/lib/user-facing-error";
 import { getPrintProfile, printDocument, printVoucherDocument, saveDocumentPdf, saveVoucherDocumentPdf, setPrintAuthToken } from "@/lib/desktop-print";
+import InvoicePrintDocument, { getDefaultInvoicePrintTemplateId } from "@/components/invoice-print-document";
 import { parseScaleBarcode } from "@/lib/barcode";
 import CommerceOperationsScreen from "@/components/clothing-commerce-screen";
 import ManagementWorkspaces from "@/components/management-workspaces-screen";
@@ -2794,8 +2795,8 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const [payOpen, setPayOpen] = useState(false);
     const [receiptId, setReceiptId] = useState("");
     const [receiptPreviewOpen, setReceiptPreviewOpen] = useState(false);
-    const [pendingPrint, setPendingPrint] = useState(false);
     const [receiptDraft, setReceiptDraft] = useState<InvoiceDoc | null>(null);
+    const [printInvoice, setPrintInvoice] = useState<InvoiceDoc | null>(null);
     const [returnId, setReturnId] = useState("");
     const [returnReason, setReturnReason] = useState("مرتجع من نقاط البيع");
     const [returnQuantities, setReturnQuantities] = useState<Record<string,string>>({});
@@ -2995,36 +2996,19 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       }
     };
     const receipt = receiptDraft?.id === receiptId ? receiptDraft : snapshot.docs.find((x) => x.id === receiptId);
-    const rawReceiptCode = String(receipt?.code || receipt?.id.slice(0, 12) || "");
-    const receiptCodeParts = rawReceiptCode.split("-");
-    const receiptCode = receiptCodeParts.length > 2 && receiptCodeParts[0].toUpperCase() === receiptCodeParts[1].toUpperCase()
-      ? receiptCodeParts.slice(1).join("-")
-      : rawReceiptCode;
-    const receiptJournal = receipt ? snapshot.journalEntries.find((entry) => entry.id === "invoice-journal:" + receipt.id) : undefined;
-    const posInvoiceTemplate = snapshot.systemSettings.invoiceTemplates.find((template) => template.id === String(posSettings.templateId || ""));
+    const printTemplateId = getDefaultInvoicePrintTemplateId(snapshot);
     useEffect(() => {
-      if (!pendingPrint || !receipt) return;
-      const handle = window.setTimeout(() => { void printDocument("receipt", { documentId: receipt.id }); setPendingPrint(false); }, 180);
+      if (!printInvoice) return;
+      const handle = window.setTimeout(() => {
+        void printDocument("a4", { documentId: printInvoice.id, silent: false })
+          .catch((error) => window.dispatchEvent(new CustomEvent("ree:feedback", {
+            detail: { text: getUserFacingError(error, "تعذرت طباعة الفاتورة."), tone: "error" }
+          })))
+          .finally(() => setPrintInvoice(null));
+      }, 180);
       return () => window.clearTimeout(handle);
-    }, [pendingPrint, receipt?.id]);
-    const receiptBranch = receipt ? snapshot.branches.find((entry) => entry.id === receipt.branchId) : undefined;
-    const receiptHeaderLines = receipt && posInvoiceTemplate?.showCompany !== false ? [
-      snapshot.name,
-      [receiptBranch?.n, receiptBranch?.address].filter(Boolean).join(" · "),
-      [receiptBranch?.phone, posInvoiceTemplate?.showTaxNumbers !== false && receiptBranch?.tax ? "الرقم الضريبي: " + receiptBranch.tax : ""].filter(Boolean).join(" · ")
-    ].filter((line) => Boolean(line.trim())) : [];
-    const receiptSubtotal = receipt ? sum(receipt.cart.map((line) => Number(line.q || 0) * Number(line.p || 0))) : 0;
-    const receiptPaid = receipt ? Math.min(Number(receipt.total || 0), Math.max(0, Number(receipt.paidAmount ?? (receipt.pay === -1 ? 0 : receipt.total)))) : 0;
-    const receiptDue = receipt ? Math.max(0, Number(receipt.total || 0) - receiptPaid) : 0;
-    const receiptFormatMoney = (amount: number) => Number(amount || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    const receiptPaymentNames = receipt ? Array.from(new Set((receipt.paymentParts || [])
-      .filter((part) => Number(part.amount || 0) > 0)
-      .map((part) => part.methodName || posPaymentMethodsForUI.find((method) => method.id === part.paymentMethodId)?.name || part.treasuryName || ["الخزينة", "البنك", "المحفظة"][part.account] || "غير محدد"))) : [];
-    const receiptPaymentMethod = receiptPaymentNames.length
-      ? receiptPaymentNames.join("، ")
-      : receipt?.pay === -1 ? "آجل"
-      : receipt?.pay !== null && receipt?.pay !== undefined ? ["الخزينة", "البنك", "المحفظة"][receipt.pay] || "غير محدد"
-      : "غير محدد";
+    }, [printInvoice]);
+
     const addItem = (
       item: ShopItem,
       variant?: NonNullable<ShopItem["variants"]>[number],
@@ -3170,7 +3154,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         name: "المبيعات", partyId: cart.partyId, branchId, cart: posTaxLines.map(({ line, taxId, rate, included }) => ({ ...line, ...(taxId ? { taxId, taxRate: rate, taxIncluded: included } : {}) })), disc: cart.discount, total, sourceSystem: businessDomainKey || undefined,
         refId: null, sellerId: cart.sellerId || null, notes: cart.note || "", pay: due > 0 ? -1 : (payments.find((x) => x.amount > 0)?.account ?? -1),
         paidAmount: paidTotal, paymentParts: payments.filter((x) => x.amount > 0), taxAmount: posTaxAmount, taxIncludedAmount: Math.round(posIncludedTax * 100) / 100, invoiceDiscountAmount: cart.discount, discountApprovedBy: cart.discountApprovedBy,
-        shiftId: activeShift?.id, cashier: username || "غير محدد",
+        shiftId: activeShift?.id, cashier: username || "غير محدد", createdBy: username,
         date: today(), hour: new Date().getHours(), createdAt: new Date().toISOString()
       };
       if (!(await run("invoice.create", { invoice, autoCode: true }))) return;
@@ -3198,12 +3182,10 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       try { savedPrintProfile = JSON.parse(window.localStorage.getItem("rrr.print-profile.v1") || "{}"); } catch {}
       const previewBeforePrint = savedPrintProfile.preview === true;
       const shouldShowReceipt = posSettings.showInvoiceAfterCreate === true || previewBeforePrint;
-      const shouldPrintReceipt = true;
-      // Preview remains configurable; payment confirmation always opens the print chooser.
+      // The preview is optional; the shared invoice document is always prepared for printing.
       setReceiptId(shouldShowReceipt ? invoice.id : "");
       setReceiptPreviewOpen(shouldShowReceipt);
-      setPendingPrint(false);
-      if (shouldPrintReceipt) window.setTimeout(() => { void printDocument("receipt", { documentId: invoice.id, silent: false }); }, 180);
+      setPrintInvoice(invoice);
       setCarts((old) => old.map((x, i) => i === at ? blank() : x));
       setPayOpen(false);
       feedback("تم تسجيل فاتورة البيع وتحديث المخزون والحسابات.");
@@ -3335,7 +3317,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       <small className="pos-shift-gate-foot">بعد حفظ الوردية، ارجع إلى نقطة البيع وستفتح الشاشة تلقائيًا.</small>
     </section>;
     return <div className="pos-shell">
-      <style>{".pos-shell{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:12px;min-height:calc(100vh - 170px)}.pos-main,.pos-side{background:var(--erp-card,#fff);border:1px solid var(--erp-line,#e5e7eb);border-radius:12px;min-width:0;overflow:hidden}.pos-main{display:flex;flex-direction:column}.pos-tabs,.pos-cart-tabs{display:flex;gap:6px;flex-wrap:wrap;padding:10px;background:var(--erp-soft,#f4f6fb)}.pos-tabs button,.pos-cart-tabs button,.pos-chip{border:1px solid var(--erp-line,#e5e7eb);border-radius:8px;padding:8px 12px;background:var(--erp-card,#fff);cursor:pointer}.pos-tabs button.active,.pos-cart-tabs button.active{background:var(--erp-primary,#4f46e5);color:#fff}.pos-content{padding:12px;overflow:auto;flex:1}.pos-toolbar{display:grid;grid-template-columns:1fr 190px;gap:8px}.pos-products{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:9px;margin-top:12px}.pos-product{border:1px solid var(--erp-line,#e5e7eb);border-radius:10px;padding:12px;text-align:right;background:var(--erp-card,#fff);cursor:pointer;display:grid;gap:6px}.pos-product:disabled{opacity:.45;cursor:not-allowed}.pos-product strong{color:var(--erp-primary,#4f46e5)}.pos-categories{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}.pos-chip.active{background:var(--erp-soft,#eef2ff);border-color:var(--erp-primary,#4f46e5)}.pos-side{display:flex;flex-direction:column}.pos-cart-list{padding:8px;overflow:auto;flex:1;min-height:170px}.pos-line{display:grid;grid-template-columns:1fr auto;gap:8px;padding:10px;border-bottom:1px solid var(--erp-line,#e5e7eb);cursor:pointer}.pos-line.active{background:var(--erp-soft,#eef2ff)}.pos-line small{display:block;color:var(--erp-muted,#667085);margin-top:4px}.pos-actions{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;padding:8px}.pos-actions button{padding:8px 3px}.pos-total{display:flex;justify-content:space-between;padding:9px 12px;border-top:1px solid var(--erp-line,#e5e7eb)}.pos-pay{margin:8px;background:#16a34a;color:white;border:0;border-radius:9px;padding:14px;font-weight:700;font-size:17px;cursor:pointer}.pos-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.pos-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px;border-bottom:1px solid var(--erp-line,#e5e7eb)}.pos-modal{position:fixed;z-index:1000;inset:0;background:#0008;display:flex;align-items:flex-start;justify-content:center;padding:24px;overflow:auto}.pos-dialog{width:min(760px,100%);background:var(--erp-card,#fff);color:var(--erp-text,#202938);border-radius:12px;padding:18px;box-shadow:0 15px 50px #0003}.pos-payment{display:grid;grid-template-columns:1fr 160px 70px;gap:8px;align-items:center;margin:8px 0}.pos-receipt{max-width:360px;margin:auto;background:#fff;color:#111;padding:18px;font-size:13px}.pos-receipt table{width:100%;border-collapse:collapse}.pos-receipt td,.pos-receipt th{border-bottom:1px solid #ddd;padding:6px 3px;text-align:right}.pos-muted{color:var(--erp-muted,#667085)}@media(max-width:850px){.pos-shell{grid-template-columns:1fr}.pos-toolbar{grid-template-columns:1fr}}@media print{html,body{height:auto!important;min-height:0!important;margin:0!important;padding:0!important;background:#fff!important}.pos-shell{display:block!important;min-height:0!important;height:auto!important}.pos-shell>:not(.pos-receipt-modal){display:none!important}.pos-receipt-modal{position:absolute!important;inset:0 auto auto 0!important;display:block!important;margin:0!important;padding:0!important;overflow:visible!important;background:#fff!important}.pos-receipt-dialog,.pos-receipt-stage{position:static!important;display:block!important;width:auto!important;max-width:none!important;min-height:0!important;height:auto!important;margin:0!important;padding:0!important;background:#fff!important;box-shadow:none!important;overflow:visible!important}.pos-receipt-sheet{position:static!important;inset:auto!important;max-width:none!important;min-height:0!important;height:auto!important;margin:0!important;padding:3mm!important;box-shadow:none!important}.pos-receipt-toolbar{display:none!important}}"} </style>
+      <style>{".pos-shell{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:12px;min-height:calc(100vh - 170px)}.pos-main,.pos-side{background:var(--erp-card,#fff);border:1px solid var(--erp-line,#e5e7eb);border-radius:12px;min-width:0;overflow:hidden}.pos-main{display:flex;flex-direction:column}.pos-tabs,.pos-cart-tabs{display:flex;gap:6px;flex-wrap:wrap;padding:10px;background:var(--erp-soft,#f4f6fb)}.pos-tabs button,.pos-cart-tabs button,.pos-chip{border:1px solid var(--erp-line,#e5e7eb);border-radius:8px;padding:8px 12px;background:var(--erp-card,#fff);cursor:pointer}.pos-tabs button.active,.pos-cart-tabs button.active{background:var(--erp-primary,#4f46e5);color:#fff}.pos-content{padding:12px;overflow:auto;flex:1}.pos-toolbar{display:grid;grid-template-columns:1fr 190px;gap:8px}.pos-products{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:9px;margin-top:12px}.pos-product{border:1px solid var(--erp-line,#e5e7eb);border-radius:10px;padding:12px;text-align:right;background:var(--erp-card,#fff);cursor:pointer;display:grid;gap:6px}.pos-product:disabled{opacity:.45;cursor:not-allowed}.pos-product strong{color:var(--erp-primary,#4f46e5)}.pos-categories{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}.pos-chip.active{background:var(--erp-soft,#eef2ff);border-color:var(--erp-primary,#4f46e5)}.pos-side{display:flex;flex-direction:column}.pos-cart-list{padding:8px;overflow:auto;flex:1;min-height:170px}.pos-line{display:grid;grid-template-columns:1fr auto;gap:8px;padding:10px;border-bottom:1px solid var(--erp-line,#e5e7eb);cursor:pointer}.pos-line.active{background:var(--erp-soft,#eef2ff)}.pos-line small{display:block;color:var(--erp-muted,#667085);margin-top:4px}.pos-actions{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;padding:8px}.pos-actions button{padding:8px 3px}.pos-total{display:flex;justify-content:space-between;padding:9px 12px;border-top:1px solid var(--erp-line,#e5e7eb)}.pos-pay{margin:8px;background:#16a34a;color:white;border:0;border-radius:9px;padding:14px;font-weight:700;font-size:17px;cursor:pointer}.pos-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.pos-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px;border-bottom:1px solid var(--erp-line,#e5e7eb)}.pos-modal{position:fixed;z-index:1000;inset:0;background:#0008;display:flex;align-items:flex-start;justify-content:center;padding:24px;overflow:auto}.pos-dialog{width:min(760px,100%);background:var(--erp-card,#fff);color:var(--erp-text,#202938);border-radius:12px;padding:18px;box-shadow:0 15px 50px #0003}.pos-payment{display:grid;grid-template-columns:1fr 160px 70px;gap:8px;align-items:center;margin:8px 0}.pos-receipt{max-width:360px;margin:auto;background:#fff;color:#111;padding:18px;font-size:13px}.pos-receipt table{width:100%;border-collapse:collapse}.pos-receipt td,.pos-receipt th{border-bottom:1px solid #ddd;padding:6px 3px;text-align:right}.pos-muted{color:var(--erp-muted,#667085)}@media(max-width:850px){.pos-shell{grid-template-columns:1fr}.pos-toolbar{grid-template-columns:1fr}}"} </style>
       <div className="pos-main">{!activeShift && <div className="erp-message">لا توجد وردية مفتوحة للكاشير الحالي في هذا الفرع؛ افتح وردية قبل تسجيل أي عملية بيع.</div>}{activeShift && <div className="erp-toolbar"><div className="erp-message">الجلسة: {activeShift.code || activeShift.id.slice(-8)} · الجهاز: {activeShift.deviceName || "غير محدد"} · صندوق النقدية: {activeShift.posTreasuryName || "حسب طريقة الدفع"}</div>{canEditPosSessions && <Action type="button" kind="secondary" onClick={() => onNavigate?.("الورديات")}>إغلاق الجلسة وتسليم العهدة</Action>}</div>}<div className="pos-tabs"><button className={tab === "products" ? "active" : ""} onClick={() => setTab("products")}>الأصناف والأسعار</button><button className={tab === "customers" ? "active" : ""} onClick={() => setTab("customers")}>العملاء والآجل</button><button className={tab === "invoices" ? "active" : ""} onClick={() => setTab("invoices")}>الفواتير</button><button className={tab === "returns" ? "active" : ""} onClick={() => setTab("returns")}>المرتجعات</button>{supportsShippingOrders && <button className={tab === "shipping" ? "active" : ""} onClick={() => setTab("shipping")}>أوردر شحن</button>}{Boolean(businessDomainKey) && <button className={tab === "offers" ? "active" : ""} onClick={() => setTab("offers")}>العروض</button>}</div>
         <div className="pos-content">
           <div className="erp-message pos-scale-status" role="status" aria-live="polite" style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12,flexWrap:"wrap",marginBottom:10}}>
@@ -3436,51 +3418,21 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           <div className="pos-grid"><Action kind="danger" onClick={() => void doReturn()}>تأكيد المرتجع</Action><Action kind="secondary" onClick={() => setReturnId("")}>إلغاء</Action></div>
         </div></div>;
       })()}
+      {(printInvoice || receipt) && <div className="rrr-invoice-print-host">
+        <InvoicePrintDocument doc={(printInvoice || receipt)!} snapshot={snapshot} selectedTemplateId={printTemplateId} />
+      </div>}
       {receipt && receiptPreviewOpen && <div className="pos-modal pos-receipt-modal">
-        <section className="pos-dialog pos-receipt-dialog" role="dialog" aria-modal="true" aria-label="معاينة فاتورة البيع">
+        <section className="pos-dialog pos-receipt-dialog" role="dialog" aria-modal="true" aria-label="معاينة فاتورة المبيعات">
           <header className="pos-receipt-toolbar">
-            <b>معاينة الفاتورة وتصدير PDF</b>
+            <b>معاينة فاتورة المبيعات</b>
             <div>
-              <button type="button" onClick={() => void saveDocumentPdf({ purpose: "receipt" })}>طباعة / حفظ كـ PDF</button>
-              <button type="button" className="primary" onClick={() => void saveDocumentPdf({ purpose: "receipt" })}>تحميل ملف PDF</button>
+              <button type="button" onClick={() => void printDocument("a4", { documentId: receipt.id, silent: false })}>طباعة الفاتورة</button>
+              <button type="button" className="primary" onClick={() => void saveDocumentPdf({ purpose: "a4", fileName: "فاتورة-" + (receipt.code || receipt.id) + ".pdf" })}>تحميل ملف PDF</button>
               <button type="button" onClick={() => { setReceiptPreviewOpen(false); setReceiptId(""); }}>إغلاق</button>
             </div>
           </header>
-          <div className="pos-receipt-stage">
-            <div className="pos-receipt-sheet" id="posReceiptPdfArea" dir="rtl" style={{width:posInvoiceTemplate?.paperSize==="A4"?(posInvoiceTemplate?.orientation==="عرضي"?"297mm":"210mm"):posInvoiceTemplate?.paperSize==="A5"?(posInvoiceTemplate?.orientation==="عرضي"?"210mm":"148mm"):"80mm",maxWidth:"100%"}}>
-              <div className="pos-receipt-header-lines">
-                {receiptHeaderLines.map((line, index) => <div key={index}>{line}</div>)}
-              </div>
-              <div className="pos-receipt-doc-title" style={{color:posInvoiceTemplate?.accentColor||"#111"}}>{"فاتورة مبيعات"}</div>
-              <div className="pos-receipt-doc-number" dir="ltr">{receiptCode}</div>
-              <div className="pos-receipt-date" dir="ltr">{String(receipt.date || "").replace(/-/g, "/")}</div>{posInvoiceTemplate?.showJournal !== false && <div className="pos-receipt-date">قيد اليومية: {receiptJournal?.no || "غير متاح"}</div>}
-              <div className="pos-receipt-payment-method">الدفع: {receiptPaymentMethod}</div>
-              <table className="pos-receipt-table">
-                <thead><tr><th>البند</th><th>السعر</th><th>الكمية</th><th>المجموع</th></tr></thead>
-                <tbody>
-                  {receipt.cart.map((line, index) => {
-                    const item = snapshot.items.find((entry) => entry.id === line.itemId);
-                    const variant = item?.variants?.find((entry) => entry.id === line.variantId);
-                    const itemName = [item?.n || "منتج محذوف", variant ? [variant.color, variant.size, variant.model].filter(Boolean).join(" · ") : ""].filter(Boolean).join(" · ");
-                    const unit = line.unit || item?.unit || "";
-                    const lineTotal = Number(line.q || 0) * Number(line.p || 0);
-                    return <tr key={line.itemId + "::" + String(line.variantId || "") + "::" + index}>
-                      <td className="pos-receipt-item-name">{itemName}</td>
-                      <td className="pos-receipt-number" dir="ltr">{receiptFormatMoney(line.p)}</td>
-                      <td>{line.q} {unit}</td>
-                      <td className="pos-receipt-number" dir="ltr">{receiptFormatMoney(lineTotal)}</td>
-                    </tr>;
-                  })}
-                  <tr><td colSpan={3} className="pos-receipt-summary-label">المجموع</td><td className="pos-receipt-summary-value" dir="ltr">{receiptFormatMoney(receiptSubtotal)}</td></tr>
-                  {posInvoiceTemplate?.showDiscount !== false && Number(receipt.disc || 0) > 0 && <tr><td colSpan={3} className="pos-receipt-summary-label">الخصم</td><td className="pos-receipt-summary-value" dir="ltr">{receiptFormatMoney(receipt.disc)}</td></tr>}
-                  {Number(receipt.taxAmount || 0) > 0 && <tr><td colSpan={3} className="pos-receipt-summary-label">الضريبة</td><td className="pos-receipt-summary-value" dir="ltr">{receiptFormatMoney(Number(receipt.taxAmount || 0))}</td></tr>}
-                  <tr><td colSpan={3} className="pos-receipt-summary-label">الإجمالي ({baseCurrencyCode})</td><td className="pos-receipt-summary-value" dir="ltr">{receiptFormatMoney(receipt.total)}</td></tr>
-                  <tr><td colSpan={3} className="pos-receipt-summary-label">المدفوع</td><td className="pos-receipt-summary-value" dir="ltr">{receiptFormatMoney(receiptPaid)}</td></tr>
-                  <tr className="pos-receipt-summary-last"><td colSpan={3} className="pos-receipt-summary-label">المستحق ({baseCurrencyCode})</td><td className="pos-receipt-summary-value" dir="ltr">{receiptFormatMoney(receiptDue)}</td></tr>
-                </tbody>
-              </table>
-              {posInvoiceTemplate?.showNotes !== false && <div className="pos-receipt-notes-label">{receipt.notes || posInvoiceTemplate?.footerText || "ملاحظات"}</div>}
-            </div>
+          <div className="rrr-invoice-preview-frame pos-invoice-preview-frame">
+            <InvoicePrintDocument doc={receipt} snapshot={snapshot} selectedTemplateId={printTemplateId} forceVisible />
           </div>
         </section>
       </div>}

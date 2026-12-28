@@ -6,11 +6,12 @@ import { getPrintProfile, printDocument, saveDocumentPdf } from "@/lib/desktop-p
 import { getUserFacingError } from "@/lib/user-facing-error";
 import { parseScaleBarcode } from "@/lib/barcode";
 import CustomFieldsEditor from "@/components/custom-fields-editor";
-import { resolveCustomFieldTemplate, type CustomFieldDefinition } from "@/lib/custom-fields";
+import InvoicePrintDocument, { getDefaultInvoicePrintTemplateId, getInvoicePrintTemplates, type InvoicePrintTemplate } from "@/components/invoice-print-document";
+import type { CustomFieldDefinition } from "@/lib/custom-fields";
 import { LICENSE_SERVER_BASE_URL } from "@/lib/license-server";
 
 type TaxOption = { id: string; name: string; rate: number; included: boolean };
-type TemplateOption = { id: string; name: string; base: string; branchId?: string; paperSize?: string; orientation?: string; accentColor?: string; footerText?: string; customContent?: string; showCompany?: boolean; showTaxNumbers?: boolean; showDiscount?: boolean; showNotes?: boolean; showJournal?: boolean };
+type TemplateOption = InvoicePrintTemplate;
 type PaymentMethod = { id: string; name: string; accountType: string; treasuryId: string; feeEnabled?: boolean; feeRate?: number };
 type ReceiptPaymentDraft = { id: string; methodId: string; treasuryId: string; amount: string };
 type Props = {
@@ -47,11 +48,7 @@ type DraftLine = InvoiceLine & { description: string; unit: string };
 type Attachment = { name: string; type: string; size: number; dataUrl: string };
 
 const accountNames = ["الخزينة", "البنك", "المحفظة"];
-const builtinTemplates: TemplateOption[] = [
-  { id: "builtin-tax", name: "قالب فاتورة ضريبية عربي", base: "فاتورة ضريبية مبسطة", paperSize: "A4", orientation: "طولي" },
-  { id: "builtin-normal", name: "قالب فاتورة مبيعات عادية", base: "فاتورة مبيعات عادية", paperSize: "A4", orientation: "طولي" },
-  { id: "builtin-thermal", name: "قالب فاتورة طابعة حرارية عربي", base: "إيصال حراري", paperSize: "80mm حراري", orientation: "طولي" }
-];
+
 const makeId = () => typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : "invoice-" + Date.now() + "-" + Math.random().toString(16).slice(2);
 const localToday = () => {
   const date = new Date();
@@ -209,7 +206,7 @@ export default function InvoiceManagementScreen(props: Props) {
   const [draftId, setDraftId] = useState("");
   const [selectedDocForTemplate, setSelectedDocForTemplate] = useState("");
   const [templateModalOpen, setTemplateModalOpen] = useState(false);
-  const [selectedTemplateId, setSelectedTemplateId] = useState("builtin-tax");
+  const [selectedTemplateId, setSelectedTemplateId] = useState(() => getDefaultInvoicePrintTemplateId(snapshot));
   const [printDocId, setPrintDocId] = useState("");
   const [printAction, setPrintAction] = useState<"print" | "pdf" | null>(null);
   const [sharePdfDocId, setSharePdfDocId] = useState("");
@@ -292,18 +289,12 @@ export default function InvoiceManagementScreen(props: Props) {
     ? paymentMode === "full" ? Math.max(0, finalInvoiceTotal - editingVoucherPaid) : paymentMode === "partial" ? paymentTotal : 0
     : 0;
   const dueAmount = Math.max(0, finalInvoiceTotal - editingVoucherPaid - initialPaid);
-  const templates = snapshot.systemSettings.invoiceTemplates || [];
-  const availableTemplates: TemplateOption[] = [...builtinTemplates, ...templates];
-  const rawPrinter = rawPreferences.printer && typeof rawPreferences.printer === "object" ? rawPreferences.printer as Record<string, unknown> : {};
-  const rawPos = rawPreferences.pos && typeof rawPreferences.pos === "object" ? rawPreferences.pos as Record<string, unknown> : {};
-  const selectedTemplate = availableTemplates.find((template) => template.id === selectedTemplateId) || availableTemplates[0];
+  const availableTemplates: TemplateOption[] = getInvoicePrintTemplates(snapshot);
   const viewingDoc = snapshot.docs.find((doc) => doc.id === viewDocId);
   const viewingCustomData = viewingDoc?.customData || {};
   const printDoc = snapshot.docs.find((doc) => doc.id === printDocId);
   const sharePdfDoc = sharePdfDocId ? snapshot.docs.find((doc) => doc.id === sharePdfDocId) : undefined;
   const receiptDoc = snapshot.docs.find((doc) => doc.id === receiptDocId);
-  const printPaperSize = String(selectedTemplate?.paperSize || rawPrinter.paperSize || "");
-  const isThermal = printPaperSize.includes("80") || String(selectedTemplate?.base || "").includes("حراري");
   const paymentMethodsForUI: PaymentMethod[] = paymentMethods.length ? paymentMethods : [
     { id: "cash", name: "نقدي", accountType: "الخزائن النقدية", treasuryId: "" },
     { id: "bank", name: "تحويل بنكي", accountType: "الحسابات البنكية", treasuryId: "" },
@@ -1033,7 +1024,7 @@ export default function InvoiceManagementScreen(props: Props) {
   };
   const openTemplate = (doc: InvoiceDoc) => {
     setSelectedDocForTemplate(doc.id);
-    setSelectedTemplateId(String(rawPrinter.templateId || rawPos.templateId || templates[0]?.id || "builtin-tax"));
+    setSelectedTemplateId(getDefaultInvoicePrintTemplateId(snapshot));
     setTemplateModalOpen(true);
   };
   const printCurrent = (doc: InvoiceDoc) => {
@@ -1298,89 +1289,9 @@ export default function InvoiceManagementScreen(props: Props) {
     }, 0);
     return { gross: doc.cart.reduce((sum, line) => sum + amount(line.q) * amount(line.p), 0), itemDiscounts: lineDiscounts, discount: amount(doc.disc), tax: amount(doc.taxAmount), includedTax: amount(doc.taxIncludedAmount), shipping: amount(doc.shippingFee), settlement: amount(doc.settlementAmount) };
   };
-  const printableRows = (doc: InvoiceDoc) => doc.cart.map((line, index) => {
-    const item = itemOf(line);
-    const displayName = item?.n || "—";
-    return <tr key={doc.id + "-print-" + index}>
-      <td>{index + 1}</td>
-      <td>{displayName}</td>
-      <td>{amount(line.q)} {line.unit || item?.unit || ""}</td>
-      <td>{formatInvoiceMoney(line.p)}</td>
-      <td>{formatInvoiceMoney(amount(line.q) * amount(line.p))}</td>
-    </tr>;
-  });
-  const renderPrintDocument = (doc: InvoiceDoc, forceVisible = false) => {
-    const branchTemplates = availableTemplates.filter((template) => template.branchId === doc.branchId);
-    const selectedTemplate = branchTemplates.find((template) => template.id === selectedTemplateId) ||
-      branchTemplates[0] ||
-      availableTemplates.find((template) => !template.branchId && template.id === selectedTemplateId) ||
-      availableTemplates.find((template) => !template.branchId) ||
-      availableTemplates[0];
-    const isThermal = String(selectedTemplate?.paperSize || rawPrinter.paperSize || "").includes("80") ||
-      String(selectedTemplate?.base || "").includes("حراري");
-    const party = partyOf(doc);
-    const partyName = party?.n || String((doc as InvoiceDoc & { partyName?: string }).partyName || "").trim() || "—";
-    const branch = branchOf(doc.branchId);
-    const totals = totalsForDocument(doc);
-    const paid = paidFor(doc);
-    const journal = journalFor(doc);
-    const accentColor = /^#[0-9a-fA-F]{6}$/.test(String(selectedTemplate?.accentColor || "")) ? String(selectedTemplate?.accentColor) : "#3b3396";
-    const companyName = String(generalSettings.companyName || "").trim();
-    const companyLogo = String(generalSettings.logoDataUrl || "").trim();
-    const commercialRegistration = String(generalSettings.businessRegistrationNumber || "").trim();
-    const companyTaxNumber = String(generalSettings.taxNumber || "").trim();
-    const showCompany = selectedTemplate?.showCompany !== false;
-    const showTaxNumbers = selectedTemplate?.showTaxNumbers !== false;
-    const showDiscount = selectedTemplate?.showDiscount !== false;
-    const showNotes = selectedTemplate?.showNotes !== false;
-    const showJournal = selectedTemplate?.showJournal !== false;
-    const paperSizeClass = String(selectedTemplate?.paperSize || "A4").includes("80") ? " thermal" : String(selectedTemplate?.paperSize || "A4").includes("A5") ? " a5" : "";
-    const orientationClass = selectedTemplate?.orientation === "عرضي" ? " landscape" : "";
-    const templateContent = resolveCustomFieldTemplate(selectedTemplate?.customContent || "", doc.customData, customFieldDefinitions);
-    const printedFields = (position: "beforeLines" | "afterLines" | "end") =>
-      invoiceCustomFields.filter((field) => (field.position || "end") === position && String(doc.customData?.[field.id] ?? "").trim())
-        .map((field) => <div key={field.id} style={{display:"grid",gridTemplateColumns:"minmax(100px,auto) minmax(0,1fr)",gap:8,padding:"3px 0"}}><b>{field.name}</b><span style={{whiteSpace:"pre-wrap"}}>{doc.customData?.[field.id]}</span></div>);
-    return <article dir="rtl" className={"rrr-invoice-print-document" + (isThermal ? " thermal" : paperSizeClass) + orientationClass} key={doc.id} style={{direction:"rtl",borderTop:"4px solid "+accentColor, ...(forceVisible ? {display:"block"} : {})}}>
-      <header className="rrr-invoice-paper-head">
-        {showCompany && companyLogo && <div className="rrr-invoice-paper-logo-slot" aria-label="شعار الشركة" style={{width:isThermal?72:88,height:isThermal?72:88,minWidth:isThermal?72:88,display:"grid",placeItems:"center",boxSizing:"border-box"}}>
-          <img src={companyLogo} alt="شعار الشركة أو المؤسسة" style={{display:"block",width:"auto",maxWidth:isThermal?68:84,height:"auto",maxHeight:isThermal?68:84,objectFit:"contain"}} />
-        </div>}
-        {showCompany && (companyLogo || companyName || commercialRegistration || (showTaxNumbers && companyTaxNumber)) && <div className="rrr-invoice-paper-company">
-          {companyName && <h1>{companyName}</h1>}
-          {showTaxNumbers && commercialRegistration && <p>السجل التجاري: {commercialRegistration}</p>}
-          {showTaxNumbers && companyTaxNumber && <p>الرقم الضريبي: {companyTaxNumber}</p>}
-          {branch?.address && <p>{branch.address}</p>}
-          {(branch?.phone || branch?.email) && <p>{[branch?.phone, branch?.email].filter(Boolean).join(" · ")}</p>}
-        </div>}
-        {showBusinessIdentityOnInvoices && (businessStoreName || businessSpecialization) && <div className="rrr-invoice-paper-business-identity" style={{display:"grid",gap:3,alignContent:"center",textAlign:"center",padding:"5px 12px",borderInline:"1px solid #e5e7eb",minWidth:120}}>
-          {businessStoreName && <strong style={{fontSize:15}}>{businessStoreName}</strong>}
-          {businessSpecialization && <span style={{fontSize:12,color:"#667085"}}>{businessSpecialization}</span>}
-        </div>}
-        <div className="rrr-invoice-paper-title"><b>رقم الفاتورة: {doc.code || doc.id}</b><span>التاريخ: {dateLabel(doc.date)}</span></div>
-      </header>
-      <div className="rrr-invoice-paper-meta">
-        <div><b>{counterpartyLabel}</b><span>{partyName}</span><span>{party?.phone || ""}</span><span>{party?.address1 || ""}</span>{showTaxNumbers && party?.taxNumber && <span>الرقم الضريبي: {party.taxNumber}</span>}</div>
-        <div><b>بيانات المستند</b><span>تاريخ الاستحقاق: {dateLabel(doc.dueDate)}</span><span>الفرع: {branch?.n || "—"}</span><span>المستخدم: {doc.createdBy || "غير مسجل"}</span></div>
-      </div>
-      {printedFields("beforeLines").length > 0 && <div className="rrr-invoice-paper-notes">{printedFields("beforeLines")}</div>}
-      <table className="rrr-invoice-paper-table"><thead><tr><th>#</th><th>المنتج / البيان</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead><tbody>{printableRows(doc)}</tbody></table>
-      {printedFields("afterLines").length > 0 && <div className="rrr-invoice-paper-notes">{printedFields("afterLines")}</div>}
-      <div className="rrr-invoice-paper-totals">
-        <div><span>الإجمالي قبل الخصم</span><b>{formatInvoiceMoney(totals.gross)}</b></div>
-        {showDiscount&&<div><span>الخصم</span><b>{formatInvoiceMoney(totals.discount)}</b></div>}
-        {totals.tax > 0 && <div><span>الضريبة</span><b>{formatInvoiceMoney(totals.tax)}</b></div>}
-        {totals.shipping > 0 && <div><span>الشحن</span><b>{formatInvoiceMoney(totals.shipping)}</b></div>}
-        {totals.settlement > 0 && <div><span>التسوية</span><b>{formatInvoiceMoney(totals.settlement)}</b></div>}
-        <div className="grand"><span>الإجمالي النهائي</span><strong>{formatInvoiceMoney(doc.total)}</strong></div>
-        <div><span>المدفوع</span><b>{formatInvoiceMoney(paid)}</b></div>
-        <div><span>المتبقي</span><b>{formatInvoiceMoney(Math.max(0, amount(doc.total) - paid))}</b></div>
-      </div>
-      {printedFields("end").length > 0 && <div className="rrr-invoice-paper-notes">{printedFields("end")}</div>}
-      {templateContent.trim() && <div className="rrr-invoice-paper-notes" style={{whiteSpace:"pre-wrap"}}>{templateContent}</div>}
-      {showNotes&&doc.notes && <div className="rrr-invoice-paper-notes"><b>ملاحظات</b><p>{doc.notes}</p></div>}
-      <footer className="rrr-invoice-paper-foot">{showJournal&&<span>قيد اليومية: {journal?.no || "غير مرتبط"}</span>}<span>حالة الفاتورة: {invoiceStatusLabel(doc)}</span></footer>{selectedTemplate?.footerText&&<div className="rrr-invoice-paper-custom-foot" style={{color:accentColor}}>{selectedTemplate.footerText}</div>}
-    </article>;
-  };
+  const renderPrintDocument = (doc: InvoiceDoc, forceVisible = false) => (
+    <InvoicePrintDocument doc={doc} snapshot={snapshot} selectedTemplateId={selectedTemplateId} counterpartyLabel={counterpartyLabel} forceVisible={forceVisible} />
+  );
 
   const itemOptions = selectableItems.map((item) => <option key={item.id} value={item.id}>{item.n} · {item.bar}</option>);
 
