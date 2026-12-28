@@ -103,7 +103,9 @@ while ($true) {
           }
         } catch {}
 
-        if ($receivedBytes) {
+        if ($recognizedWeight) {
+          if (([DateTime]::UtcNow - $lastReceive).TotalSeconds -gt 8) { break }
+        } elseif ($receivedBytes) {
           $quietSeconds = ([DateTime]::UtcNow - $lastReceive).TotalSeconds
           $scanSeconds = ([DateTime]::UtcNow - $probeStarted).TotalSeconds
           if ($quietSeconds -gt 8 -or $scanSeconds -gt 20) { break }
