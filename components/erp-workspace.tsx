@@ -3197,10 +3197,12 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       let savedPrintProfile: Record<string, unknown> = {};
       try { savedPrintProfile = JSON.parse(window.localStorage.getItem("rrr.print-profile.v1") || "{}"); } catch {}
       const previewBeforePrint = savedPrintProfile.preview === true;
-      // Keep the saved receipt mounted before opening the browser print chooser.
-      // Printing a hidden/missing receipt falls back to the ERP page and produces a blank printout.
-      setReceiptId(invoice.id);
-      setReceiptPreviewOpen(true);
+      const hasDesktopBridge = Boolean((window as Window & { rrrDesktop?: unknown }).rrrDesktop);
+      const shouldShowReceipt = !hasDesktopBridge || posSettings.showInvoiceAfterCreate === true || previewBeforePrint;
+      // In the browser, mount the receipt before opening print so the ERP page is never printed blank.
+      // Keep the existing Windows preview preference unchanged.
+      setReceiptId(shouldShowReceipt ? invoice.id : "");
+      setReceiptPreviewOpen(shouldShowReceipt);
       setPendingPrint(false);
       window.setTimeout(() => { void printDocument("receipt", { documentId: invoice.id, silent: false }); }, 250);
       setCarts((old) => old.map((x, i) => i === at ? blank() : x));
