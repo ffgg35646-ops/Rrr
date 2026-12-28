@@ -115,7 +115,7 @@ export async function printDocument(purpose: PrintPurpose = "a4", options: { doc
   }
   try {
     if (!bridge?.printCurrentPage) {
-      window.print();
+      await printBrowserDocument(purpose);
       return;
     }
     const result = await bridge.printCurrentPage({
@@ -158,69 +158,104 @@ export async function saveDocumentPdf(options: { purpose?: PrintPurpose; fileNam
       }));
       return;
     }
-    // In the browser, isolate the POS receipt so the ERP page cannot create blank pages.
-    const receipt = options.purpose === "receipt" ? document.querySelector<HTMLElement>("#posReceiptPdfArea") : null;
-    if (receipt) {
-      const bounds = receipt.getBoundingClientRect();
-      const thermal = bounds.width <= 420;
-      const paperWidthMm = thermal ? 80 : Math.max(148, Math.round(bounds.width * 25.4 / 96));
-      const paperHeightMm = Math.max(40, Math.ceil(bounds.height * 25.4 / 96) + 8);
-      const frame = document.createElement("iframe");
-      frame.setAttribute("aria-hidden", "true");
-      frame.style.cssText = "position:fixed;left:0;bottom:0;width:0;height:0;border:0;visibility:hidden;";
-      document.body.appendChild(frame);
-      const printWindow = frame.contentWindow;
-      const printDocument = frame.contentDocument;
-      if (!printWindow || !printDocument) {
-        frame.remove();
-        window.print();
-        return;
-      }
-      const clone = receipt.cloneNode(true) as HTMLElement;
-      const copyComputedStyles = (source: Element, target: Element) => {
-        const computed = window.getComputedStyle(source);
-        for (let index = 0; index < computed.length; index += 1) {
-          const property = computed[index];
-          target instanceof HTMLElement && target.style.setProperty(property, computed.getPropertyValue(property));
-        }
-        const sourceChildren = Array.from(source.children);
-        const targetChildren = Array.from(target.children);
-        sourceChildren.forEach((child, index) => {
-          if (targetChildren[index]) copyComputedStyles(child, targetChildren[index]);
-        });
-      };
-      copyComputedStyles(receipt, clone);
-      clone.style.setProperty("display", "block", "important");
-      clone.style.setProperty("position", "static", "important");
-      clone.style.setProperty("width", paperWidthMm + "mm", "important");
-      clone.style.setProperty("max-width", "none", "important");
-      clone.style.setProperty("min-height", "0", "important");
-      clone.style.setProperty("height", "auto", "important");
-      clone.style.setProperty("margin", "0", "important");
-      clone.style.setProperty("padding", "3mm", "important");
-      clone.style.setProperty("box-sizing", "border-box", "important");
-      printDocument.open();
-      printDocument.write("<!doctype html><html><head><meta charset=\"utf-8\"><title>فاتورة مبيعات</title></head><body></body></html>");
-      printDocument.close();
-      const style = printDocument.createElement("style");
-      const pageRule = thermal
-        ? `@page { size: ${paperWidthMm}mm ${paperHeightMm}mm; margin: 0; }`
-        : "@page { size: A4 portrait; margin: 0; }";
-      style.textContent = `${pageRule} html, body { width: ${paperWidthMm}mm; height: auto; min-height: 0; margin: 0; padding: 0; background: #fff; } body { color: #111; } * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; } table { width: 100%; border-collapse: collapse; } img { max-width: 100%; }`;
-      printDocument.head.appendChild(style);
-      printDocument.body.appendChild(clone);
-      void Promise.all(Array.from(printDocument.images).map((image) => image.decode().catch(() => undefined))).then(() => {
-        printWindow.focus();
-        printWindow.print();
-      });
-      const cleanup = () => window.setTimeout(() => frame.remove(), 1000);
-      printWindow.addEventListener("afterprint", cleanup, { once: true });
-      window.setTimeout(cleanup, 60000);
-      return;
-    }
-    window.print();
+    await printBrowserDocument(options.purpose || "a4", options.fileName);
   } finally {
     if (options.fileName) window.setTimeout(() => { document.title = previousTitle; }, 1000);
+  }
+}
+
+function browserPrintTarget(purpose: PrintPurpose): HTMLElement | null {
+  const selectors: Record<PrintPurpose, string> = {
+    receipt: "#posReceiptPdfArea",
+    a4: ".rrr-invoice-print-host .rrr-invoice-print-document, .quote-print-sheet, .payment-print-sheet, .supplier-voucher-document, .expense-voucher-document, .erp-document-paper",
+    label: ".erp-labels",
+    kitchen: "[data-print-purpose='kitchen'],.kitchen-ticket"
+  };
+  return document.querySelector<HTMLElement>(selectors[purpose]);
+}
+
+async function printBrowserDocument(purpose: PrintPurpose, fileName?: string): Promise<void> {
+  const source = browserPrintTarget(purpose);
+  if (!source) {
+    throw new Error(purpose === "receipt"
+      ? "لم يتم العثور على الفاتورة بعد تأكيد الدفع. افتح معاينة الفاتورة ثم أعد المحاولة."
+      : "لم يتم العثور على محتوى المستند المطلوب للطباعة.");
+  }
+
+  const host = source.closest<HTMLElement>(".rrr-invoice-print-host");
+  const previousHostStyle = host?.getAttribute("style") ?? null;
+  const previousSourceStyle = source.getAttribute("style");
+  if (host) {
+    host.style.setProperty("display", "block", "important");
+    host.style.setProperty("position", "fixed", "important");
+    host.style.setProperty("left", "-100000px", "important");
+    host.style.setProperty("top", "0", "important");
+    host.style.setProperty("width", "max-content", "important");
+    host.style.setProperty("height", "auto", "important");
+  }
+  source.style.setProperty("display", "block", "important");
+  source.style.setProperty("visibility", "visible", "important");
+
+  try {
+    if (document.fonts?.ready) await document.fonts.ready;
+    const clone = source.cloneNode(true) as HTMLElement;
+    const copyStyles = (from: Element, to: Element) => {
+      const computed = window.getComputedStyle(from);
+      const declarations: string[] = [];
+      for (let index = 0; index < computed.length; index += 1) {
+        const property = computed.item(index);
+        const value = computed.getPropertyValue(property);
+        if (property && value) declarations.push(property + ":" + value);
+      }
+      to.setAttribute("style", declarations.join(";"));
+      const fromChildren = Array.from(from.children);
+      const toChildren = Array.from(to.children);
+      fromChildren.forEach((child, index) => {
+        if (toChildren[index]) copyStyles(child, toChildren[index]);
+      });
+    };
+    copyStyles(source, clone);
+    clone.style.setProperty("display", "block", "important");
+    clone.style.setProperty("visibility", "visible", "important");
+    clone.style.setProperty("position", "static", "important");
+    clone.style.setProperty("margin", "0", "important");
+    clone.style.setProperty("max-width", "none", "important");
+
+    const frame = document.createElement("iframe");
+    frame.title = fileName || "مستند للطباعة";
+    frame.setAttribute("aria-hidden", "true");
+    frame.style.cssText = "position:fixed;left:-100000px;top:0;width:100vw;height:100vh;border:0;pointer-events:none;";
+    document.body.appendChild(frame);
+    const printWindow = frame.contentWindow;
+    const printDoc = frame.contentDocument;
+    if (!printWindow || !printDoc) {
+      frame.remove();
+      throw new Error("تعذر فتح نافذة تجهيز المستند للطباعة.");
+    }
+
+    printDoc.open();
+    printDoc.write("<!doctype html><html dir=\"rtl\"><head><meta charset=\"utf-8\"><title>" +
+      String(fileName || document.title).replace(/[&<>"]/g, "") +
+      "</title></head><body></body></html>");
+    printDoc.close();
+    const style = printDoc.createElement("style");
+    style.textContent = "@page{size:auto;margin:8mm}html,body{margin:0;padding:0;width:100%;min-height:0;background:#fff;color:#111}body{font-family:Arial,Tahoma,sans-serif}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}img{max-width:100%}table{border-collapse:collapse;max-width:100%}";
+    printDoc.head.appendChild(style);
+    printDoc.body.appendChild(clone);
+
+    await Promise.all(Array.from(printDoc.images).map((image) => image.decode().catch(() => undefined)));
+    const cleanup = () => window.setTimeout(() => frame.remove(), 1000);
+    printWindow.addEventListener("afterprint", cleanup, { once: true });
+    window.setTimeout(cleanup, 60000);
+    printWindow.focus();
+    printWindow.print();
+  } finally {
+    if (host) {
+      if (previousHostStyle === null) host.removeAttribute("style");
+      else host.setAttribute("style", previousHostStyle);
+    }
+    if (previousSourceStyle === null) source.removeAttribute("style");
+    else source.setAttribute("style", previousSourceStyle);
   }
 }
 
