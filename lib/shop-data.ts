@@ -41,6 +41,7 @@ export type PartyContact = { name: string; phone: string; email: string };
 export type PartyAttachment = { name: string; type: string; size: number; dataUrl: string };
 export type Party = {
   id: string; n: string; phone: string; c: 0 | 1; bal: number; balancesByBranch?: Record<string, number>; off?: boolean; branchId?: string;
+  phones?: string[];
   code?: string; partnerList?: string; kind?: "فردي" | "تجاري"; nationalId?: string; taxNumber?: string; commercialRegister?: string;
   creditLimit?: number;
   contactName?: string; email?: string; address1?: string; address2?: string; district?: string; responsibleUserId?: string;
