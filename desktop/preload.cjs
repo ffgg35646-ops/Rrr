@@ -26,7 +26,7 @@ contextBridge.exposeInMainWorld("rrrDesktop", {
   onUpdateProgress: (callback) => subscribe("rrr:update-progress", callback),
   getScaleStatus: () => ipcRenderer.invoke("rrr:scale:status"),
   getScaleDiagnostics: () => ipcRenderer.invoke("rrr:scale:diagnostics"),
-  exportScaleDiagnostics: () => ipcRenderer.invoke("rrr:scale:diagnostics:export"),
+  exportScaleDiagnostics: (details) => ipcRenderer.invoke("rrr:scale:diagnostics:export", details || {}),
   getLogs: () => ipcRenderer.invoke("rrr:logs:list"),
   onLog: (callback) => subscribe("rrr:log", callback),
   onError: (callback) => subscribe("rrr:error", callback),
