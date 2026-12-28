@@ -29,6 +29,20 @@ test("visible print buttons export PDF while automatic receipt printing remains 
   assert.match(invoiceScreen, /await saveDocumentPdf\(\{ purpose: "a4", fileName: "فاتورة-" \+ printDocId \+ "\.pdf" \}\)/);
 });
 
+test("Web POS mounts the confirmed receipt and prints only the selected document", () => {
+  assert.match(erpWorkspace, /const hasDesktopBridge = Boolean\(\(window as Window & \{ rrrDesktop\?: unknown \}\)\.rrrDesktop\)/);
+  assert.match(erpWorkspace, /const shouldShowReceipt = !hasDesktopBridge \|\| posSettings\.showInvoiceAfterCreate === true \|\| previewBeforePrint/);
+  assert.match(erpWorkspace, /setReceiptId\(shouldShowReceipt \? invoice\.id : ""\)/);
+  assert.match(printClient, /receipt: "#posReceiptPdfArea"/);
+  assert.match(printClient, /\.rrr-invoice-print-host \.rrr-invoice-print-document/);
+  assert.match(printClient, /const source = browserPrintTarget\(purpose\)/);
+  assert.match(printClient, /printWindow\.print\(\)/);
+  assert.match(printClient, /frame\.style\.cssText = "position:fixed;left:-100000px;top:0;width:100vw;height:100vh/);
+  const pdfExport = printClient.slice(printClient.indexOf("export async function saveDocumentPdf"));
+  assert.match(pdfExport, /await printBrowserDocument\(options\.purpose \|\| "a4", options\.fileName\)/);
+  assert.doesNotMatch(pdfExport, /window\.print\(\)/);
+});
+
 test("Electron queue starts with the app and exposes list, retry and remove controls", () => {
   assert.match(main, /printerService\.startQueueProcessor\?\.\(\)/);
   assert.match(main, /printerService\.stopQueueProcessor\?\.\(\)/);
@@ -45,7 +59,7 @@ test("A4 printing stays separate, Windows PDF saves a file, and thermal receipts
   assert.match(printClient, /bridge\.printCurrentPage\(/);
   assert.match(printClient, /silent: options\.silent \?\? purpose === "receipt"/);
   assert.match(printClient, /export async function saveDocumentPdf/);
-  assert.match(printClient, /window\.print\(\)/);
+  assert.match(printClient, /await printBrowserDocument\(purpose\)/);
   const pdfExport = printClient.slice(printClient.indexOf("export async function saveDocumentPdf"));
   assert.match(pdfExport, /bridge\?\.saveCurrentPagePdf/);
   assert.match(pdfExport, /purpose: options\.purpose \|\| "a4"/);
