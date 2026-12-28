@@ -3,6 +3,7 @@
 import { useMemo, useRef, useState, type ChangeEvent } from "react";
 import { MAX_USER_NOTE_IMAGE_BYTES, MAX_USER_NOTE_IMAGES_BYTES, type ShopSnapshot, type UserNote } from "@/lib/shop-data";
 import ErpModal from "@/components/erp-modal";
+import PhoneDirectoryScreen from "@/components/phone-directory-screen";
 
 type Props = {
   snapshot: ShopSnapshot;
@@ -75,6 +76,7 @@ export default function NotesScreen({ snapshot, ownerId, onCommit }: Props) {
       .slice().sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
     [snapshot.notes, safeOwnerId]
   );
+  const [activeSection, setActiveSection] = useState<"notes" | "contacts">("notes");
   const [editing, setEditing] = useState<UserNote | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -164,11 +166,19 @@ export default function NotesScreen({ snapshot, ownerId, onCommit }: Props) {
           <h2 style={{ margin: "4px 0" }}>ملاحظاتي</h2>
           <p style={{ margin: 0, color: "#758096" }}>اكتب أفكارك وملاحظاتك واحتفظ بصورك داخل كل ملاحظة.</p>
         </div>
-        <button type="button" style={actionStyle} onClick={() => { setEditing(newNote(safeOwnerId)); setNotice(""); }}>
+        {activeSection === "notes" && <button type="button" style={actionStyle} onClick={() => { setEditing(newNote(safeOwnerId)); setNotice(""); }}>
           + إضافة ملاحظة
-        </button>
+        </button>}
       </header>
 
+      <nav aria-label="أقسام ملاحظاتي" style={{ display: "flex", gap: 8, flexWrap: "wrap", borderBottom: "1px solid #e1e6ef", paddingBottom: 10 }}>
+        <button type="button" onClick={() => setActiveSection("notes")} aria-pressed={activeSection === "notes"} style={{ ...actionStyle, background: activeSection === "notes" ? "#6544a5" : "#e9e3f5", color: activeSection === "notes" ? "#fff" : "#4b3678" }}>كتابة الملاحظات</button>
+        <button type="button" onClick={() => setActiveSection("contacts")} aria-pressed={activeSection === "contacts"} style={{ ...actionStyle, background: activeSection === "contacts" ? "#6544a5" : "#e9e3f5", color: activeSection === "contacts" ? "#fff" : "#4b3678" }}>دليل الهاتف</button>
+      </nav>
+
+      {activeSection === "contacts" ? (
+        <PhoneDirectoryScreen snapshot={snapshot} ownerId={safeOwnerId} onCommit={onCommit} />
+      ) : <>
       {notice && <p role="status" style={{ margin: 0, padding: 11, borderRadius: 9, background: "#eef5ff", color: "#24466d" }}>{notice}</p>}
 
       {editing && <ErpModal
@@ -262,6 +272,7 @@ export default function NotesScreen({ snapshot, ownerId, onCommit }: Props) {
         ))}
         {!notes.length && !editing && <div style={{ gridColumn: "1 / -1", border: "1px dashed #cbd5e1", borderRadius: 13, padding: 30, textAlign: "center", color: "#778197", background: "#fff" }}>لا توجد ملاحظات حتى الآن. اضغط «إضافة ملاحظة» لكتابة أول نوت.</div>}
       </div>
+      </>}
     </section>
   );
 }
