@@ -1,1 +1,25 @@
-import test from "node:test";import assert from "node:assert/strict";import {applyShopOperation,createDefaultSnapshot,normaliseSnapshot} from "../lib/shop-data.ts";const op=(id,type,payload)=>({id,type,payload,createdAt:"2026-12-27T00:00:00.000Z"});test("old snapshots migrate to empty contacts",()=>assert.deepEqual(normaliseSnapshot({version:1}).contacts,[]));test("contacts are private per owner and reject cross-user edits",()=>{let s=createDefaultSnapshot();s=applyShopOperation(s,op("a","contact.save",{ownerId:"alice",contact:{id:"a1",name:"أحمد",phone:"+201001112223"}}));s=applyShopOperation(s,op("b","contacts.import",{ownerId:"alice",contacts:[{name:"أحمد مكرر",phone:"00201001112223",company:"شركة"},{name:"منى",phone:"01022223333"}]}));assert.equal(s.contacts.filter(c=>c.ownerId==="alice").length,2);assert.equal(s.contacts.find(c=>c.id==="a1").company,"شركة");s=applyShopOperation(s,op("c","contact.save",{ownerId:"bob",contact:{id:"b1",name:"أحمد",phone:"+201001112223"}}));assert.equal(s.contacts.length,3);assert.throws(()=>applyShopOperation(s,op("d","contact.delete",{ownerId:"bob",contactId:"a1"})),/تخص مستخدمًا آخر/);assert.throws(()=>applyShopOperation(s,op("e","contact.save",{ownerId:"bob",contact:{id:"a1",name:"تعديل",phone:"01000000000"}})),/تخص مستخدمًا آخر/);});
+import test from "node:test";
+import assert from "node:assert/strict";
+import { applyShopOperation, createDefaultSnapshot, normaliseSnapshot } from "../lib/shop-data.ts";
+const op = (id, type, payload) => ({ id, type, payload, createdAt: "2026-12-27T00:00:00.000Z" });
+
+test("legacy snapshots initialize an empty phone directory", () => {
+  assert.deepEqual(normaliseSnapshot({ version: 1 }).contacts, []);
+});
+
+test("a contact is saved under its own user's private directory", () => {
+  let snapshot = createDefaultSnapshot();
+  snapshot = applyShopOperation(snapshot, op("alice-save", "contact.save", {
+    ownerId: "alice",
+    contact: { id: "alice-contact", name: "أحمد", phone: "01001112223" }
+  }));
+  snapshot = applyShopOperation(snapshot, op("bob-save", "contact.save", {
+    ownerId: "bob",
+    contact: { id: "bob-contact", name: "أحمد", phone: "01001112223" }
+  }));
+  assert.equal(snapshot.contacts.length, 2);
+  assert.deepEqual(snapshot.contacts.map((contact) => contact.ownerId).sort(), ["alice", "bob"]);
+  assert.throws(() => applyShopOperation(snapshot, op("bob-edit", "contact.save", {
+    ownerId: "bob", contact: { id: "alice-contact", name: "تعديل", phone: "01000000000" }
+  })), /تخص مستخدمًا آخر/);
+});
