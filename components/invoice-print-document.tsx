@@ -81,7 +81,7 @@ export default function InvoicePrintDocument({
     ? preferences.printer as Record<string, unknown>
     : {};
   const customFieldDefinitions = (Array.isArray(preferences.customFields) ? preferences.customFields : []) as CustomFieldDefinition[];
-  const isSale = doc.name === "المبيعات" || doc.name === "مرتجع مبيعات";
+  const isSale = [doc.name, doc.originalName].some((name) => String(name || "").includes("مبيعات"));
   const counterpartyLabel = providedCounterpartyLabel || (isSale ? "العميل" : "المورد");
   const invoiceCustomEntity = isSale ? "فواتير المبيعات" : "فواتير المشتريات";
   const invoiceCustomFields = customFieldDefinitions.filter((field) => field.entity === invoiceCustomEntity);
