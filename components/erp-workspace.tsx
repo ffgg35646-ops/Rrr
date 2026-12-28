@@ -3197,13 +3197,12 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       let savedPrintProfile: Record<string, unknown> = {};
       try { savedPrintProfile = JSON.parse(window.localStorage.getItem("rrr.print-profile.v1") || "{}"); } catch {}
       const previewBeforePrint = savedPrintProfile.preview === true;
-      const shouldShowReceipt = posSettings.showInvoiceAfterCreate === true || previewBeforePrint;
-      const shouldPrintReceipt = true;
-      // Preview remains configurable; payment confirmation always opens the print chooser.
-      setReceiptId(shouldShowReceipt ? invoice.id : "");
-      setReceiptPreviewOpen(shouldShowReceipt);
+      // Keep the saved receipt mounted before opening the browser print chooser.
+      // Printing a hidden/missing receipt falls back to the ERP page and produces a blank printout.
+      setReceiptId(invoice.id);
+      setReceiptPreviewOpen(true);
       setPendingPrint(false);
-      if (shouldPrintReceipt) window.setTimeout(() => { void printDocument("receipt", { documentId: invoice.id, silent: false }); }, 180);
+      window.setTimeout(() => { void printDocument("receipt", { documentId: invoice.id, silent: false }); }, 250);
       setCarts((old) => old.map((x, i) => i === at ? blank() : x));
       setPayOpen(false);
       feedback("تم تسجيل فاتورة البيع وتحديث المخزون والحسابات.");
