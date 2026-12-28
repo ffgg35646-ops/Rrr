@@ -32,6 +32,9 @@ let applyingUpdateOnExit = false;
 let allowQuitAfterUpdate = false;
 const desktopLogs = [];
 let latestScaleEvent = { type: "disconnected", port: "", raw: "" };
+const scaleDiagnosticsEvents = [];
+let latestScaleRawData = null;
+let latestRecognizedScaleData = null;
 
 function serialiseDetails(value) {
   if (value instanceof Error) return { name: value.name, message: value.message, stack: value.stack || "" };
@@ -41,7 +44,14 @@ function serialiseDetails(value) {
 }
 
 function publishDesktopEvent(channel, entry) {
-  if (channel === "rrr:scale" && entry && typeof entry === "object") latestScaleEvent = serialiseDetails(entry);
+  if (channel === "rrr:scale" && entry && typeof entry === "object") {
+    const scaleEntry = serialiseDetails(entry);
+    scaleDiagnosticsEvents.push(scaleEntry);
+    if (scaleDiagnosticsEvents.length > 100) scaleDiagnosticsEvents.shift();
+    if (["connected", "data", "disconnected"].includes(scaleEntry.type)) latestScaleEvent = scaleEntry;
+    if (scaleEntry.type === "raw-data") latestScaleRawData = scaleEntry;
+    if (scaleEntry.type === "data") latestRecognizedScaleData = scaleEntry;
+  }
   if (mainWindow && !mainWindow.isDestroyed()) {
     try { mainWindow.webContents.send(channel, entry); } catch {}
   }
@@ -66,17 +76,30 @@ async function getScaleDiagnostics() {
     "$os = Get-WmiObject -Class Win32_OperatingSystem",
     "$ports = @([System.IO.Ports.SerialPort]::GetPortNames() | Sort-Object)",
     "$devices = @()",
-    "try { $devices = @(Get-WmiObject -Class Win32_PnPEntity | Where-Object { $_.Name -match 'COM[0-9]+' -or $_.PNPDeviceID -match 'USB|VID_|PID_|SERIAL' } | ForEach-Object { @{ name=$_.Name; manufacturer=$_.Manufacturer; pnpDeviceId=$_.PNPDeviceID; status=$_.Status; service=$_.Service; classGuid=$_.ClassGuid; hardwareIds=@($_.HardwareID) } }) } catch {}",
-    "$result = @{ windowsCaption=$os.Caption; windowsVersion=$os.Version; windowsBuild=$os.BuildNumber; windowsArchitecture=$os.OSArchitecture; windowsServicePack=$os.ServicePackMajorVersion; comPorts=$ports; serialPortApiAvailable=$true; devices=$devices }",
-    "$result | ConvertTo-Json -Depth 6 -Compress"
+    "$serialPorts = @()",
+    "try { $devices = @(Get-WmiObject -Class Win32_PnPEntity | Where-Object { $_.Name -match 'COM[0-9]+' -or $_.PNPDeviceID -match 'USB|VID_|PID_|SERIAL' } | ForEach-Object { @{ name=$_.Name; manufacturer=$_.Manufacturer; pnpDeviceId=$_.PNPDeviceID; deviceId=$_.DeviceID; pnpClass=$_.PNPClass; configManagerErrorCode=$_.ConfigManagerErrorCode; status=$_.Status; service=$_.Service; classGuid=$_.ClassGuid; hardwareIds=@($_.HardwareID); compatibleIds=@($_.CompatibleID) } }) } catch {}",
+    "try { $serialPorts = @(Get-WmiObject -Class Win32_SerialPort | ForEach-Object { @{ name=$_.Name; deviceId=$_.DeviceID; pnpDeviceId=$_.PNPDeviceID; maxBaudRate=$_.MaxBaudRate; status=$_.Status } }) } catch {}",
+    "$result = @{ windowsCaption=$os.Caption; windowsVersion=$os.Version; windowsBuild=$os.BuildNumber; windowsArchitecture=$os.OSArchitecture; windowsServicePack=$os.ServicePackMajorVersion; comPorts=$ports; serialPortApiAvailable=$true; devices=$devices; serialPorts=$serialPorts }",
+    "$result | ConvertTo-Json -Depth 7 -Compress"
   ].join("; ");
   let system = null, error = "";
   try { system = await runPowerShellJson(script); } catch (failure) { error = String(failure && failure.message || failure); }
+  const recentEvents = scaleDiagnosticsEvents.slice(-80);
+  const latestRawData = latestScaleRawData;
+  const latestWeightData = latestRecognizedScaleData;
   return {
     checkedAt: new Date().toISOString(), appVersion: app.getVersion(), platform: process.platform,
-    runtime: process.versions, system, systemError: error || null, scale: serialiseDetails(latestScaleEvent),
-    scaleSettings: { baudRate: 9600, parity: "None", dataBits: 8, stopBits: 1, format: "ST,GS,<weight><unit>", source: "إعدادات خدمة قراءة الميزان الحالية" },
-    cableReference: { connector: "RS-232 DB9", pins: { "2": "RXD", "3": "TXD", "5": "GND" }, note: "مرجع توصيل شائع؛ لا يمكن اكتشاف نوع الكابل أو التوصيل الفعلي برمجيًا." }
+    runtime: process.versions, system, systemError: error || null,
+    scale: serialiseDetails(latestScaleEvent),
+    latestRawData: serialiseDetails(latestRawData),
+    latestWeightData: serialiseDetails(latestWeightData),
+    recentEvents: recentEvents.map((entry) => serialiseDetails(entry)),
+    scaleSettings: { baudRate: 9600, parity: "None", dataBits: 8, stopBits: 1, format: "ST,GS,<weight><unit>", encoding: "Latin-1 byte-preserving capture", source: "إعدادات خدمة قراءة الميزان الحالية؛ يمكن أن يرسل الميزان صيغة مختلفة." },
+    cableReference: {
+      connector: "RS-232 DB9",
+      pins: { "2": "RXD", "3": "TXD", "5": "GND" },
+      note: "بيانات محول USB/Serial ومعرّفاته تظهر في قائمة أجهزة Windows. نوع الكابل والتوصيل الفعلي لا يمكن اكتشافهما كهربائيًا من Windows؛ يجب تسجيلهما من الملصق أو الفحص المادي."
+    }
   };
 }
 async function exportScaleDiagnostics(details = {}) {

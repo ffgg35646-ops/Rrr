@@ -32,7 +32,7 @@ function launch() {
     for (const line of lines) {
       try {
         const event = JSON.parse(line);
-        if (event && (event.type === "connected" || event.type === "data" || event.type === "disconnected")) onEvent(event);
+        if (event && ["scan", "port-open", "raw-data", "connected", "data", "port-closed", "port-error", "disconnected"].includes(event.type)) onEvent(event);
       } catch {}
     }
   });
