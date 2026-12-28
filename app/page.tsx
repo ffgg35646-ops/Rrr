@@ -12,6 +12,7 @@ import ErpWorkspace from "@/components/erp-workspace";
 import type { AuditLogEntry } from "@/components/operations-center-screen";
 import { type SyncModeName, type SyncSide } from "@/components/sync-management-screen";
 import SyncWorkspaceScreen from "@/components/sync-workspace-screen";
+import ScaleDiagnosticsScreen from "@/components/scale-diagnostics-screen";
 import SystemLogo from "@/components/system-logo";
 import LicenseGate, { type LicenseStatus } from "@/components/license-gate";
 import LicenseHomeCard from "@/components/license-home-card";
@@ -2537,6 +2538,13 @@ export default function HomePage() {
     ).map(page => ({ ...page, label: pageLabelForActiveDomain(page.id, page.label, page.targetPage), icon: page.icon || pageIcon(page.label, page.group) }))
       .sort((left, right) => (left.sortOrder ?? 0) - (right.sortOrder ?? 0))
   })).filter(entry => entry.items.length > 0);
+  const isWindowsDeviceOwner = Boolean(auth.localUser && !auth.remoteStaff && auth.deviceOwner && activeRoleName === "admin" && (window as Window & { rrrDesktop?: unknown }).rrrDesktop);
+  if (isWindowsDeviceOwner) {
+    const systemGroup = navGroups.find(group => group.group === "إدارة النظام");
+    if (systemGroup && !systemGroup.items.some(item => item.targetPage === "قراءة الميزان")) {
+      systemGroup.items.push({ id: "windows-scale-diagnostics", targetPage: "قراءة الميزان", label: "قراءة الميزان", group: "إدارة النظام", enabled: true, sortOrder: 999, icon: "⚖️" } as typeof systemGroup.items[number]);
+    }
+  }
   const allowedBusinessSystemKeys = platformCatalog.systems
     .filter(system => system.enabled && system.pageIds.includes("page:" + system.targetPage) &&
       domainPageIds.has("page:" + system.targetPage) && roleAllowsPage(system.targetPage))
@@ -2849,6 +2857,8 @@ export default function HomePage() {
               <div className="dashboard-content">
                 <div className="empty-state">لا تملك صلاحية عرض هذه الصفحة. راجع مدير المنشأة لتعديل صلاحيات دورك.</div>
               </div>
+            ) : activePage === "قراءة الميزان" && isWindowsDeviceOwner ? (
+              <ScaleDiagnosticsScreen />
             ) : activePage === "المزامنة" ? (
               <SyncWorkspaceScreen
                 session={auth}

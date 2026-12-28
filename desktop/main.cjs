@@ -47,6 +47,55 @@ function publishDesktopEvent(channel, entry) {
   }
 }
 
+
+function runPowerShellJson(script) {
+  return new Promise((resolve, reject) => {
+    const { execFile } = require("child_process");
+    execFile("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script], {
+      windowsHide: true, timeout: 12000, maxBuffer: 1024 * 1024
+    }, (error, stdout, stderr) => {
+      if (error) return reject(new Error(String(stderr || error.message || error).trim()));
+      try { resolve(JSON.parse(String(stdout || "").trim())); }
+      catch (parseError) { reject(new Error("تعذر قراءة نتيجة فحص Windows: " + String(parseError.message || parseError))); }
+    });
+  });
+}
+async function getScaleDiagnostics() {
+  const script = [
+    "$ErrorActionPreference = 'Stop'",
+    "$os = Get-WmiObject -Class Win32_OperatingSystem",
+    "$ports = @([System.IO.Ports.SerialPort]::GetPortNames() | Sort-Object)",
+    "$devices = @()",
+    "try { $devices = @(Get-WmiObject -Class Win32_PnPEntity | Where-Object { $_.Name -match 'COM[0-9]+' -or $_.PNPDeviceID -match 'USB|VID_|PID_|SERIAL' } | ForEach-Object { @{ name=$_.Name; manufacturer=$_.Manufacturer; pnpDeviceId=$_.PNPDeviceID; status=$_.Status; service=$_.Service; classGuid=$_.ClassGuid; hardwareIds=@($_.HardwareID) } }) } catch {}",
+    "$result = @{ windowsCaption=$os.Caption; windowsVersion=$os.Version; windowsBuild=$os.BuildNumber; windowsArchitecture=$os.OSArchitecture; windowsServicePack=$os.ServicePackMajorVersion; comPorts=$ports; serialPortApiAvailable=$true; devices=$devices }",
+    "$result | ConvertTo-Json -Depth 6 -Compress"
+  ].join("; ");
+  let system = null, error = "";
+  try { system = await runPowerShellJson(script); } catch (failure) { error = String(failure && failure.message || failure); }
+  return {
+    checkedAt: new Date().toISOString(), appVersion: app.getVersion(), platform: process.platform,
+    runtime: process.versions, system, systemError: error || null, scale: serialiseDetails(latestScaleEvent),
+    scaleSettings: { baudRate: 9600, parity: "None", dataBits: 8, stopBits: 1, format: "ST,GS,<weight><unit>", source: "إعدادات خدمة قراءة الميزان الحالية" },
+    cableReference: { connector: "RS-232 DB9", pins: { "2": "RXD", "3": "TXD", "5": "GND" }, note: "مرجع توصيل شائع؛ لا يمكن اكتشاف نوع الكابل أو التوصيل الفعلي برمجيًا." }
+  };
+}
+async function exportScaleDiagnostics(details = {}) {
+  const report = await getScaleDiagnostics();
+  report.customerNotes = {
+    scaleModel: String(details && details.model || "").slice(0, 160),
+    cableType: String(details && details.cable || "").slice(0, 160),
+    usbSerialAdapter: String(details && details.adapter || "").slice(0, 160)
+  };
+  const choice = await dialog.showSaveDialog(mainWindow, {
+    title: "تصدير تقرير تشخيص الميزان",
+    defaultPath: "RRR-Scale-Diagnostics-" + new Date().toISOString().replace(/[:.]/g, "-") + ".json",
+    filters: [{ name: "JSON", extensions: ["json"] }]
+  });
+  if (choice.canceled || !choice.filePath) return { canceled: true };
+  fs.writeFileSync(choice.filePath, JSON.stringify(report, null, 2), "utf8");
+  return { canceled: false, filePath: choice.filePath };
+}
+
 function desktopLog(message, details = null) {
   const entry = {
     at: new Date().toISOString(),
@@ -286,6 +335,8 @@ ipcMain.handle("rrr:apply-update-and-restart", async () => {
   return result;
 });
 ipcMain.handle("rrr:scale:status", () => latestScaleEvent);
+ipcMain.handle("rrr:scale:diagnostics", () => getScaleDiagnostics());
+ipcMain.handle("rrr:scale:diagnostics:export", (_event, details) => exportScaleDiagnostics(details));
 ipcMain.handle("rrr:logs:list", () => desktopLogs.slice(-100));
 ipcMain.handle("rrr:get-device-identity", () => readDeviceIdentity());
 ipcMain.handle("rrr:save-device-identity", (_event, identity) => saveDeviceIdentity(identity));
