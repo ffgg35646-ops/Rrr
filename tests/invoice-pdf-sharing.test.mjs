@@ -161,7 +161,7 @@ test("invoice PDF button saves a real PDF file on Windows while browser PDF keep
   assert.match(printModule, /تم حفظ ملف PDF بنجاح/);
   assert.match(printModule, /if \(!bridge\?\.printCurrentPage\)/);
   assert.match(printModule, /window\.print\(\)/);
-  assert.doesNotMatch(invoiceUi, /printDocument\("a4"/);
+  assert.match(invoiceUi, /if \(printAction === "print"\)\s*\{\s*await printDocument\("a4", \{ documentId: printDocId \}\);\s*\}\s*else\s*\{\s*await saveDocumentPdf\(/);
 });
 
 test("Windows PDF export uses the Electron save dialog handler and preserves print-to-printer separately", () => {

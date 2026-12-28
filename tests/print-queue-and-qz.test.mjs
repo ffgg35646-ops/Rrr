@@ -43,7 +43,7 @@ test("Electron queue starts with the app and exposes list, retry and remove cont
 test("A4 printing stays separate, Windows PDF saves a file, and thermal receipts stay queued", () => {
   assert.match(printClient, /getSavedPrinterName\(purpose\)/);
   assert.match(printClient, /bridge\.printCurrentPage\(/);
-  assert.match(printClient, /silent: purpose === "receipt"/);
+  assert.match(printClient, /silent: options\.silent \?\? purpose === "receipt"/);
   assert.match(printClient, /export async function saveDocumentPdf/);
   assert.match(printClient, /window\.print\(\)/);
   const pdfExport = printClient.slice(printClient.indexOf("export async function saveDocumentPdf"));
