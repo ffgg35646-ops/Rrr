@@ -175,6 +175,12 @@ export default function ScaleDiagnosticsScreen() {
       };
     }
     if (event.type === "port-closed") {
+      if (event.result === "weight-recognized") {
+        return {
+          label: "تم استقبال قراءة وزن معروفة من هذا المنفذ",
+          detail: "الميزان أرسل بيانات مطابقة للصيغة الحالية أثناء آخر فحص."
+        };
+      }
       if (event.result === "data-received-unrecognized") {
         return {
           label: "وصلت بيانات عبر المنفذ لكن لم نتعرف على صيغة الوزن",
