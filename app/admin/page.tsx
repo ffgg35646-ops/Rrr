@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import SystemLogo from "@/components/system-logo";
+import ScaleDiagnosticsScreen from "@/components/scale-diagnostics-screen";
 import { DEFAULT_PLATFORM_CATALOG, PAGE_GROUPS, removeCustomSystem, removePageFromEverywhere, removePageFromSystem, type PlatformAppearance, type PlatformCatalog } from "@/lib/platform-catalog";
 
 type Device = {
@@ -544,6 +545,7 @@ export default function OwnerAdminPage() {
     { id: "support", label: "التواصل مع الدعم", icon: "💬" },
     { id: "codes", label: "أكواد التفعيل", icon: "🔑" },
     { id: "devices", label: "الأجهزة", icon: "💻" },
+    { id: "scale", label: "قراءة الميزان", icon: "⚖️" },
     { id: "accounts", label: "حسابات المالكين والمديرين", icon: "🏢" }
   ];
 
@@ -881,6 +883,19 @@ export default function OwnerAdminPage() {
                 <div style={{display:"flex",justifyContent:"flex-end"}}><button type="button" style={{...secondary,color:account.blocked?"#087f5b":"#b42318",borderColor:account.blocked?"#9bd5bd":"#efc0c0"}} disabled={busy} onClick={()=>void toggleAccountBlock(account)}>{account.blocked?"إعادة فتح الحساب":"إيقاف حساب المؤسسة بالكامل"}</button></div>
               </article>)}
               {!managedAccounts.length && <p style={{color:"#718096"}}>لا توجد حسابات مؤسسات مسجلة حتى الآن.</p>}
+            </section>
+)}
+
+{activeSection === "scale" && (
+            <section id="owner-scale-diagnostics" className="owner-admin-section" style={{ ...panel, display: "grid", gap: 14 }}>
+              <div>
+                <h2 style={{ margin: "0 0 5px" }}>قراءة الميزان وتشخيص منافذ COM</h2>
+                <p style={{ margin: 0, color: "#718096", lineHeight: 1.8 }}>
+                  تعرض هذه الشاشة القراءة الفعلية التي تستقبلها خدمة الميزان في تطبيق Windows، بما فيها منفذ COM والبيانات الخام والوزن المتعرف عليه، دون فتح اتصال إضافي أو تعطيل قراءة الكاشير.
+                  افتح لوحة المالك من داخل نسخة Windows المتصلة بالميزان لعرض البيانات المباشرة.
+                </p>
+              </div>
+              <ScaleDiagnosticsScreen />
             </section>
 )}
 
