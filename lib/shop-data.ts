@@ -1545,7 +1545,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
     if(!ownerId||!input)throw new Error("تعذر تحديد صاحب جهة الاتصال.");
     const id=String(input.id||"").trim(),name=String(input.name||"").trim().slice(0,160),phone=String(input.phone||"").trim().slice(0,40);
     if(!id||!name||!phone)throw new Error("اسم جهة الاتصال ورقم الهاتف مطلوبان.");
-    const norm=(v:string)=>v.replace(/[\\s().-]/g,"").replace(/^00/,"+"),dup=state.contacts.find(c=>c.ownerId===ownerId&&c.id!==id&&[c.phone,...c.additionalPhones].some(v=>norm(v)===norm(phone)));
+    const norm=(v:string)=>v.replace(/[\s().-]/g,"").replace(/^00/,"+"),dup=state.contacts.find(c=>c.ownerId===ownerId&&c.id!==id&&[c.phone,...c.additionalPhones].some(v=>norm(v)===norm(phone)));
     if(dup)throw new Error("رقم الهاتف مسجل بالفعل باسم "+dup.name+" في دليل هاتفك.");
     const old=state.contacts.find(c=>c.id===id);if(old&&old.ownerId!==ownerId)throw new Error("لا يمكنك تعديل جهة اتصال تخص مستخدمًا آخر.");
     const clean:PhoneContact={id,ownerId,name,phone,additionalPhones:Array.isArray(input.additionalPhones)?[...new Set(input.additionalPhones.map(String).map(v=>v.trim()).filter(Boolean))].slice(0,10):[],company:String(input.company||"").slice(0,160),email:String(input.email||"").slice(0,160),address:String(input.address||"").slice(0,300),notes:String(input.notes||"").slice(0,2000),category:String(input.category||"أخرى").slice(0,60),createdAt:String(old?.createdAt||input.createdAt||opDate),updatedAt:opDate};
@@ -1559,7 +1559,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
   if(operation.type==="contacts.import"){
     const ownerId=String(payload.ownerId||"").trim().toLowerCase().slice(0,120),rows=Array.isArray(payload.contacts)?payload.contacts as Array<Partial<PhoneContact>>:[];
     if(!ownerId||!rows.length||rows.length>5000)throw new Error("ملف الاستيراد يجب أن يحتوي على 1 إلى 5000 جهة اتصال.");
-    const norm=(v:string)=>v.replace(/[\\s().-]/g,"").replace(/^00/,"+");
+    const norm=(v:string)=>v.replace(/[\s().-]/g,"").replace(/^00/,"+");
     for(const row of rows){const name=String(row?.name||"").trim().slice(0,160),phone=String(row?.phone||"").trim().slice(0,40);if(!name||!phone)continue;
       const old=state.contacts.find(c=>c.ownerId===ownerId&&[c.phone,...c.additionalPhones].some(v=>norm(v)===norm(phone)));
       if(old){old.company=old.company||String(row.company||"").slice(0,160);old.email=old.email||String(row.email||"").slice(0,160);old.address=old.address||String(row.address||"").slice(0,300);old.notes=old.notes||String(row.notes||"").slice(0,2000);old.updatedAt=opDate;}
