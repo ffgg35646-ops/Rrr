@@ -693,7 +693,7 @@ async function postsync(request: Request) {
         operation={...incomingOperation,payload:{...incomingPayload,ownerId,contact:{...c,ownerId}}};
       }else if(incomingOperation?.type==="contacts.import"){
         if(!ownerId){rejected.push({id:String(incomingOperation.id||"unknown"),reason:"تعذر تحديد صاحب جهات الاتصال من جلسة الدخول."});continue;}
-        const contacts=Array.isArray(incomingPayload.contacts)?incomingPayload.contacts.map(row=>({...row as Record<string,unknown>,ownerId})):[];
+        const contacts: Array<Record<string, unknown>> = Array.isArray(incomingPayload.contacts) ? incomingPayload.contacts.map((row: unknown) => ({ ...(row && typeof row === "object" ? row as Record<string, unknown> : {}), ownerId })) : [];
         operation={...incomingOperation,payload:{...incomingPayload,ownerId,contacts}};
       }else if(incomingOperation?.type==="contact.delete"){
         if(!ownerId){rejected.push({id:String(incomingOperation.id||"unknown"),reason:"تعذر تحديد صاحب جهة الاتصال من جلسة الدخول."});continue;}
