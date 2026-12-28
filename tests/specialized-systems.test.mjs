@@ -1281,3 +1281,15 @@ test("shipping settlements keep the courier deposit at full COD and calculate th
   assert.equal(merchantClose.returnFees, 10);
   assert.equal(merchantClose.netPayable, 370);
 });
+
+test("mobile phone spare-parts is a dedicated built-in activity on the shared Windows and web workspace", () => {
+  const catalog = read("../lib/platform-catalog.ts");
+  const guide = read("../components/business-systems-screen.tsx");
+  assert.match(catalog, /key: "mobile-spare-parts", name: "قطع غيار موبايلات", target: "نظام إدارة قطع غيار الموبايلات"/);
+  assert.match(catalog, /"نظام إدارة قطع غيار الموبايلات"/);
+  assert.match(guide, /key: "mobile-spare-parts", name: "نظام إدارة قطع غيار الموبايلات"/);
+  for (const field of ["partNo", "brand", "model", "compatibility", "color", "quality", "warranty"]) {
+    assert.ok(guide.includes('key:"' + field + '"'), "missing mobile spare-parts field " + field);
+  }
+  assert.match(guide, /"mobile-spare-parts"/);
+});
