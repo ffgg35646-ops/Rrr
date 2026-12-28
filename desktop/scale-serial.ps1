@@ -23,7 +23,9 @@ while ($true) {
     continue
   }
 
+  $foundScalePort = $false
   foreach ($name in $portNames) {
+    if ($foundScalePort) { break }
     $port = $null
     $receivedBytes = $false
     $recognizedWeight = $false
