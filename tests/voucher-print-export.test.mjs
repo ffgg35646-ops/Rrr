@@ -20,7 +20,7 @@ test("voucher PDF export targets only the requested voucher and forces the prepa
 test("customer, supplier, and general expense vouchers use the isolated print target", () => {
   const workspace = readFileSync(new URL("../components/erp-workspace.tsx", import.meta.url), "utf8");
   assert.match(workspace, /printVoucherDocument\("payment-voucher"\)/);
-  assert.match(workspace, /printDocument\("receipt", \{ documentId: invoice\.id, silent: false \}\)/);
+  assert.match(workspace, /printDocument\("a4", \{ documentId: printInvoice\.id, silent: false \}\)/);
   assert.match(workspace, /saveVoucherDocumentPdf\("payment-voucher"\)/);
   assert.match(workspace, /saveVoucherDocumentPdf\("supplier-voucher"\)/);
   assert.match(workspace, /saveVoucherDocumentPdf\("expense-voucher"\)/);

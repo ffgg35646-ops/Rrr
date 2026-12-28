@@ -7,7 +7,7 @@ import { getUserFacingError } from "@/lib/user-facing-error";
 import { parseScaleBarcode } from "@/lib/barcode";
 import CustomFieldsEditor from "@/components/custom-fields-editor";
 import InvoicePrintDocument, { getDefaultInvoicePrintTemplateId, getInvoicePrintTemplates, type InvoicePrintTemplate } from "@/components/invoice-print-document";
-import { resolveCustomFieldTemplate, type CustomFieldDefinition } from "@/lib/custom-fields";
+import type { CustomFieldDefinition } from "@/lib/custom-fields";
 import { LICENSE_SERVER_BASE_URL } from "@/lib/license-server";
 
 type TaxOption = { id: string; name: string; rate: number; included: boolean };

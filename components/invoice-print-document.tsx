@@ -110,9 +110,8 @@ export default function InvoicePrintDocument({
       ? Math.min(amount(doc.total), doc.paymentParts.reduce((sum, part) => sum + amount(part.amount), 0))
       : doc.pay !== null && doc.pay !== undefined && doc.pay >= 0 ? amount(doc.total) : 0;
   const journal = snapshot.journalEntries.find((entry) => entry.sourceDocumentId === doc.id || entry.id === "invoice-journal:" + doc.id);
-  const invoiceStatusLabel = doc.status === "cancelled" ? "ملغاة" :
+  const invoiceStatusLabel = doc.status === "cancelled" || String(doc.name).startsWith("ملغي:") ? "ملغاة" :
     String(doc.name).startsWith("مرتجع") ? "مرتجع" :
-    doc.status === "cancelled" || String(doc.name).startsWith("ملغي:") ? "ملغاة" :
     paid >= amount(doc.total) - 0.01 ? "مدفوعة" : paid > 0 ? "مدفوعة جزئيًا" : "آجلة";
   const accentColor = /^#[0-9a-fA-F]{6}$/.test(String(selectedTemplate?.accentColor || "")) ? String(selectedTemplate?.accentColor) : "#3b3396";
   const companyName = String(generalSettings.companyName || "").trim();
