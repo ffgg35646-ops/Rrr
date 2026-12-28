@@ -25,13 +25,13 @@ while ($true) {
 
   foreach ($name in $portNames) {
     $port = $null
-    $portOpened = $false
     $receivedBytes = $false
     $recognizedWeight = $false
     $announcedWeightConnection = $false
     $buffer = ""
     $lastReceive = [DateTime]::UtcNow
-    $probeDeadline = $lastReceive.AddMilliseconds(2200)
+    $probeStarted = $lastReceive
+    $probeDeadline = $lastReceive.AddSeconds(5)
 
     try {
       $port = New-Object System.IO.Ports.SerialPort($name, $baud, $parity, $dataBits, $stopBits)
@@ -39,7 +39,6 @@ while ($true) {
       $port.ReadTimeout = 300
       $port.WriteTimeout = 300
       $port.Open()
-      $portOpened = $true
 
       Send-ScaleEvent @{
         type = "port-open"
@@ -104,8 +103,10 @@ while ($true) {
           }
         } catch {}
 
-        if ($recognizedWeight) {
-          if (([DateTime]::UtcNow - $lastReceive).TotalSeconds -gt 8) { break }
+        if ($receivedBytes) {
+          $quietSeconds = ([DateTime]::UtcNow - $lastReceive).TotalSeconds
+          $scanSeconds = ([DateTime]::UtcNow - $probeStarted).TotalSeconds
+          if ($quietSeconds -gt 8 -or $scanSeconds -gt 20) { break }
         } elseif ([DateTime]::UtcNow -ge $probeDeadline) {
           break
         }
