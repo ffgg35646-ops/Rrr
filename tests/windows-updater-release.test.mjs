@@ -7,11 +7,11 @@ const updater = readFileSync(new URL("../desktop/updater.cjs", import.meta.url),
 test("Windows release builds, verifies, and publishes only the standalone portable app", () => {
   assert.match(workflow, /Build standalone Windows portable executable/);
   assert.match(workflow, /Windows Portable package verified/);
-  assert.match(workflow, /RRR-Windows-Portable\\.exe/);
+  assert.match(workflow, /RRR-Windows-Portable\.exe/);
   assert.match(workflow, /Upload Windows portable executable/);
   assert.doesNotMatch(workflow, /npm --prefix desktop run dist/);
   assert.doesNotMatch(workflow, /Windows-7-Offline-.*Setup/);
-  assert.match(workflow, /\\$asset\\.FullName \\+ "\\.sha256"/);
+  assert.match(workflow, /\$asset\.FullName \+ "\.sha256"/);
 });
 
 test("installed updater uses Windows 7-compatible WMI process lookup", () => {
