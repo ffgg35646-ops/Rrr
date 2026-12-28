@@ -204,8 +204,8 @@ export default function ScaleDiagnosticsScreen() {
       : { label: "لا توجد منافذ COM ظاهرة", detail: "تحقق من توصيل محول USB/Serial وتعريفه في Windows." };
   }, [event, report]);
 
-  const latestRaw = event.type === "raw-data" ? event : report?.latestRawData;
-  const latestWeight = report?.latestWeightData;
+  const latestRaw = [...events].reverse().find((entry) => entry.type === "raw-data") || (event.type === "raw-data" ? event : report?.latestRawData);
+  const latestWeight = [...events].reverse().find((entry) => entry.type === "data") || report?.latestWeightData;
   const os = report?.system;
   const scaleDevices = (os?.devices || []).filter((device) =>
     /COM[0-9]+/i.test(device.name || "") || /USB|VID_|PID_|SERIAL/i.test(device.pnpDeviceId || "")
