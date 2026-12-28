@@ -26,7 +26,7 @@ test("diagnostics retain live events and keep cashier scale events separate from
   assert.match(desktopMain, /scaleDiagnosticsEvents\.length > 100/);
   assert.match(desktopMain, /latestScaleRawData = scaleEntry/);
   assert.match(desktopMain, /latestRecognizedScaleData = scaleEntry/);
-  assert.match(desktopMain, /recentEvents: recentEvents\.map/;
+  assert.match(desktopMain, /recentEvents: recentEvents\.map/);
   assert.match(cashierWorkspace, /type === "data"/);
   assert.doesNotMatch(cashierWorkspace, /type === "raw-data"/);
 });
