@@ -2596,7 +2596,17 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       ]).filter(Boolean).map(String));
       const primaryBarcode = String(item.bar || "").trim() || (kind !== "service" ? nextInternalEan13(barcodePool) : "");
       if (kind === "stock") {
-        units = units.map((unit) => ({ ...unit, barcode: String(unit.barcode || "").trim() || nextInternalEan13(barcodePool) }));
+        const unitNames = new Set<string>();
+        units = units.map((unit) => {
+          const name = String(unit.name || "").trim();
+          const factor = Number(unit.conversionFactor);
+          if (!name || name === String(item.unit || "قطعة") || unitNames.has(name.toLocaleLowerCase())) throw new Error("أسماء الوحدات الإضافية يجب أن تكون مختلفة عن بعضها وعن الوحدة الأساسية.");
+          if (!Number.isFinite(factor) || factor <= 0) throw new Error("معامل تحويل كل وحدة يجب أن يكون رقمًا أكبر من صفر.");
+          unitNames.add(name.toLocaleLowerCase());
+          const price = unit.price === undefined ? undefined : Number(unit.price);
+          if (price !== undefined && (!Number.isFinite(price) || price < 0)) throw new Error("سعر الوحدة الإضافية غير صحيح.");
+          return { ...unit, name, conversionFactor: factor, ...(price === undefined ? {} : { price }), barcode: String(unit.barcode || "").trim() || nextInternalEan13(barcodePool) };
+        });
         variants = variants.map((variant) => ({ ...variant, bar: String(variant.bar || "").trim() || nextInternalEan13(barcodePool) }));
       }
       const primaryProductList = String(state.branches.find((branch) => branch.primary && !branch.off)?.productList || state.systemSettings.productLists?.[0] || "");
