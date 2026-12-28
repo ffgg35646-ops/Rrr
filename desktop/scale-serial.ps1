@@ -78,8 +78,9 @@ while ($true) {
             while (($newline = $buffer.IndexOf([char]10)) -ge 0) {
               $line = $buffer.Substring(0, $newline).Trim()
               $buffer = $buffer.Substring($newline + 1)
-              if ($line -and $line.Length -lt 512 -and $line -match '(?i)ST\s*,\s*GS\s*,?.*?(-?\s*\d+(?:[.,]\d+)?)\s*(kg|g|lb)') {
+              if ($line -and $line.Length -lt 160 -and $line -match '(?i)ST\s*,\s*GS\s*,?.*?(-?\s*\d+(?:[.,]\d+)?)\s*(kg|g|lb)') {
                 $recognizedWeight = $true
+                $foundScalePort = $true
                 if (-not $announcedWeightConnection) {
                   Send-ScaleEvent @{ type = "connected"; port = $name; baudRate = $baud; parity = "None"; dataBits = $dataBits; stopBits = 1 }
                   $announcedWeightConnection = $true
