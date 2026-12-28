@@ -1290,7 +1290,7 @@ export default function InvoiceManagementScreen(props: Props) {
     return { gross: doc.cart.reduce((sum, line) => sum + amount(line.q) * amount(line.p), 0), itemDiscounts: lineDiscounts, discount: amount(doc.disc), tax: amount(doc.taxAmount), includedTax: amount(doc.taxIncludedAmount), shipping: amount(doc.shippingFee), settlement: amount(doc.settlementAmount) };
   };
   const renderPrintDocument = (doc: InvoiceDoc, forceVisible = false) => (
-    <InvoicePrintDocument doc={doc} snapshot={snapshot} selectedTemplateId={selectedTemplateId} forceVisible={forceVisible} />
+    <InvoicePrintDocument doc={doc} snapshot={snapshot} selectedTemplateId={selectedTemplateId} counterpartyLabel={counterpartyLabel} forceVisible={forceVisible} />
   );
 
   const itemOptions = selectableItems.map((item) => <option key={item.id} value={item.id}>{item.n} · {item.bar}</option>);

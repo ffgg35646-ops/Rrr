@@ -1,6 +1,6 @@
 "use client";
 
-import { formatMoney, type InvoiceDoc, type InvoiceLine, type ShopSnapshot } from "@/lib/shop-data";
+import { formatMoney, type InvoiceDoc, type ShopSnapshot } from "@/lib/shop-data";
 import { resolveCustomFieldTemplate, type CustomFieldDefinition } from "@/lib/custom-fields";
 
 export type InvoicePrintTemplate = {
@@ -61,6 +61,7 @@ type Props = {
   doc: InvoiceDoc;
   snapshot: ShopSnapshot;
   selectedTemplateId?: string;
+  counterpartyLabel?: string;
   forceVisible?: boolean;
 };
 
@@ -68,6 +69,7 @@ export default function InvoicePrintDocument({
   doc,
   snapshot,
   selectedTemplateId = getDefaultInvoicePrintTemplateId(snapshot),
+  counterpartyLabel: providedCounterpartyLabel,
   forceVisible = false
 }: Props) {
   const preferences = preferencesOf(snapshot);
@@ -80,7 +82,7 @@ export default function InvoicePrintDocument({
     : {};
   const customFieldDefinitions = (Array.isArray(preferences.customFields) ? preferences.customFields : []) as CustomFieldDefinition[];
   const isSale = doc.name === "المبيعات" || doc.name === "مرتجع مبيعات";
-  const counterpartyLabel = isSale ? "العميل" : "المورد";
+  const counterpartyLabel = providedCounterpartyLabel || (isSale ? "العميل" : "المورد");
   const invoiceCustomEntity = isSale ? "فواتير المبيعات" : "فواتير المشتريات";
   const invoiceCustomFields = customFieldDefinitions.filter((field) => field.entity === invoiceCustomEntity);
   const availableTemplates = getInvoicePrintTemplates(snapshot);
