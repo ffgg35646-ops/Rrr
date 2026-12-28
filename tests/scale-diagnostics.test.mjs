@@ -17,6 +17,8 @@ test("serial diagnostics capture raw bytes even when they do not match the known
   assert.match(serialScript, /type = "port-closed"/);
   assert.match(serialScript, /type = "port-error"/);
   assert.match(serialScript, /type = "data"/);
+  assert.match(serialScript, /\$line\.Length -lt 160/);
+  assert.match(serialScript, /\$foundScalePort = \$true/);
   assert.match(serialService, /"raw-data"/);
   assert.match(serialService, /"port-open"/);
 });
