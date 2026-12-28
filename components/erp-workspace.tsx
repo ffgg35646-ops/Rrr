@@ -17,7 +17,6 @@ import DataImportScreen from "@/components/data-import-screen";
 import LocalBackupScreen from "@/components/local-backup-screen";
 import OperationsCenterScreen, { type AuditLogEntry } from "@/components/operations-center-screen";
 import NotesScreen from "@/components/notes-screen";
-import PhoneDirectoryScreen from "@/components/phone-directory-screen";
 import InvoiceManagementScreen from "@/components/invoice-management-screen";
 import CommissionManagementScreen from "@/components/commission-management-screen";
 import { PartnerManagementScreen } from "@/components/partner-management-screen";
@@ -8274,10 +8273,6 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     if (page === "ملاحظاتي") {
       const noteOwnerId = (authSession?.deviceOwner ? authSession.remoteUsername || authSession.user.username : authSession?.user.username) || username || "owner";
       return <NotesScreen snapshot={snapshot} ownerId={String(noteOwnerId).trim().toLowerCase()} onCommit={onCommit} />;
-    }
-    if (page === "دليل الهاتف") {
-      const contactOwnerId = (authSession?.deviceOwner ? authSession.remoteUsername || authSession.user.username : authSession?.user.username) || username || "owner";
-      return <PhoneDirectoryScreen snapshot={snapshot} ownerId={String(contactOwnerId).trim().toLowerCase()} onCommit={onCommit} />;
     }
     if (page === "النسخ الاحتياطي") {
       const role = String(userRole || authSession?.user.role || "").trim().toLowerCase();
