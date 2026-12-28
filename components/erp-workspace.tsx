@@ -524,7 +524,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         .filter((value) => Number.isSafeInteger(value) && value > 0);
       return "PRD-" + String(Math.max(0, ...used) + 1).padStart(6, "0");
     };
-    const configuredUnitNames = (item?: Pick<ShopItem, "unit" | "units">) => Array.from(new Set(["قطعة", "علبة", "كرتونة", ...((snapshot.systemSettings.preferences?.unitNames as string[] | undefined) || []), item?.unit || "", ...(item?.units || []).map((unit) => unit.name)].map((name) => String(name || "").trim()).filter(Boolean)));
+    const configuredUnitNames = (item?: Pick<ShopItem, "unit" | "units">) => Array.from(new Set(["قطعة", "علبة", "كرتونة", ...(Array.isArray(snapshot.systemSettings.preferences?.unitNames) ? snapshot.systemSettings.preferences.unitNames as string[] : []), item?.unit || "", ...(item?.units || []).map((unit) => unit.name)].map((name) => String(name || "").trim()).filter(Boolean)));
     const blank = (items: ShopItem[] = snapshot.items): Omit<ShopItem, "id"> => ({
       code: nextProductCode(items), n: "", bar: "", cat: "", unit: "قطعة", cost: 0, price: 0, min: 0, minimumSalePrice: 0, kind: "stock", productList: getBranchProductList(snapshot, branchId), components: [],
       stock: Object.fromEntries(snapshot.branches.map((branch) => [branch.id, 0])),
@@ -673,7 +673,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
             }} /></Field>
           </div>
           <Field label="كود المنتج (تلقائي ويمكن تعديله)"><TextInput value={form.code} onChange={(e) => set("code", e.target.value)} required /></Field>
-          <Field label="الوحدة الأساسية"><SelectInput value={String(form.unit || "قطعة")} onChange={(event) => set("unit", event.target.value)}>{configuredUnitNames(form).map((name) => <option key={name} value={name}>{name}</option>)}</SelectInput><small className="erp-muted">الوحدة الافتراضية لكل منتج جديد هي قطعة، ويُحسب المخزون بها.</small></Field>
+          <Field label="الوحدة الأساسية"><SelectInput value={String(form.unit || "قطعة")} disabled={Boolean(editing)} onChange={(event) => set("unit", event.target.value)}>{configuredUnitNames(form).map((name) => <option key={name} value={name}>{name}</option>)}</SelectInput><small className="erp-muted">{editing ? "لا يمكن تغيير الوحدة الأساسية بعد إنشاء المنتج حتى لا تتغير دلالة أرصدة المخزون والفواتير السابقة." : "الوحدة الافتراضية لكل منتج جديد هي قطعة، ويمكن اختيار وحدة أساسية أخرى عند إنشاء المنتج."}</small></Field>
           <Field label="باركود المصنع (اختياري)"><TextInput value={form.bar} onChange={(e) => set("bar", e.target.value.replace(/[^0-9]/g, ""))} inputMode="numeric" placeholder="اتركه فارغًا للتوليد التلقائي" /></Field>
           <Field label="نوع المنتج"><SelectInput value={form.kind || "stock"} onChange={(e) => set("kind", e.target.value)}><option value="stock">منتج مخزني</option><option value="service">خدمة غير مخزنية</option><option value="composite">منتج مجمع</option></SelectInput></Field>
           {!editing && form.kind !== "service" && <Field label="الكمية بالمخزون (الرصيد الافتتاحي)"><TextInput type="number" min="0" step="any" value={Number(form.stock?.[branchId] ?? 0)} onChange={(event) => set("stock", { ...(form.stock || {}), [branchId]: Math.max(0, Number(event.target.value) || 0) })} placeholder="مثال: 100" /><small className="erp-muted">تُسجل الكمية كرصيد افتتاحي للصنف في الفرع المحدد.</small></Field>}
