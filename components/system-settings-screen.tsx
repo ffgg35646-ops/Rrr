@@ -15,7 +15,7 @@ type ApiClient = { id: string; name: string; role: string; branchId: string; key
 type CustomField = { id: string; key?: string; group: string; name: string; entity: string; type: string; required: boolean; position?: "beforeLines" | "afterLines" | "end"; options?: string[] };
 type Preferences = Record<string, unknown>;
 const NAV = [
- {id:"general",label:"عام"},{id:"sales",label:"المبيعات"},{id:"pos",label:"نقاط البيع"},{id:"purchases",label:"المشتريات"},{id:"product_lists",label:"قوائم المنتجات"},{id:"partner_lists",label:"قوائم العملاء والموردين"},
+ {id:"general",label:"عام"},{id:"units",label:"الوحدات"},{id:"sales",label:"المبيعات"},{id:"pos",label:"نقاط البيع"},{id:"purchases",label:"المشتريات"},{id:"product_lists",label:"قوائم المنتجات"},{id:"partner_lists",label:"قوائم العملاء والموردين"},
  {id:"inventory",label:"المخزون"},{id:"clients",label:"العملاء"},{id:"accounting",label:"المحاسبة"},{id:"finance",label:"المالية"},
  {id:"hr",label:"الموارد البشرية"},{id:"taxes",label:"الضرائب"},{id:"payment_methods",label:"طرق الدفع"},
  {id:"printer",label:"الطباعة"}
@@ -46,6 +46,7 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession,allo
  const setNotice=(value:string)=>{if(typeof window!=="undefined"){const tone=/تعذر|لا يمكن|خطأ|غير صحيح|غير متاح|مرفوض|فشل|مطلوب|يلزم|لا يكفي/.test(value)?"error":"success";window.dispatchEvent(new CustomEvent("ree:feedback",{detail:value?{text:value,tone}:null}));}};
  const [busy,setBusy]=useState(false);
  const [newName,setNewName]=useState("");
+ const [newUnitName,setNewUnitName]=useState("");
  const [newProductList,setNewProductList]=useState("");
  const [newPartnerList,setNewPartnerList]=useState("");
  const [productLists,setProductLists]=useState<string[]>(snapshot.systemSettings.productLists||[]);
@@ -108,7 +109,8 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession,allo
   accounting:{enableCostCenters:false},
   hr:{requireAttendance:false,workdayHours:8,departments:[],payrollItems:[],leaveTypes:[{id:"annual",name:"سنوية",pay:"بأجر كامل",paidPercent:100},{id:"sick",name:"مرضي",pay:"بأجر كامل",paidPercent:100},{id:"sick75",name:"مرضي بثلاثة أرباع الأجر",pay:"بأجر جزئي",paidPercent:75},{id:"sick0",name:"مرضي بدون أجر",pay:"بدون أجر",paidPercent:0},{id:"unpaid",name:"بدون أجر",pay:"بدون أجر",paidPercent:0}],leavePolicies:[{id:"first-five",name:"أول خمس سنوات",annualDays:21,maxConsecutiveDays:30,prorate:true},{id:"after-five",name:"بعد خمس سنوات",annualDays:30,maxConsecutiveDays:30,prorate:true}],leavePolicy:""},
   coding:{prefix:"INV",length:6,sequence:1},
-  printer:{templateId:"",paperSize:"80mm حراري",orientation:"طولي"}
+  printer:{templateId:"",paperSize:"80mm حراري",orientation:"طولي"},
+  unitNames:["قطعة","علبة","كرتونة"]
  };
  const savedGeneral=asRecord(get("general",defaults.general));
  const savedCompanyName=String(savedGeneral.companyName||"").trim();
@@ -124,6 +126,7 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession,allo
  const accounting={...defaults.accounting,...asRecord(get("accounting",defaults.accounting))};
  const hrSaved=asRecord(get("hr",defaults.hr)); const hr={...defaults.hr,...hrSaved,leaveTypes:Array.isArray(hrSaved.leaveTypes)&&hrSaved.leaveTypes.length?hrSaved.leaveTypes:defaults.hr.leaveTypes,leavePolicies:Array.isArray(hrSaved.leavePolicies)&&hrSaved.leavePolicies.length?hrSaved.leavePolicies:defaults.hr.leavePolicies};
  const coding:Record<string,unknown>={...defaults.coding,...asRecord(get("coding",defaults.coding))};
+ const unitNames=Array.from(new Set(asArray<string>(get("unitNames",["قطعة","علبة","كرتونة"]),["قطعة","علبة","كرتونة"]).map(name=>String(name||"").trim()).filter(Boolean).concat(["قطعة","علبة","كرتونة"])));
  const methods=asArray<PaymentMethod>(get("paymentMethods",[]),[]);
  const selectedPosMethods=Array.isArray(pos.allowedPaymentMethods)&&pos.allowedPaymentMethods.length?pos.allowedPaymentMethods:methods.map(method=>method.id);
  const posDevices=asArray<Record<string,unknown>>(asRecord(pos).devices,[]);
@@ -212,9 +215,12 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession,allo
   setNewName("");setNewCustomRequired(false);setNewCustomOptions("");setNotice("تمت إضافة الحقل. احفظ الإعدادات لتطبيقه في النماذج.");
  };
  const addTextItem=(key:string,items:{id:string;name:string}[],name:string,extra:Record<string,unknown>={})=>{if(!name.trim())return;patch(key,[...items,{id:makeId(),name:name.trim(),...extra}]);setNewName("");};
+ const addUnitName=()=>{const name=newUnitName.trim();if(!name){setNotice("اكتب اسم الوحدة الجديدة.");return;}if(unitNames.some(item=>item.toLocaleLowerCase()===name.toLocaleLowerCase())){setNotice("اسم الوحدة موجود بالفعل.");return;}patch("unitNames",[...unitNames,name]);setNewUnitName("");setNotice("تمت إضافة الوحدة. احفظ الإعدادات لتظهر في بطاقة المنتج.");};
+ const removeUnitName=(name:string)=>{if(["قطعة","علبة","كرتونة"].includes(name))return;patch("unitNames",unitNames.filter(item=>item!==name));};
  const row=(name:string,detail:ReactNode,remove?:()=>void)=><div key={name} style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12,padding:"11px 0",borderBottom:"1px solid #edf0f5"}}><div><b>{name}</b><div style={{color:"#7b8496",marginTop:4}}>{detail}</div></div>{remove&&<button type="button" style={{...button,background:"#b42318"}} onClick={remove}>حذف</button>}</div>;
  return <div dir="rtl" style={{display:"grid",gap:16,color:"#344054",fontSize:13,minWidth:0,width:"100%"}}>
   <div style={{display:"flex",gap:7,flexWrap:"wrap",minWidth:0}}>{NAV.map(n=><button type="button" key={n.id} onClick={()=>setTab(n.id)} style={{...button,background:tab===n.id?"#3b3396":"#eef0f6",color:tab===n.id?"#fff":"#475467",padding:"8px 11px"}}>{n.label}</button>)}</div>
+  {tab==="units"&&<section style={card}><h2>وحدات قياس المنتجات</h2><p style={{margin:0,color:"#667085"}}>الوحدات الأساسية المتاحة افتراضيًا: قطعة، علبة، كرتونة. يمكنك إضافة أسماء أخرى، ثم تحديد معامل تحويل كل وحدة داخل بطاقة المنتج.</p><div style={{display:"grid",gridTemplateColumns:"minmax(0,1fr) auto",gap:8}}><input style={input} value={newUnitName} onChange={e=>setNewUnitName(e.target.value)} placeholder="اسم الوحدة الجديدة، مثل: عبوة أو صندوق" onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();addUnitName();}}}/><button type="button" style={button} onClick={addUnitName}>＋ إضافة وحدة</button></div>{unitNames.map(name=>row(name,["قطعة","علبة","كرتونة"].includes(name)?"وحدة افتراضية":"وحدة مخصصة",["قطعة","علبة","كرتونة"].includes(name)?undefined:()=>removeUnitName(name)))}<p style={{margin:0,color:"#667085"}}>حذف اسم وحدة من الإعدادات لا يغيّر الوحدات المحفوظة مسبقًا داخل المنتجات.</p></section>}
   {tab==="general"&&<section style={{...card,minWidth:0,width:"100%"}}><h2>الإعدادات العامة</h2><div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(min(100%,280px),320px))",justifyContent:"start",alignItems:"start",gridAutoRows:"minmax(min-content,auto)",gap:14,minWidth:0,width:"100%"}}>
    <Field label="اسم الشركة / المؤسسة *"><input style={input} value={String(general.companyName)} onChange={e=>updateObject("general",general,"companyName",e.target.value)}/></Field>
    <div style={{gridColumn:"1 / -1",padding:"10px 12px",border:"1px solid #e1e6ef",borderRadius:9,background:"#f8f7fc"}}>

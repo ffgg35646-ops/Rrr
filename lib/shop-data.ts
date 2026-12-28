@@ -2591,12 +2591,23 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       let units = Array.isArray(item.units) ? item.units.map((entry) => ({ ...entry })) : [];
       const components = Array.isArray(item.components) ? item.components : [];
       const previousItem = state.items.find((entry) => entry.id === String(item.id || ""));
+      if (previousItem && String(item.unit || "قطعة") !== String(previousItem.unit || "قطعة")) throw new Error("لا يمكن تغيير الوحدة الأساسية بعد إنشاء المنتج؛ أنشئ منتجًا جديدًا إذا كنت تحتاج وحدة أساسية مختلفة.");
       const barcodePool = new Set(state.items.filter((entry) => entry.id !== String(item.id || "")).flatMap((entry) => [
         entry.bar, ...(entry.variants || []).map((variant) => variant.bar), ...(entry.units || []).map((unit) => unit.barcode)
       ]).filter(Boolean).map(String));
       const primaryBarcode = String(item.bar || "").trim() || (kind !== "service" ? nextInternalEan13(barcodePool) : "");
       if (kind === "stock") {
-        units = units.map((unit) => ({ ...unit, barcode: String(unit.barcode || "").trim() || nextInternalEan13(barcodePool) }));
+        const unitNames = new Set<string>();
+        units = units.map((unit) => {
+          const name = String(unit.name || "").trim();
+          const factor = Number(unit.conversionFactor);
+          if (!name || name === String(item.unit || "قطعة") || unitNames.has(name.toLocaleLowerCase())) throw new Error("أسماء الوحدات الإضافية يجب أن تكون مختلفة عن بعضها وعن الوحدة الأساسية.");
+          if (!Number.isFinite(factor) || factor <= 0) throw new Error("معامل تحويل كل وحدة يجب أن يكون رقمًا أكبر من صفر.");
+          unitNames.add(name.toLocaleLowerCase());
+          const price = unit.price === undefined ? undefined : Number(unit.price);
+          if (price !== undefined && (!Number.isFinite(price) || price < 0)) throw new Error("سعر الوحدة الإضافية غير صحيح.");
+          return { ...unit, name, conversionFactor: factor, ...(price === undefined ? {} : { price }), barcode: String(unit.barcode || "").trim() || nextInternalEan13(barcodePool) };
+        });
         variants = variants.map((variant) => ({ ...variant, bar: String(variant.bar || "").trim() || nextInternalEan13(barcodePool) }));
       }
       const primaryProductList = String(state.branches.find((branch) => branch.primary && !branch.off)?.productList || state.systemSettings.productLists?.[0] || "");
@@ -2612,8 +2623,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         for (const unitId of referencedUnitIds) {
           const previousUnit = previousItem.units.find((unit) => unit.id === unitId);
           const nextUnit = units.find((unit) => unit.id === unitId);
-          if (previousUnit && (!nextUnit || Math.abs(Number(previousUnit.conversionFactor) - Number(nextUnit.conversionFactor)) > 0.0000001)) {
-            throw new Error("لا يمكن حذف وحدة أو تغيير معامل تحويلها بعد استخدامها في عرض سعر أو فاتورة أو مسودة.");
+          if (previousUnit && (!nextUnit || previousUnit.name !== nextUnit.name || Math.abs(Number(previousUnit.conversionFactor) - Number(nextUnit.conversionFactor)) > 0.0000001)) {
+            throw new Error("لا يمكن حذف وحدة أو تغيير اسمها أو معامل تحويلها بعد استخدامها في عرض سعر أو فاتورة أو مسودة.");
           }
         }
       }
