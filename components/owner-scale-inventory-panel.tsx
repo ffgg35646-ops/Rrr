@@ -18,6 +18,7 @@ type InventoryReport = {
       computerSystem?: { Manufacturer?: string; Model?: string; SystemType?: string };
       comPorts?: string[];
       devices?: Array<Record<string, unknown>>;
+      historicalDevices?: Array<Record<string, unknown>>;
       installedDrivers?: Array<Record<string, unknown>>;
       serialPorts?: Array<Record<string, unknown>>;
     } | null;
@@ -114,6 +115,17 @@ export default function ScaleInventoryPanel({ token }: { token: string }) {
                   </tr>)}</tbody>
                 </table>
                 {!devices.length && <p style={{ color: "#718096" }}>لم تُكتشف أجهزة USB/Serial مطابقة في هذا التقرير.</p>}
+              </div>
+              <h3 style={{ marginBottom: 0 }}>سجل الأجهزة السابقة من Registry (Windows)</h3>
+              <p style={{ margin: 0, color: "#718096", fontSize: 12 }}>هذه سجلات تعريف/تعداد محفوظة في Windows؛ لا تثبت وحدها أن الجهاز ما زال متصلًا أو أن هذا السجل يخص الميزان تحديدًا.</p>
+              <div style={{ overflowX: "auto" }}>
+                <table style={{ width: "100%", minWidth: 900, borderCollapse: "collapse" }}>
+                  <thead><tr>{["الاسم المحفوظ", "وصف الجهاز", "الشركة", "الخدمة", "GUID", "ملف التعريف / Driver Key", "Hardware IDs", "مسار السجل"].map((label) => <th key={label} style={{ textAlign: "right", padding: 9, borderBottom: "1px solid #e5eaf0", whiteSpace: "nowrap" }}>{label}</th>)}</tr></thead>
+                  <tbody>{(system?.historicalDevices || []).map((item, index) => <tr key={String(item.registryPath || index)}>
+                    {[item.name, item.deviceDescription, item.manufacturer, item.service, item.classGuid, item.driverKey, item.hardwareIds, item.registryPath].map((value, cell) => <td key={cell} style={{ padding: 9, borderBottom: "1px solid #edf1f5", fontSize: 12, overflowWrap: "anywhere" }}>{pretty(value)}</td>)}
+                  </tr>)}</tbody>
+                </table>
+                {!system?.historicalDevices?.length && <p style={{ color: "#718096" }}>لم يُرجع Windows سجلات تاريخية مطابقة.</p>}
               </div>
               <h3 style={{ marginBottom: 0 }}>التعريفات المثبتة (تشمل الأجهزة غير الموجودة حاليًا إذا أبلغ Windows عنها)</h3>
               <div style={{ overflowX: "auto" }}>
