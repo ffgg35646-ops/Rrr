@@ -45,7 +45,14 @@ test("existing booking domains migrate their old single booking page into child 
   });
   const clinic = catalog.systems.find((system) => system.key === "clinic");
   assert.equal(BOOKING_PAGE_TARGETS.every((page) => clinic?.pageIds.includes("page:" + page)), true);
-  assert.deepEqual(catalog.groupOrder.slice(0, 2), ["المبيعات", "الحجوزات"]);
+  assert.equal(catalog.groupOrder.indexOf("الحجوزات"), catalog.groupOrder.indexOf("الخزينة والمالية") + 1);
+});
+
+test("saved navigation order moves bookings to immediately after treasury and finance", () => {
+  const catalog = normalisePlatformCatalog({
+    groupOrder: ["المبيعات", "الحجوزات", "الشحن", "المشتريات", "المخزون والمنتجات", "الخزينة والمالية", "التقارير"]
+  });
+  assert.equal(catalog.groupOrder.indexOf("الحجوزات"), catalog.groupOrder.indexOf("الخزينة والمالية") + 1);
 });
 
 test("booking pages are grouped under one section and scoped to booking activities", () => {
