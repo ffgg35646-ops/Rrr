@@ -87,6 +87,7 @@ test("all 36 activities use their exact workspace labels and hide POS only for n
     ["driving-school", "فواتير الدورات", "الاستقبال", "المتدربون", "الباقات والحصص", "جداول التدريب"],
     ["business-management", "فواتير وعقود", null, "العملاء والشركات", "الخدمات والأصناف", "ورديات العمل"],
     ["mobile-electronics", "فواتير البيع والصيانة", "الكاشير", "العملاء", "الأجهزة والسيريال", "ورديات المحل"],
+    ["mobile-spare-parts", "فواتير بيع قطع الغيار", "كاشير قطع الغيار", "العملاء والفنيون", "قطع الغيار والتوافق", "ورديات المحل"],
     ["home-electrical", "فواتير البيع", "الكاشير", "العملاء", "الأصناف والأجهزة", "ورديات المحل"],
     ["building-materials", "فواتير التوريد والبيع", "الكاشير", "المقاولون والعملاء", "الخامات والأطقم", "ورديات المخزن"],
     ["cosmetics-perfumes", "فواتير البيع", "الكاشير", "العملاء", "المنتجات والعطور", "ورديات المحل"],
@@ -106,7 +107,7 @@ test("all 36 activities use their exact workspace labels and hide POS only for n
     ["other-business", "الفواتير", "نقاط البيع", "العملاء", "المنتجات / الخدمات", "الورديات"]
   ];
 
-  assert.equal(cases.length, 36);
+  assert.equal(cases.length, 37);
   for (const [key, sales, pos, customers, products, shifts] of cases) {
     const terms = getBusinessTerminology(key);
     assert.equal(terms.sales, sales, key + " sales label");
@@ -140,4 +141,13 @@ test("custom activity has distinct product and stock navigation labels", () => {
   assert.equal(getBusinessNavigationLabel("custom", "المنتجات", "المنتجات"), "المنتجات / الخدمات");
   assert.equal(getBusinessNavigationLabel("custom", "المخزون", "المخزون"), "حركة المخزون والأرصدة");
   assert.equal(getBusinessNavigationLabel("custom", "الإعدادات", "الإعدادات"), "الإعدادات");
+});
+
+test("mobile phone spare-parts activity has dedicated labels and remains distinct from phone retail", () => {
+  const terms = getBusinessTerminology("mobile-spare-parts");
+  assert.equal(terms.item, "قطعة الغيار");
+  assert.equal(terms.items, "قطع الغيار");
+  assert.equal(terms.productsScreen, "قطع الغيار والتوافق");
+  assert.equal(terms.sales, "فواتير بيع قطع الغيار");
+  assert.equal(getBusinessNavigationLabel("mobile-spare-parts", "المخزون", "المخزون"), "أرصدة قطع الغيار وأرقامها وتوافقها");
 });
