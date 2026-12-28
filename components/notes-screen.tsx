@@ -166,9 +166,9 @@ export default function NotesScreen({ snapshot, ownerId, onCommit }: Props) {
           <h2 style={{ margin: "4px 0" }}>ملاحظاتي</h2>
           <p style={{ margin: 0, color: "#758096" }}>اكتب أفكارك وملاحظاتك واحتفظ بصورك داخل كل ملاحظة.</p>
         </div>
-        <button type="button" style={actionStyle} onClick={() => { setEditing(newNote(safeOwnerId)); setNotice(""); }}>
+        {activeSection === "notes" && <button type="button" style={actionStyle} onClick={() => { setEditing(newNote(safeOwnerId)); setNotice(""); }}>
           + إضافة ملاحظة
-        </button>
+        </button>}
       </header>
 
       <nav aria-label="أقسام ملاحظاتي" style={{ display: "flex", gap: 8, flexWrap: "wrap", borderBottom: "1px solid #e1e6ef", paddingBottom: 10 }}>
