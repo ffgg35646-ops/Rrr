@@ -79,8 +79,13 @@ async function getScaleDiagnostics() {
     cableReference: { connector: "RS-232 DB9", pins: { "2": "RXD", "3": "TXD", "5": "GND" }, note: "مرجع توصيل شائع؛ لا يمكن اكتشاف نوع الكابل أو التوصيل الفعلي برمجيًا." }
   };
 }
-async function exportScaleDiagnostics() {
+async function exportScaleDiagnostics(details = {}) {
   const report = await getScaleDiagnostics();
+  report.customerNotes = {
+    scaleModel: String(details && details.model || "").slice(0, 160),
+    cableType: String(details && details.cable || "").slice(0, 160),
+    usbSerialAdapter: String(details && details.adapter || "").slice(0, 160)
+  };
   const choice = await dialog.showSaveDialog(mainWindow, {
     title: "تصدير تقرير تشخيص الميزان",
     defaultPath: "RRR-Scale-Diagnostics-" + new Date().toISOString().replace(/[:.]/g, "-") + ".json",
@@ -331,7 +336,7 @@ ipcMain.handle("rrr:apply-update-and-restart", async () => {
 });
 ipcMain.handle("rrr:scale:status", () => latestScaleEvent);
 ipcMain.handle("rrr:scale:diagnostics", () => getScaleDiagnostics());
-ipcMain.handle("rrr:scale:diagnostics:export", () => exportScaleDiagnostics());
+ipcMain.handle("rrr:scale:diagnostics:export", (_event, details) => exportScaleDiagnostics(details));
 ipcMain.handle("rrr:logs:list", () => desktopLogs.slice(-100));
 ipcMain.handle("rrr:get-device-identity", () => readDeviceIdentity());
 ipcMain.handle("rrr:save-device-identity", (_event, identity) => saveDeviceIdentity(identity));
