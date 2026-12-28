@@ -772,7 +772,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         <Field label="بحث"><TextInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder="اسم أو هاتف" /></Field>
         <DataTable headers={["الاسم", "النوع", "الهاتف", "الرصيد", "حد الائتمان", "الحالة", "إجراءات"]}>
           {visible.map((party) => <tr key={party.id}>
-            <td>{party.n}</td><td>{party.c ? "عميل" : "مورد"}</td><td>{party.phone || "—"}</td><td>{formatMoney(getPartyBranchBalance(snapshot, party, branchId))}</td><td>{party.c === 1 && party.creditLimit !== undefined ? formatMoney(party.creditLimit) : "—"}</td>
+            <td>{party.n}</td><td>{party.c ? "عميل" : "مورد"}</td><td>{(party.phones?.length ? party.phones : [party.phone]).filter(Boolean).join("، ") || "—"}</td><td>{formatMoney(getPartyBranchBalance(snapshot, party, branchId))}</td><td>{party.c === 1 && party.creditLimit !== undefined ? formatMoney(party.creditLimit) : "—"}</td>
             <td><span className="erp-tag">{party.off ? "موقوف" : "نشط"}</span></td>
             <td className="erp-actions">
               <Action kind="secondary" onClick={() => { setEditing(party.id); setName(party.n); setPhone(party.phone); setKind(String(party.c)); setCustomValues(party.customData || {}); setOpening(String(getPartyBranchBalance(snapshot, party, branchId))); setCreditLimit(party.creditLimit === undefined ? "" : String(party.creditLimit)); setResponsibleUserId(party.responsibleUserId || ""); setPartnerList(party.partnerList || getBranchPartnerList(snapshot, branchId)); }}>تعديل</Action>
@@ -814,6 +814,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const [draft, setDraft] = useState(blank);
     const [codeEditable, setCodeEditable] = useState(false);
     const [showPhone, setShowPhone] = useState(true);
+    const [extraPhones, setExtraPhones] = useState<string[]>([]);
     const [showEmail, setShowEmail] = useState(true);
     const [showAddress, setShowAddress] = useState(true);
     const [files, setFiles] = useState<File[]>([]);
@@ -825,12 +826,12 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const [supplierSearch, setSupplierSearch] = useState("");
     const supplierRows = snapshot.parties.filter((party) => party.c === 0).sort((a, b) => Date.parse(b.createdAt || "") - Date.parse(a.createdAt || ""));
     const filteredSuppliers = supplierRows.filter((party) =>
-      [party.n, party.code, party.phone, party.email, party.taxNumber, party.commercialRegister, party.city]
+      [party.n, party.code, party.phone, ...(party.phones || []), party.email, party.taxNumber, party.commercialRegister, party.city]
         .map((value) => String(value || "")).join(" ").toLocaleLowerCase().includes(supplierSearch.trim().toLocaleLowerCase())
     );
     const set = (key: string, value: string) => setDraft((current) => ({ ...current, [key]: value }));
     const reset = () => {
-      setDraft(blank()); setCodeEditable(false); setShowPhone(true); setShowEmail(true);
+      setDraft(blank()); setCodeEditable(false); setShowPhone(true); setExtraPhones([]); setShowEmail(true);
       setShowAddress(true); setFiles([]); setContacts([]); setCustomValues({});
       setSupplierFormOpen(false);
     };
@@ -852,6 +853,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         for (const file of files) attachments.push(await readFile(file));
         const party = {
           id: makeId(), n: draft.name.trim(), phone: draft.mobile || draft.phone,
+          phones: [draft.phone, ...extraPhones].map((value) => value.trim()).filter(Boolean),
           c: 0, bal: Number(draft.opening) || 0, branchId: selectedBranchId || activeBranches[0]?.id || "", code: draft.code.trim(), partnerList: draft.partnerList || activeBranches.find((branch) => branch.id === selectedBranchId)?.partnerList || snapshot.systemSettings.partnerLists?.[0] || "",
           kind: draft.kind, nationalId: draft.kind === "فردي" ? draft.nationalId : "",
           taxNumber: draft.kind === "تجاري" ? draft.taxNumber : "",
@@ -879,7 +881,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         <DataTable headers={["اسم " + supplierSingularLabel,"الكود","النوع","الهاتف","البريد الإلكتروني","الرقم الضريبي","السجل التجاري","تاريخ التسجيل","الرصيد","الحالة","الإجراءات"]}>
           {filteredSuppliers.map((party) => <tr key={party.id}>
             <td>{party.n}</td><td>{party.code || "—"}</td><td>{party.kind || "فردي"}</td>
-            <td>{party.phone || "—"}</td><td>{party.email || "—"}</td><td>{party.taxNumber || "—"}</td>
+            <td>{(party.phones?.length ? party.phones : [party.phone]).filter(Boolean).join("، ") || "—"}</td><td>{party.email || "—"}</td><td>{party.taxNumber || "—"}</td>
             <td>{party.commercialRegister || "—"}</td>
             <td>{party.createdAt && Number.isFinite(Date.parse(party.createdAt)) ? new Date(party.createdAt).toLocaleDateString("ar-EG") : "—"}</td>
             <td>{formatMoney(party.bal)}</td><td><span className="erp-tag">{party.off ? "موقوف" : "نشط"}</span></td>
@@ -928,10 +930,23 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
               <label><input type="checkbox" checked={showEmail} onChange={(event) => setShowEmail(event.target.checked)} /> بريد إلكتروني</label>
               <label><input type="checkbox" checked={showAddress} onChange={(event) => setShowAddress(event.target.checked)} /> عنوان</label>
             </div>
-            {showPhone && <div className="supplier-two">
-              <Field label="الهاتف"><TextInput type="tel" value={draft.phone} onChange={(event) => set("phone", event.target.value)} /></Field>
-              <Field label="الجوال"><TextInput type="tel" value={draft.mobile} onChange={(event) => set("mobile", event.target.value)} /></Field>
-            </div>}
+            {showPhone && <>
+              <div className="supplier-two">
+                <div>
+                  <Field label="الهاتف">
+                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                      <div style={{ flex: 1, minWidth: 0 }}><TextInput type="tel" value={draft.phone} onChange={(event) => set("phone", event.target.value)} /></div>
+                      <Action type="button" kind="secondary" onClick={() => setExtraPhones((rows) => [...rows, ""])}>+</Action>
+                    </div>
+                  </Field>
+                </div>
+                <Field label="الجوال"><TextInput type="tel" value={draft.mobile} onChange={(event) => set("mobile", event.target.value)} /></Field>
+              </div>
+              {extraPhones.map((value, index) => <div key={index} style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8 }}>
+                <div style={{ flex: 1, minWidth: 0 }}><Field label={"هاتف إضافي " + (index + 1)}><TextInput type="tel" value={value} onChange={(event) => setExtraPhones((rows) => rows.map((row, i) => i === index ? event.target.value : row))} /></Field></div>
+                <Action type="button" kind="danger" onClick={() => setExtraPhones((rows) => rows.filter((_, i) => i !== index))}>×</Action>
+              </div>)}
+            </>}
             {showEmail && <Field label="بريد إلكتروني"><TextInput type="email" value={draft.email} onChange={(event) => set("email", event.target.value)} /></Field>}
             {showAddress && <>
               <Field label="العنوان الأول"><TextInput value={draft.address1} onChange={(event) => set("address1", event.target.value)} /></Field>
@@ -982,6 +997,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const [draft, setDraft] = useState(blank);
     const [codeEditable, setCodeEditable] = useState(false);
     const [showPhone, setShowPhone] = useState(true);
+    const [extraPhones, setExtraPhones] = useState<string[]>([]);
     const [showEmail, setShowEmail] = useState(true);
     const [showAddress, setShowAddress] = useState(true);
     const [files, setFiles] = useState<File[]>([]);
@@ -996,7 +1012,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const customerRows = snapshot.parties.filter((party) => party.c === 1).sort((a, b) => Date.parse(b.createdAt || "") - Date.parse(a.createdAt || ""));
     const filteredCustomers = customerRows.filter((party) => {
       const statusMatches = customerStatus === "all" || (customerStatus === "active" ? !party.off : Boolean(party.off));
-      const searchable = [party.n, party.code, party.phone, party.email, party.nationalId, party.taxNumber, party.commercialRegister, party.contactName, party.address1, party.address2, party.district, party.city, party.province, party.postalCode, party.country, party.notes].map((value) => String(value || "")).join(" ").toLocaleLowerCase();
+      const searchable = [party.n, party.code, party.phone, ...(party.phones || []), party.email, party.nationalId, party.taxNumber, party.commercialRegister, party.contactName, party.address1, party.address2, party.district, party.city, party.province, party.postalCode, party.country, party.notes].map((value) => String(value || "")).join(" ").toLocaleLowerCase();
       return statusMatches && searchable.includes(customerSearch.trim().toLocaleLowerCase());
     });
     const customerPageSize = 7;
@@ -1010,7 +1026,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const [saving, setSaving] = useState(false);
     const set = (key: string, value: string) => setDraft((current) => ({ ...current, [key]: value }));
     const reset = () => {
-      setDraft(blank()); setCodeEditable(false); setShowPhone(true); setShowEmail(true);
+      setDraft(blank()); setCodeEditable(false); setShowPhone(true); setExtraPhones([]); setShowEmail(true);
       setShowAddress(true); setFiles([]); setContacts([]); setCustomValues({});
       setCustomerFormOpen(false);
     };
@@ -1032,6 +1048,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         for (const file of files) attachments.push(await readFile(file));
         const party = {
           id: makeId(), n: draft.name.trim(), phone: draft.mobile || draft.phone,
+          phones: [draft.phone, ...extraPhones].map((value) => value.trim()).filter(Boolean),
           c: 1, bal: Number(draft.opening) || 0, ...(draft.creditLimit.trim() ? { creditLimit: Number(draft.creditLimit) } : {}), branchId: activeBranches[0]?.id || "", code: draft.code.trim(),
           kind: draft.kind, nationalId: draft.kind === "فردي" ? draft.nationalId : "",
           taxNumber: draft.kind === "تجاري" ? draft.taxNumber : "",
@@ -1094,10 +1111,23 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
               <label><input type="checkbox" checked={showEmail} onChange={(event) => setShowEmail(event.target.checked)} /> بريد إلكتروني</label>
               <label><input type="checkbox" checked={showAddress} onChange={(event) => setShowAddress(event.target.checked)} /> عنوان</label>
             </div>
-            {showPhone && <div className="supplier-two">
-              <Field label="الهاتف"><TextInput type="tel" value={draft.phone} onChange={(event) => set("phone", event.target.value)} /></Field>
-              <Field label="الجوال"><TextInput type="tel" value={draft.mobile} onChange={(event) => set("mobile", event.target.value)} /></Field>
-            </div>}
+            {showPhone && <>
+              <div className="supplier-two">
+                <div>
+                  <Field label="الهاتف">
+                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                      <div style={{ flex: 1, minWidth: 0 }}><TextInput type="tel" value={draft.phone} onChange={(event) => set("phone", event.target.value)} /></div>
+                      <Action type="button" kind="secondary" onClick={() => setExtraPhones((rows) => [...rows, ""])}>+</Action>
+                    </div>
+                  </Field>
+                </div>
+                <Field label="الجوال"><TextInput type="tel" value={draft.mobile} onChange={(event) => set("mobile", event.target.value)} /></Field>
+              </div>
+              {extraPhones.map((value, index) => <div key={index} style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8 }}>
+                <div style={{ flex: 1, minWidth: 0 }}><Field label={"هاتف إضافي " + (index + 1)}><TextInput type="tel" value={value} onChange={(event) => setExtraPhones((rows) => rows.map((row, i) => i === index ? event.target.value : row))} /></Field></div>
+                <Action type="button" kind="danger" onClick={() => setExtraPhones((rows) => rows.filter((_, i) => i !== index))}>×</Action>
+              </div>)}
+            </>}
             {showEmail && <Field label="بريد إلكتروني"><TextInput type="email" value={draft.email} onChange={(event) => set("email", event.target.value)} /></Field>}
             {showAddress && <>
               <Field label="العنوان الأول"><TextInput value={draft.address1} onChange={(event) => set("address1", event.target.value)} /></Field>
@@ -1138,7 +1168,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           <td>{party.n}</td>
           <td>{party.code || "—"}</td>
           <td>{party.kind || "فردي"}</td>
-          <td>{party.phone || "—"}</td>
+          <td>{(party.phones?.length ? party.phones : [party.phone]).filter(Boolean).join("، ") || "—"}</td>
           <td>{party.email || "—"}</td>
           <td>{[party.address1, party.address2, party.district, party.city, party.province, party.country, party.postalCode].filter(Boolean).join("، ") || "—"}</td>
           <td>{[
