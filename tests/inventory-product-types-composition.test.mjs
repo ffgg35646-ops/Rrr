@@ -333,7 +333,7 @@ test("product unit conversion factor and barcode must be valid and unique", () =
   const item = state.items.find((entry) => entry.id === "unit-validation");
   assert.throws(() => run(state, "unit-zero-factor", "item.save", {
     item: { ...item, units: [{ id: "bad-unit", name: "كرتونة", conversionFactor: 0, barcode: "622000000094" }] }
-  }), /معامل تحويل أكبر من صفر/);
+  }), /معامل تحويل كل وحدة.*أكبر من صفر/);
   assert.throws(() => run(state, "unit-duplicate-barcode", "item.save", {
     item: { ...item, units: [{ id: "bad-unit", name: "كرتونة", conversionFactor: 12, barcode: "622000000095" }] }
   }), /باركوداتها يجب أن تكون فريدة/);

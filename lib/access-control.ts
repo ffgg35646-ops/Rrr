@@ -31,7 +31,7 @@ const operationModules: Record<string, string> = {
   "crm.lead.convert": "إدارة العملاء والصفقات", "crm.lead.delete": "إدارة العملاء والصفقات",
   "project.save": "المشاريع والمهام", "project.delete": "المشاريع والمهام",
   "project.task.save": "المشاريع والمهام", "project.task.status": "المشاريع والمهام",
-  "project.task.comment": "المشاريع والمهام", "project.task.delete": "المشاريع والمهام",
+  "project.task.comment": "المشاريع والمهام", "project.task.delete": "المشاريع والمهام", "contact.save": "دليل الهاتف", "contact.delete": "دليل الهاتف", "contacts.import": "دليل الهاتف",
   "hrms.save": "الموارد البشرية", "hrms.status": "الموارد البشرية", "hrms.loan.repayment": "الموارد البشرية", "hrms.payroll.run": "الموارد البشرية", "hrms.payroll.payment": "الموارد البشرية", "hrms.payroll.payment.delete": "الموارد البشرية", "hrms.payroll.unapprove": "الموارد البشرية", "hrms.payroll.run.delete": "الموارد البشرية",
   "business.record.save": "الأنظمة المتخصصة", "business.record.delete": "الأنظمة المتخصصة",
   "user.save": "المستخدمون", "user.toggle": "المستخدمون", "branch.save": "الفروع",
@@ -308,7 +308,7 @@ export function canApproveInvoiceDiscount(snapshot: ShopSnapshot, access: Access
 }
 
 export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessContext, operation: ShopOperation): boolean {
-  if (operation.type === "note.save" || operation.type === "note.delete") return true;
+  if (operation.type === "note.save" || operation.type === "note.delete" || operation.type.startsWith("contact.") || operation.type === "contacts.import") return true;
   if (access.privileged) return true;
   const allowedBranchIds = new Set([...(access.branchIds || []), ...(access.branchId ? [access.branchId] : [])].filter(Boolean));
   const allBranches = allowedBranchIds.has("*");
@@ -582,7 +582,7 @@ function hasOperationPageAccess(snapshot: ShopSnapshot, access: AccessContext, o
 export function canApplyOperation(snapshot: ShopSnapshot, access: AccessContext, operation: ShopOperation): boolean {
   if (operation.type === "commission.payroll" && (!hasModulePermission(snapshot, access, "المرتبات", "view") || !hasModulePermission(snapshot, access, "المرتبات", "add"))) return false;
   if (operation.type === "finance.period.reopen") return canReopenAccountingPeriod(access);
-  if (operation.type === "note.save" || operation.type === "note.delete") return true;
+  if (operation.type === "note.save" || operation.type === "note.delete" || operation.type.startsWith("contact.") || operation.type === "contacts.import") return true;
   if (access.privileged) return true;
   if (!access.branchId) return false;
   if (operation.type === "hrms.save") {
@@ -689,7 +689,7 @@ export function restrictOperationForAccess(snapshot: ShopSnapshot, access: Acces
 
 export function canViewOperation(snapshot: ShopSnapshot, access: AccessContext, operation: ShopOperation): boolean {
   if (operation.type === "finance.period.reopen") return canReopenAccountingPeriod(access);
-  if (operation.type === "note.save" || operation.type === "note.delete") return true;
+  if (operation.type === "note.save" || operation.type === "note.delete" || operation.type.startsWith("contact.") || operation.type === "contacts.import") return true;
   if (access.privileged) return true;
   const moduleName = permissionModuleForOperation(operation, snapshot);
   if (!moduleName || !hasOperationPageAccess(snapshot, access, operation) || !hasModulePermission(snapshot, access, moduleName, "view")) return false;

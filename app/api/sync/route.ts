@@ -310,7 +310,7 @@ async function getsync(request: Request) {
         return NextResponse.json({ error: "استلام النسخة الكاملة متاح للمالك أو المدير فقط." }, { status: 403 });
       }
       const ownerId = String(identity.username || "").trim().toLowerCase();
-      const personalSnapshot = { ...snapshot, notes: snapshot.notes.filter((note) => note.ownerId.toLowerCase() === ownerId) };
+      const personalSnapshot = { ...snapshot, notes: snapshot.notes.filter((note) => note.ownerId.toLowerCase() === ownerId), contacts: snapshot.contacts.filter((contact) => contact.ownerId.toLowerCase() === ownerId) };
       return NextResponse.json({
         snapshot: restrictSnapshotForAccess(fullSnapshot ? snapshot : personalSnapshot, access),
         cursor,
@@ -347,7 +347,9 @@ async function getsync(request: Request) {
           ? operation.payload.note as Record<string, unknown> : {};
         return String(note.ownerId || "").trim().toLowerCase() === ownerId;
       }
-      if (operation.type === "note.delete") return String(operation.payload?.ownerId || "").trim().toLowerCase() === ownerId;
+      if(operation.type==="note.delete")return String(operation.payload?.ownerId||"").trim().toLowerCase()===ownerId;
+      if(operation.type==="contact.save"){const c=operation.payload?.contact&&typeof operation.payload.contact==="object"?operation.payload.contact as Record<string,unknown>:{};return String(c.ownerId||operation.payload?.ownerId||"").trim().toLowerCase()===ownerId;}
+      if(operation.type==="contact.delete"||operation.type==="contacts.import")return String(operation.payload?.ownerId||"").trim().toLowerCase()===ownerId;
       return true;
     };
 
@@ -685,7 +687,18 @@ async function postsync(request: Request) {
       const ownerId = String(identity.username || "").trim().toLowerCase();
       const incomingPayload = incomingOperation?.payload || {};
       let operation: ShopOperation = incomingOperation;
-      if (incomingOperation?.type === "note.save") {
+      if(incomingOperation?.type==="contact.save"){
+        if(!ownerId){rejected.push({id:String(incomingOperation.id||"unknown"),reason:"تعذر تحديد صاحب جهة الاتصال من جلسة الدخول."});continue;}
+        const c=incomingPayload.contact&&typeof incomingPayload.contact==="object"?incomingPayload.contact as Record<string,unknown>:{};
+        operation={...incomingOperation,payload:{...incomingPayload,ownerId,contact:{...c,ownerId}}};
+      }else if(incomingOperation?.type==="contacts.import"){
+        if(!ownerId){rejected.push({id:String(incomingOperation.id||"unknown"),reason:"تعذر تحديد صاحب جهات الاتصال من جلسة الدخول."});continue;}
+        const contacts: Array<Record<string, unknown>> = Array.isArray(incomingPayload.contacts) ? incomingPayload.contacts.map((row: unknown) => ({ ...(row && typeof row === "object" ? row as Record<string, unknown> : {}), ownerId })) : [];
+        operation={...incomingOperation,payload:{...incomingPayload,ownerId,contacts}};
+      }else if(incomingOperation?.type==="contact.delete"){
+        if(!ownerId){rejected.push({id:String(incomingOperation.id||"unknown"),reason:"تعذر تحديد صاحب جهة الاتصال من جلسة الدخول."});continue;}
+        operation={...incomingOperation,payload:{...incomingPayload,ownerId}};
+      }else if (incomingOperation?.type === "note.save") {
         if (!ownerId) {
           rejected.push({ id: String(incomingOperation.id || "unknown"), reason: "تعذر تحديد صاحب الملاحظة من جلسة الدخول." });
           continue;

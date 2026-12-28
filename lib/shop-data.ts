@@ -215,6 +215,7 @@ export type UserNote = {
   updatedAt: string;
 };
 
+export type PhoneContact={id:string;ownerId:string;name:string;phone:string;additionalPhones:string[];company:string;email:string;address:string;notes:string;category:string;createdAt:string;updatedAt:string};
 export type BusinessSystems = Record<string, Record<string, Array<Record<string, unknown>>>>;
 
 export type ShopSnapshot = {
@@ -264,6 +265,7 @@ export type ShopSnapshot = {
   moves: StockMove[];
   users: ShopUser[];
   notes: UserNote[];
+  contacts: PhoneContact[];
   sellers: Seller[];
   businessSystems: BusinessSystems;
   hrms: {
@@ -416,6 +418,7 @@ export function createDefaultSnapshot(): ShopSnapshot {
     moves: [],
     users: [],
     notes: [],
+    contacts: [],
     sellers: [],
     businessSystems: {},
     hrms: { employees: [], attendance: [], leaves: [], payroll: [], loans: [], shifts: [], rewards: [], applicants: [], evaluations: [], contracts: [] },
@@ -582,6 +585,7 @@ export function normaliseSnapshot(value: Partial<ShopSnapshot> | null | undefine
   merged.moves = Array.isArray(value.moves) ? value.moves : [];
   merged.users = Array.isArray(value.users) ? value.users : [];
   merged.notes = Array.isArray(value.notes) ? value.notes.filter((note) => note && typeof note.id === "string" && typeof note.ownerId === "string" && Array.isArray(note.images)) : [];
+  merged.contacts = Array.isArray(value.contacts) ? value.contacts.filter((c)=>c&&typeof c.id==="string"&&typeof c.ownerId==="string"&&typeof c.name==="string"&&typeof c.phone==="string").map((c)=>({...c,ownerId:String(c.ownerId).trim().toLowerCase().slice(0,120),additionalPhones:Array.isArray(c.additionalPhones)?c.additionalPhones.filter((p)=>typeof p==="string").slice(0,10):[],company:String(c.company||""),email:String(c.email||""),address:String(c.address||""),notes:String(c.notes||""),category:String(c.category||"أخرى"),createdAt:String(c.createdAt||""),updatedAt:String(c.updatedAt||"")})):[];
   merged.sellers = Array.isArray(value.sellers) ? value.sellers : [];
   const emptyHrms = { employees: [], attendance: [], leaves: [], payroll: [], loans: [], shifts: [], rewards: [], applicants: [], evaluations: [], contracts: [] };
   merged.hrms = value.hrms && typeof value.hrms === "object" ? { ...emptyHrms, ...value.hrms } : emptyHrms;
@@ -1534,6 +1538,33 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
     if (!ownerId || note.ownerId.toLowerCase() !== ownerId) throw new Error("لا يمكنك حذف ملاحظة تخص مستخدمًا آخر.");
     state.notes = state.notes.filter((entry) => entry.id !== noteId);
     return recalculate(state);
+  }
+
+  if(operation.type==="contact.save"){
+    const input=payload.contact as Partial<PhoneContact>|undefined,ownerId=String(payload.ownerId||"").trim().toLowerCase().slice(0,120);
+    if(!ownerId||!input)throw new Error("تعذر تحديد صاحب جهة الاتصال.");
+    const id=String(input.id||"").trim(),name=String(input.name||"").trim().slice(0,160),phone=String(input.phone||"").trim().slice(0,40);
+    if(!id||!name||!phone)throw new Error("اسم جهة الاتصال ورقم الهاتف مطلوبان.");
+    const norm=(v:string)=>v.replace(/[\s().-]/g,"").replace(/^00/,"+"),dup=state.contacts.find(c=>c.ownerId===ownerId&&c.id!==id&&[c.phone,...c.additionalPhones].some(v=>norm(v)===norm(phone)));
+    if(dup)throw new Error("رقم الهاتف مسجل بالفعل باسم "+dup.name+" في دليل هاتفك.");
+    const old=state.contacts.find(c=>c.id===id);if(old&&old.ownerId!==ownerId)throw new Error("لا يمكنك تعديل جهة اتصال تخص مستخدمًا آخر.");
+    const clean:PhoneContact={id,ownerId,name,phone,additionalPhones:Array.isArray(input.additionalPhones)?[...new Set(input.additionalPhones.map(String).map(v=>v.trim()).filter(Boolean))].slice(0,10):[],company:String(input.company||"").slice(0,160),email:String(input.email||"").slice(0,160),address:String(input.address||"").slice(0,300),notes:String(input.notes||"").slice(0,2000),category:String(input.category||"أخرى").slice(0,60),createdAt:String(old?.createdAt||input.createdAt||opDate),updatedAt:opDate};
+    if(old)Object.assign(old,clean);else state.contacts.unshift(clean);return recalculate(state);
+  }
+  if(operation.type==="contact.delete"){
+    const ownerId=String(payload.ownerId||"").trim().toLowerCase(),id=String(payload.contactId||""),c=state.contacts.find(x=>x.id===id);
+    if(c&&(!ownerId||c.ownerId!==ownerId))throw new Error("لا يمكنك حذف جهة اتصال تخص مستخدمًا آخر.");
+    state.contacts=state.contacts.filter(x=>x.id!==id||x.ownerId!==ownerId);return recalculate(state);
+  }
+  if(operation.type==="contacts.import"){
+    const ownerId=String(payload.ownerId||"").trim().toLowerCase().slice(0,120),rows=Array.isArray(payload.contacts)?payload.contacts as Array<Partial<PhoneContact>>:[];
+    if(!ownerId||!rows.length||rows.length>5000)throw new Error("ملف الاستيراد يجب أن يحتوي على 1 إلى 5000 جهة اتصال.");
+    const norm=(v:string)=>v.replace(/[\s().-]/g,"").replace(/^00/,"+");
+    for(const row of rows){const name=String(row?.name||"").trim().slice(0,160),phone=String(row?.phone||"").trim().slice(0,40);if(!name||!phone)continue;
+      const old=state.contacts.find(c=>c.ownerId===ownerId&&[c.phone,...c.additionalPhones].some(v=>norm(v)===norm(phone)));
+      if(old){old.company=old.company||String(row.company||"").slice(0,160);old.email=old.email||String(row.email||"").slice(0,160);old.address=old.address||String(row.address||"").slice(0,300);old.notes=old.notes||String(row.notes||"").slice(0,2000);old.updatedAt=opDate;}
+      else state.contacts.unshift({id:"contact-"+Math.random().toString(36).slice(2)+Date.now(),ownerId,name,phone,additionalPhones:Array.isArray(row.additionalPhones)?row.additionalPhones.slice(0,10).map(String):[],company:String(row.company||"").slice(0,160),email:String(row.email||"").slice(0,160),address:String(row.address||"").slice(0,300),notes:String(row.notes||"").slice(0,2000),category:String(row.category||"أخرى"),createdAt:opDate,updatedAt:opDate});
+    }return recalculate(state);
   }
 
   if (operation.type === "rename") {
