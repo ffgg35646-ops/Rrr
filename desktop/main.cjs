@@ -76,10 +76,12 @@ async function getScaleDiagnostics() {
     "$os = Get-WmiObject -Class Win32_OperatingSystem",
     "$ports = @([System.IO.Ports.SerialPort]::GetPortNames() | Sort-Object)",
     "$devices = @()",
+    "$drivers = @()",
     "$serialPorts = @()",
-    "try { $devices = @(Get-WmiObject -Class Win32_PnPEntity | Where-Object { $_.Name -match 'COM[0-9]+' -or $_.PNPDeviceID -match 'USB|VID_|PID_|SERIAL' } | ForEach-Object { @{ name=$_.Name; manufacturer=$_.Manufacturer; pnpDeviceId=$_.PNPDeviceID; deviceId=$_.DeviceID; pnpClass=$_.PNPClass; configManagerErrorCode=$_.ConfigManagerErrorCode; status=$_.Status; service=$_.Service; classGuid=$_.ClassGuid; hardwareIds=@($_.HardwareID); compatibleIds=@($_.CompatibleID) } }) } catch {}",
-    "try { $serialPorts = @(Get-WmiObject -Class Win32_SerialPort | ForEach-Object { @{ name=$_.Name; deviceId=$_.DeviceID; pnpDeviceId=$_.PNPDeviceID; maxBaudRate=$_.MaxBaudRate; status=$_.Status } }) } catch {}",
-    "$result = @{ windowsCaption=$os.Caption; windowsVersion=$os.Version; windowsBuild=$os.BuildNumber; windowsArchitecture=$os.OSArchitecture; windowsServicePack=$os.ServicePackMajorVersion; comPorts=$ports; serialPortApiAvailable=$true; devices=$devices; serialPorts=$serialPorts }",
+    "try { $devices = @(Get-WmiObject -Class Win32_PnPEntity | Where-Object { $_.Name -match 'COM[0-9]+|scale|weigh|balance|serial|usb' -or $_.PNPDeviceID -match 'USB|VID_|PID_|SERIAL|FTDIBUS|PROLIFIC|CH340|CP210' } | ForEach-Object { @{ name=$_.Name; manufacturer=$_.Manufacturer; pnpDeviceId=$_.PNPDeviceID; deviceId=$_.DeviceID; pnpClass=$_.PNPClass; configManagerErrorCode=$_.ConfigManagerErrorCode; status=$_.Status; service=$_.Service; classGuid=$_.ClassGuid; hardwareIds=@($_.HardwareID); compatibleIds=@($_.CompatibleID); present=$true } }) } catch {}",
+    "try { $drivers = @(Get-WmiObject -Class Win32_PnPSignedDriver | Where-Object { $_.DeviceName -match 'COM[0-9]+|scale|weigh|balance|serial|usb|hid' -or $_.DeviceID -match 'USB|VID_|PID_|SERIAL|FTDIBUS|PROLIFIC|CH340|CP210' -or $_.HardwareID -match 'USB|VID_|PID_|SERIAL|FTDIBUS|PROLIFIC|CH340|CP210' } | Select-Object -First 250 | ForEach-Object { @{ deviceName=$_.DeviceName; deviceId=$_.DeviceID; manufacturer=$_.Manufacturer; driverProvider=$_.DriverProviderName; driverVersion=$_.DriverVersion; driverDate=$_.DriverDate; infName=$_.InfName; isSigned=$_.IsSigned; hardwareIds=@($_.HardwareID); compatibleIds=@($_.CompatibleID) } }) } catch {}",
+    "try { $serialPorts = @(Get-WmiObject -Class Win32_SerialPort | ForEach-Object { @{ name=$_.Name; deviceId=$_.DeviceID; pnpDeviceId=$_.PNPDeviceID; maxBaudRate=$_.MaxBaudRate; status=$_.Status; availability=$_.Availability; capabilities=@($_.Capabilities) } }) } catch {}",
+    "$result = @{ windowsCaption=$os.Caption; windowsVersion=$os.Version; windowsBuild=$os.BuildNumber; windowsArchitecture=$os.OSArchitecture; windowsServicePack=$os.ServicePackMajorVersion; computerSystem=(Get-WmiObject -Class Win32_ComputerSystem | Select-Object -First 1 Manufacturer,Model,SystemType); comPorts=$ports; serialPortApiAvailable=$true; devices=$devices; installedDrivers=$drivers; serialPorts=$serialPorts }",
     "$result | ConvertTo-Json -Depth 7 -Compress"
   ].join("; ");
   let system = null, error = "";
@@ -117,6 +119,41 @@ async function exportScaleDiagnostics(details = {}) {
   if (choice.canceled || !choice.filePath) return { canceled: true };
   fs.writeFileSync(choice.filePath, JSON.stringify(report, null, 2), "utf8");
   return { canceled: false, filePath: choice.filePath };
+}
+
+let scaleInventoryTimer = null;
+let scaleInventoryInFlight = false;
+async function publishScaleInventory() {
+  if (scaleInventoryInFlight || process.platform !== "win32") return;
+  const identity = readDeviceIdentity();
+  if (!identity || !identity.deviceSecret) return;
+  scaleInventoryInFlight = true;
+  try {
+    const report = await getScaleDiagnostics();
+    const response = await fetch("https://rrr-opal-eight.vercel.app/api/scale-inventory/report", {
+      method: "POST",
+      headers: { "Authorization": "Bearer " + identity.deviceSecret, "Content-Type": "application/json" },
+      body: JSON.stringify({ deviceId: identity.deviceId, report }),
+      signal: AbortSignal.timeout(20000)
+    });
+    if (!response.ok) {
+      if (response.status !== 401 && response.status !== 403) desktopLog("تعذر إرسال تقرير تعريفات الميزان.", { status: response.status });
+      return;
+    }
+    desktopLog("تم تحديث جرد أجهزة وتعريفات الميزان في لوحة المالك.");
+  } catch (error) {
+    desktopLog("تعذر مزامنة جرد الميزان حاليًا؛ سيُعاد المحاولة لاحقًا.", { message: String(error && error.message || error) });
+  } finally {
+    scaleInventoryInFlight = false;
+  }
+}
+function startScaleInventoryReporting() {
+  if (scaleInventoryTimer || process.platform !== "win32") return;
+  // Collect after startup and then refresh infrequently; this never opens a COM port.
+  const initial = setTimeout(() => { void publishScaleInventory(); }, 45000);
+  initial.unref?.();
+  scaleInventoryTimer = setInterval(() => { void publishScaleInventory(); }, 6 * 60 * 60 * 1000);
+  scaleInventoryTimer.unref?.();
 }
 
 function desktopLog(message, details = null) {
@@ -384,6 +421,7 @@ app.on("before-quit", (event) => {
 app.whenReady().then(() => {
   if (!hasSingleInstanceLock) return;
   desktopLog("بدأ تشغيل السيستم.", { version: app.getVersion(), packaged: app.isPackaged, platform: process.platform });
+  startScaleInventoryReporting();
   const smokeTestResultArg = process.argv.find((argument) => argument.startsWith("--rrr-smoke-result="));
   if (process.env.RRR_PORTABLE_SMOKE_TEST === "1" || process.argv.includes("--rrr-smoke-test")) {
     const resultPath = process.env.RRR_PORTABLE_SMOKE_RESULT || smokeTestResultArg?.slice("--rrr-smoke-result=".length);
