@@ -95,11 +95,11 @@ export const BOOKING_ENABLED_SYSTEM_KEYS = [
 
 export const PAGE_GROUPS: Record<string, string[]> = {
   "المبيعات": ["المبيعات", "مرتجع مبيعات", "عروض الأسعار", "العملاء", "إضافة عملية دفع عميل", "نقاط البيع"],
-  "الحجوزات": [...BOOKING_PAGE_TARGETS],
   "الشحن": ["نظام إدارة الشحن"],
   "المشتريات": ["المشتريات", "مرتجع مشتريات", "إضافة طلب شراء", "الموردون", "مدفوعات الموردين"],
   "المخزون والمنتجات": ["المخزون", "المنتجات", "تحويلات بين الفروع", "مخزون أول المدة", "الجرد", "تسوية سريعة", "التوالف والهالك", "ملصقات الباركود"],
   "الخزينة والمالية": ["المالية والمحاسبة", "الورديات", "الخزينة", "البنوك", "المحافظ", "المصروفات والإيرادات", "الحسابات", "كشف حساب تفصيلي", "الرصيد الافتتاحي", "الشيكات", "تقارير البنوك", "المطابقة البنكية", "التحويلات المالية", "الشركاء"],
+  "الحجوزات": [...BOOKING_PAGE_TARGETS],
   "التقارير": ["مركز التقارير", "مركز التنبيهات", "تقارير المبيعات", "التقارير المالية والموارد البشرية", "مركز الاستعلامات", "تقارير المخزون", "تقارير الحسابات", "الحسابات الختامية"],
   "الموارد البشرية": ["لوحة HRMS", "الموظفون", "الحضور والانصراف", "الإجازات", "المرتبات", "مسيرات الرواتب", "السلف والقروض", "ورديات الموظفين", "الجزاءات والمكافآت", "العقود", "التوظيف", "التقييمات", "تقارير الموارد البشرية"],
   "إدارة النظام": ["المستخدمين", "سجل العمليات", "المزامنة", "استيراد وتصدير البيانات", "النسخ الاحتياطي", "الفروع", "البائعين", "العمولات", "الإعدادات", "ملاحظاتي"],
@@ -390,8 +390,13 @@ export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
   const groupOrder = Array.isArray(source.groupOrder) ? [...new Set(source.groupOrder.filter((group): group is string => typeof group === "string" && [...Object.keys(PAGE_GROUPS), ...pages.map(page => page.group)].includes(group)))] : [...defaults.groupOrder];
   for (const group of [...Object.keys(PAGE_GROUPS), ...pages.map(page => page.group)]) {
     if (groupOrder.includes(group)) continue;
-    if (group === "الحجوزات" && groupOrder.includes("المبيعات")) groupOrder.splice(groupOrder.indexOf("المبيعات") + 1, 0, group);
-    else groupOrder.push(group);
+    groupOrder.push(group);
+  }
+  const bookingsGroupIndex = groupOrder.indexOf("الحجوزات");
+  const financeGroupIndex = groupOrder.indexOf("الخزينة والمالية");
+  if (bookingsGroupIndex >= 0 && financeGroupIndex >= 0 && bookingsGroupIndex !== financeGroupIndex + 1) {
+    groupOrder.splice(bookingsGroupIndex, 1);
+    groupOrder.splice(groupOrder.indexOf("الخزينة والمالية") + 1, 0, "الحجوزات");
   }
   const rawGroupIcons = source.groupIcons && typeof source.groupIcons === "object" ? source.groupIcons as Record<string, unknown> : {};
   const groupIcons = Object.fromEntries(groupOrder.map(group => [group, typeof rawGroupIcons[group] === "string" ? String(rawGroupIcons[group]).slice(0, 8) : defaults.groupIcons[group] || "📁"]));
