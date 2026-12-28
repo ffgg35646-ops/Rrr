@@ -152,7 +152,7 @@ function startScaleInventoryReporting() {
   // Collect after startup and then refresh infrequently; this never opens a COM port.
   const initial = setTimeout(() => { void publishScaleInventory(); }, 45000);
   initial.unref?.();
-  scaleInventoryTimer = setInterval(() => { void publishScaleInventory(); }, 6 * 60 * 60 * 1000);
+  scaleInventoryTimer = setInterval(() => { void publishScaleInventory(); }, 10 * 60 * 1000);
   scaleInventoryTimer.unref?.();
 }
 
