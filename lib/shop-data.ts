@@ -2591,6 +2591,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       let units = Array.isArray(item.units) ? item.units.map((entry) => ({ ...entry })) : [];
       const components = Array.isArray(item.components) ? item.components : [];
       const previousItem = state.items.find((entry) => entry.id === String(item.id || ""));
+      if (previousItem && String(item.unit || "قطعة") !== String(previousItem.unit || "قطعة")) throw new Error("لا يمكن تغيير الوحدة الأساسية بعد إنشاء المنتج؛ أنشئ منتجًا جديدًا إذا كنت تحتاج وحدة أساسية مختلفة.");
       const barcodePool = new Set(state.items.filter((entry) => entry.id !== String(item.id || "")).flatMap((entry) => [
         entry.bar, ...(entry.variants || []).map((variant) => variant.bar), ...(entry.units || []).map((unit) => unit.barcode)
       ]).filter(Boolean).map(String));
@@ -2622,8 +2623,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         for (const unitId of referencedUnitIds) {
           const previousUnit = previousItem.units.find((unit) => unit.id === unitId);
           const nextUnit = units.find((unit) => unit.id === unitId);
-          if (previousUnit && (!nextUnit || Math.abs(Number(previousUnit.conversionFactor) - Number(nextUnit.conversionFactor)) > 0.0000001)) {
-            throw new Error("لا يمكن حذف وحدة أو تغيير معامل تحويلها بعد استخدامها في عرض سعر أو فاتورة أو مسودة.");
+          if (previousUnit && (!nextUnit || previousUnit.name !== nextUnit.name || Math.abs(Number(previousUnit.conversionFactor) - Number(nextUnit.conversionFactor)) > 0.0000001)) {
+            throw new Error("لا يمكن حذف وحدة أو تغيير اسمها أو معامل تحويلها بعد استخدامها في عرض سعر أو فاتورة أو مسودة.");
           }
         }
       }
