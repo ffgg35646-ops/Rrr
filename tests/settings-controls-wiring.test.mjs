@@ -31,13 +31,13 @@ test("POS allowed payment methods are selected in settings and enforced in every
   assert.doesNotMatch(pos, /paymentMethodsForUI\.map\(\(method\)/);
 });
 
-test("POS keypad and after-sale print or preview options control real actions", () => {
+test("POS keypad and receipt preview preferences are wired while sale confirmation opens the print chooser", () => {
   const start = workspace.indexOf("function PosScreen()");
   const end = workspace.indexOf("\n  function ", start + 10);
   const pos = workspace.slice(start, end);
   assert.ok(pos.includes("posSettings.showOnScreenKeypad"));
   assert.ok(pos.includes("posSettings.showInvoiceAfterCreate === true"));
-  assert.ok(pos.includes("savedPrintProfile.autoPrint !== false"));
+  assert.ok(pos.includes("const shouldPrintReceipt = true"));
   assert.ok(pos.includes("savedPrintProfile.preview === true"));
   assert.ok(pos.includes("if (!pendingPrint || !receipt) return"));
   assert.ok(pos.includes('printDocument("receipt", { documentId: receipt.id })'));
@@ -232,10 +232,10 @@ test("POS device settings only allow cash POS tills and keep device drawer polic
   assert.doesNotMatch(workspace, /activePosDevice\?\.autoOpenDrawer === true \|\| globalDrawerAuto/);
 });
 
-test("POS receipt preview and automatic printing are independent settings", () => {
-  assert.match(workspace, /const shouldPrintReceipt = posSettings\.printAfterCreate !== false/);
+test("POS receipt preview is configurable and sale confirmation opens the print chooser", () => {
+  assert.match(workspace, /const shouldPrintReceipt = true/);
   assert.match(workspace, /const shouldShowReceipt = posSettings\.showInvoiceAfterCreate === true \|\| previewBeforePrint/);
-  assert.match(workspace, /if \(shouldPrintReceipt\) window\.setTimeout\(\(\) => \{ void printDocument\("receipt", \{ documentId: invoice\.id \}\); \}, 180\)/);
+  assert.match(workspace, /if \(shouldPrintReceipt\) window\.setTimeout\(\(\) => \{ void printDocument\("receipt", \{ documentId: invoice\.id, silent: false \}\); \}, 180\)/);
 });
 
 test("treasury category tabs select the category being created and show the corresponding list", () => {
