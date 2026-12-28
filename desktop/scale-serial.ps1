@@ -5,7 +5,7 @@ $dataBits = 8
 $stopBits = [System.IO.Ports.StopBits]::One
 
 function Send-ScaleEvent($event) {
-  $event | Add-Member -NotePropertyName timestamp -NotePropertyValue ([DateTime]::UtcNow.ToString("o")) -Force
+  $event.timestamp = [DateTime]::UtcNow.ToString("o")
   [Console]::Out.WriteLine((ConvertTo-Json -Compress -Depth 6 $event))
   [Console]::Out.Flush()
 }
@@ -59,6 +59,7 @@ while ($true) {
             $lastReceive = [DateTime]::UtcNow
             $raw = [string]$chunk
             $rawHex = Get-RawHex $raw
+            $totalByteCount = [int]($rawHex.Length / 2)
             if ($raw.Length -gt 512) { $raw = $raw.Substring(0, 512) }
             if ($rawHex.Length -gt 1024) { $rawHex = $rawHex.Substring(0, 1024) }
 
@@ -71,7 +72,7 @@ while ($true) {
               stopBits = 1
               raw = $raw
               rawHex = $rawHex
-              byteCount = [Math]::Floor($rawHex.Length / 2)
+              byteCount = $totalByteCount
             }
 
             $buffer += ([string]$chunk).Replace("`r", "`n")
@@ -84,6 +85,8 @@ while ($true) {
                   Send-ScaleEvent @{ type = "connected"; port = $name; baudRate = $baud; parity = "None"; dataBits = $dataBits; stopBits = 1 }
                   $announcedWeightConnection = $true
                 }
+                $weightText = $Matches[1].Trim()
+                $weightUnit = $Matches[2].ToLowerInvariant()
                 Send-ScaleEvent @{
                   type = "data"
                   port = $name
@@ -92,9 +95,9 @@ while ($true) {
                   dataBits = $dataBits
                   stopBits = 1
                   raw = $line
-                  rawHex = Get-RawHex $line
-                  weightText = $Matches[1].Trim()
-                  unit = $Matches[2].ToLowerInvariant()
+                  rawHex = (Get-RawHex $line)
+                  weightText = $weightText
+                  unit = $weightUnit
                 }
               }
             }
