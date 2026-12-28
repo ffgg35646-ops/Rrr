@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import SystemLogo from "@/components/system-logo";
+import ScaleInventoryPanel from "@/components/owner-scale-inventory-panel";
 import { DEFAULT_PLATFORM_CATALOG, PAGE_GROUPS, removeCustomSystem, removePageFromEverywhere, removePageFromSystem, type PlatformAppearance, type PlatformCatalog } from "@/lib/platform-catalog";
 
 type Device = {
@@ -544,6 +545,7 @@ export default function OwnerAdminPage() {
     { id: "support", label: "التواصل مع الدعم", icon: "💬" },
     { id: "codes", label: "أكواد التفعيل", icon: "🔑" },
     { id: "devices", label: "الأجهزة", icon: "💻" },
+    { id: "scaleInventory", label: "الموازين وتعريفاتها", icon: "⚖" },
     { id: "accounts", label: "حسابات المالكين والمديرين", icon: "🏢" }
   ];
 
@@ -913,6 +915,7 @@ export default function OwnerAdminPage() {
               </div>
             </section>
 )}
+            {activeSection === "scaleInventory" && <ScaleInventoryPanel token={token} />}
             {message && <p role="status" style={{ ...panel, margin: 0, color: "#175cd3" }}>{message}</p>}
             <button style={secondary} disabled={busy} onClick={() => void refresh().catch(e => setMessage(e.message))}>تحديث البيانات</button>
           </>
