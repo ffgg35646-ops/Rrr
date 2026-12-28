@@ -26,7 +26,7 @@ test("diagnostics retain live events and keep cashier scale events separate from
   assert.match(desktopMain, /scaleDiagnosticsEvents\.length > 100/);
   assert.match(desktopMain, /latestScaleRawData = scaleEntry/);
   assert.match(desktopMain, /latestRecognizedScaleData = scaleEntry/);
-  assert.match(desktopMain, /recentEvents: recentEvents/);
+  assert.match(desktopMain, /recentEvents: recentEvents\.map/;
   assert.match(cashierWorkspace, /type === "data"/);
   assert.doesNotMatch(cashierWorkspace, /type === "raw-data"/);
 });
@@ -43,5 +43,5 @@ test("diagnostics report Windows USB serial identifiers and do not claim cable t
   assert.match(desktopMain, /hardwareIds=@\(\$_.HardwareID\)/);
   assert.match(desktopMain, /compatibleIds=@\(\$_.CompatibleID\)/);
   assert.match(desktopMain, /Win32_SerialPort/);
-  assert.match(desktopMain, /لا يمكن اكتشاف نوع الكابل والتوصيل الفعلي كهربائيًا من Windows/);
+  assert.match(desktopMain, /نوع الكابل والتوصيل الفعلي لا يمكن اكتشافهما كهربائيًا من Windows/);
 });
