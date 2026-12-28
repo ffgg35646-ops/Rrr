@@ -18,12 +18,15 @@ test("invoice print and PDF failures produce visible feedback", () => {
   assert.match(screen, /getUserFacingError\(error/);
 });
 
-test("POS browser receipt printing is isolated and uses content-sized thermal pages", () => {
-  const printer = readFileSync(new URL("../lib/desktop-print.ts", import.meta.url), "utf8");
+test("POS confirmation uses the exact shared sales invoice document for printing and PDF", () => {
   const workspace = readFileSync(new URL("../components/erp-workspace.tsx", import.meta.url), "utf8");
-  assert.doesNotMatch(printer, /من فضلك حمّل نسخة Windows لتشغيل الطباعة التلقائية/);
-  assert.match(printer, /posReceiptPdfArea/);
-  assert.ok(printer.includes("@page { size: ${paperWidthMm}mm ${paperHeightMm}mm"));
-  assert.match(workspace, /فاتورة مبيعات/);
-  assert.ok(workspace.includes("receiptCodeParts[0].toUpperCase() === receiptCodeParts[1].toUpperCase()"));
+  const invoice = readFileSync(new URL("../components/invoice-print-document.tsx", import.meta.url), "utf8");
+  assert.match(workspace, /setPrintInvoice\(invoice\)/);
+  assert.match(workspace, /printDocument\("a4", \{ documentId: printInvoice\.id, silent: false \}\)/);
+  assert.match(workspace, /saveDocumentPdf\(\{ purpose: "a4", fileName: "فاتورة-"/);
+  assert.match(workspace, /<InvoicePrintDocument doc=\{receipt\}/);
+  assert.match(workspace, /<InvoicePrintDocument doc=\{\(printInvoice \|\| receipt\)!\}/);
+  assert.match(invoice, /rrr-invoice-paper-table/);
+  assert.match(invoice, /rrr-invoice-paper-totals/);
+  assert.doesNotMatch(workspace, /posReceiptPdfArea|pos-receipt-sheet|receiptCodeParts/);
 });

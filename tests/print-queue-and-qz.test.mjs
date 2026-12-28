@@ -22,11 +22,17 @@ test("Electron printing stores queued files in user data and retries only the na
   assert.doesNotMatch(printer, /getQueuePrinter[\s\S]{0,700}printers\[0\]/);
 });
 
-test("visible print buttons export PDF while automatic receipt printing remains unchanged", () => {
-  assert.doesNotMatch(erpWorkspace, /onClick=\{\(\) => void printDocument/);
-  assert.match(erpWorkspace, /onClick=\{\(\) => void saveDocumentPdf\(\)\}>طباعة/);
-  assert.match(erpWorkspace, /printDocument\("receipt", \{ documentId: receipt\.id \}\)/);
-  assert.match(invoiceScreen, /await saveDocumentPdf\(\{ purpose: "a4", fileName: "فاتورة-" \+ printDocId \+ "\.pdf" \}\)/);
+test("POS and sales invoices use the same invoice renderer and A4 print/PDF paths", () => {
+  const sharedInvoice = readFileSync(new URL("../components/invoice-print-document.tsx", import.meta.url), "utf8");
+  assert.match(erpWorkspace, /import InvoicePrintDocument, \{ getDefaultInvoicePrintTemplateId \}/);
+  assert.match(erpWorkspace, /printDocument\("a4", \{ documentId: printInvoice\.id, silent: false \}\)/);
+  assert.match(erpWorkspace, /saveDocumentPdf\(\{ purpose: "a4", fileName: "فاتورة-"/);
+  assert.match(erpWorkspace, /className="rrr-invoice-print-host"/);
+  assert.match(erpWorkspace, /<InvoicePrintDocument doc=\{receipt\}/);
+  assert.match(invoiceScreen, /<InvoicePrintDocument doc=\{doc\}/);
+  assert.match(sharedInvoice, /rrr-invoice-paper-table/);
+  assert.match(sharedInvoice, /getDefaultInvoicePrintTemplateId/);
+  assert.doesNotMatch(erpWorkspace, /posReceiptPdfArea|pos-receipt-sheet|printDocument\("receipt", \{ documentId: receipt\.id/);
 });
 
 test("Electron queue starts with the app and exposes list, retry and remove controls", () => {

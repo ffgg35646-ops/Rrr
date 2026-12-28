@@ -4,6 +4,7 @@ import SystemAdminScreen from "@/components/system-admin-screen";
 import ErpModal from "@/components/erp-modal";
 import { getUserFacingError } from "@/lib/user-facing-error";
 import { getPrintProfile, printDocument, printVoucherDocument, saveDocumentPdf, saveVoucherDocumentPdf, setPrintAuthToken } from "@/lib/desktop-print";
+import InvoicePrintDocument, { getDefaultInvoicePrintTemplateId } from "@/components/invoice-print-document";
 import { parseScaleBarcode } from "@/lib/barcode";
 import CommerceOperationsScreen from "@/components/clothing-commerce-screen";
 import ManagementWorkspaces from "@/components/management-workspaces-screen";
@@ -2794,8 +2795,8 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const [payOpen, setPayOpen] = useState(false);
     const [receiptId, setReceiptId] = useState("");
     const [receiptPreviewOpen, setReceiptPreviewOpen] = useState(false);
-    const [pendingPrint, setPendingPrint] = useState(false);
     const [receiptDraft, setReceiptDraft] = useState<InvoiceDoc | null>(null);
+    const [printInvoice, setPrintInvoice] = useState<InvoiceDoc | null>(null);
     const [returnId, setReturnId] = useState("");
     const [returnReason, setReturnReason] = useState("مرتجع من نقاط البيع");
     const [returnQuantities, setReturnQuantities] = useState<Record<string,string>>({});
@@ -2995,36 +2996,19 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       }
     };
     const receipt = receiptDraft?.id === receiptId ? receiptDraft : snapshot.docs.find((x) => x.id === receiptId);
-    const rawReceiptCode = String(receipt?.code || receipt?.id.slice(0, 12) || "");
-    const receiptCodeParts = rawReceiptCode.split("-");
-    const receiptCode = receiptCodeParts.length > 2 && receiptCodeParts[0].toUpperCase() === receiptCodeParts[1].toUpperCase()
-      ? receiptCodeParts.slice(1).join("-")
-      : rawReceiptCode;
-    const receiptJournal = receipt ? snapshot.journalEntries.find((entry) => entry.id === "invoice-journal:" + receipt.id) : undefined;
-    const posInvoiceTemplate = snapshot.systemSettings.invoiceTemplates.find((template) => template.id === String(posSettings.templateId || ""));
+    const printTemplateId = getDefaultInvoicePrintTemplateId(snapshot);
     useEffect(() => {
-      if (!pendingPrint || !receipt) return;
-      const handle = window.setTimeout(() => { void printDocument("receipt", { documentId: receipt.id }); setPendingPrint(false); }, 180);
+      if (!printInvoice) return;
+      const handle = window.setTimeout(() => {
+        void printDocument("a4", { documentId: printInvoice.id, silent: false })
+          .catch((error) => window.dispatchEvent(new CustomEvent("ree:feedback", {
+            detail: { text: getUserFacingError(error, "تعذرت طباعة الفاتورة."), tone: "error" }
+          })))
+          .finally(() => setPrintInvoice(null));
+      }, 180);
       return () => window.clearTimeout(handle);
-    }, [pendingPrint, receipt?.id]);
-    const receiptBranch = receipt ? snapshot.branches.find((entry) => entry.id === receipt.branchId) : undefined;
-    const receiptHeaderLines = receipt && posInvoiceTemplate?.showCompany !== false ? [
-      snapshot.name,
-      [receiptBranch?.n, receiptBranch?.address].filter(Boolean).join(" · "),
-      [receiptBranch?.phone, posInvoiceTemplate?.showTaxNumbers !== false && receiptBranch?.tax ? "الرقم الضريبي: " + receiptBranch.tax : ""].filter(Boolean).join(" · ")
-    ].filter((line) => Boolean(line.trim())) : [];
-    const receiptSubtotal = receipt ? sum(receipt.cart.map((line) => Number(line.q || 0) * Number(line.p || 0))) : 0;
-    const receiptPaid = receipt ? Math.min(Number(receipt.total || 0), Math.max(0, Number(receipt.paidAmount ?? (receipt.pay === -1 ? 0 : receipt.total)))) : 0;
-    const receiptDue = receipt ? Math.max(0, Number(receipt.total || 0) - receiptPaid) : 0;
-    const receiptFormatMoney = (amount: number) => Number(amount || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    const receiptPaymentNames = receipt ? Array.from(new Set((receipt.paymentParts || [])
-      .filter((part) => Number(part.amount || 0) > 0)
-      .map((part) => part.methodName || posPaymentMethodsForUI.find((method) => method.id === part.paymentMethodId)?.name || part.treasuryName || ["الخزينة", "البنك", "المحفظة"][part.account] || "غير محدد"))) : [];
-    const receiptPaymentMethod = receiptPaymentNames.length
-      ? receiptPaymentNames.join("، ")
-      : receipt?.pay === -1 ? "آجل"
-      : receipt?.pay !== null && receipt?.pay !== undefined ? ["الخزينة", "البنك", "المحفظة"][receipt.pay] || "غير محدد"
-      : "غير محدد";
+    }, [printInvoice]);
+
     const addItem = (
       item: ShopItem,
       variant?: NonNullable<ShopItem["variants"]>[number],
@@ -3170,7 +3154,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         name: "المبيعات", partyId: cart.partyId, branchId, cart: posTaxLines.map(({ line, taxId, rate, included }) => ({ ...line, ...(taxId ? { taxId, taxRate: rate, taxIncluded: included } : {}) })), disc: cart.discount, total, sourceSystem: businessDomainKey || undefined,
         refId: null, sellerId: cart.sellerId || null, notes: cart.note || "", pay: due > 0 ? -1 : (payments.find((x) => x.amount > 0)?.account ?? -1),
         paidAmount: paidTotal, paymentParts: payments.filter((x) => x.amount > 0), taxAmount: posTaxAmount, taxIncludedAmount: Math.round(posIncludedTax * 100) / 100, invoiceDiscountAmount: cart.discount, discountApprovedBy: cart.discountApprovedBy,
-        shiftId: activeShift?.id, cashier: username || "غير محدد",
+        shiftId: activeShift?.id, cashier: username || "غير محدد", createdBy: username,
         date: today(), hour: new Date().getHours(), createdAt: new Date().toISOString()
       };
       if (!(await run("invoice.create", { invoice, autoCode: true }))) return;
@@ -3198,12 +3182,10 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       try { savedPrintProfile = JSON.parse(window.localStorage.getItem("rrr.print-profile.v1") || "{}"); } catch {}
       const previewBeforePrint = savedPrintProfile.preview === true;
       const shouldShowReceipt = posSettings.showInvoiceAfterCreate === true || previewBeforePrint;
-      const shouldPrintReceipt = true;
-      // Preview remains configurable; payment confirmation always opens the print chooser.
+      // The preview is optional; the shared invoice document is always prepared for printing.
       setReceiptId(shouldShowReceipt ? invoice.id : "");
       setReceiptPreviewOpen(shouldShowReceipt);
-      setPendingPrint(false);
-      if (shouldPrintReceipt) window.setTimeout(() => { void printDocument("receipt", { documentId: invoice.id, silent: false }); }, 180);
+      setPrintInvoice(invoice);
       setCarts((old) => old.map((x, i) => i === at ? blank() : x));
       setPayOpen(false);
       feedback("تم تسجيل فاتورة البيع وتحديث المخزون والحسابات.");
@@ -3436,51 +3418,21 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           <div className="pos-grid"><Action kind="danger" onClick={() => void doReturn()}>تأكيد المرتجع</Action><Action kind="secondary" onClick={() => setReturnId("")}>إلغاء</Action></div>
         </div></div>;
       })()}
+      {(printInvoice || receipt) && <div className="rrr-invoice-print-host">
+        <InvoicePrintDocument doc={(printInvoice || receipt)!} snapshot={snapshot} selectedTemplateId={printTemplateId} />
+      </div>}
       {receipt && receiptPreviewOpen && <div className="pos-modal pos-receipt-modal">
-        <section className="pos-dialog pos-receipt-dialog" role="dialog" aria-modal="true" aria-label="معاينة فاتورة البيع">
+        <section className="pos-dialog pos-receipt-dialog" role="dialog" aria-modal="true" aria-label="معاينة فاتورة المبيعات">
           <header className="pos-receipt-toolbar">
-            <b>معاينة الفاتورة وتصدير PDF</b>
+            <b>معاينة فاتورة المبيعات</b>
             <div>
-              <button type="button" onClick={() => void saveDocumentPdf({ purpose: "receipt" })}>طباعة / حفظ كـ PDF</button>
-              <button type="button" className="primary" onClick={() => void saveDocumentPdf({ purpose: "receipt" })}>تحميل ملف PDF</button>
+              <button type="button" onClick={() => void printDocument("a4", { documentId: receipt.id, silent: false })}>طباعة الفاتورة</button>
+              <button type="button" className="primary" onClick={() => void saveDocumentPdf({ purpose: "a4", fileName: "فاتورة-" + (receipt.code || receipt.id) + ".pdf" })}>تحميل ملف PDF</button>
               <button type="button" onClick={() => { setReceiptPreviewOpen(false); setReceiptId(""); }}>إغلاق</button>
             </div>
           </header>
-          <div className="pos-receipt-stage">
-            <div className="pos-receipt-sheet" id="posReceiptPdfArea" dir="rtl" style={{width:posInvoiceTemplate?.paperSize==="A4"?(posInvoiceTemplate?.orientation==="عرضي"?"297mm":"210mm"):posInvoiceTemplate?.paperSize==="A5"?(posInvoiceTemplate?.orientation==="عرضي"?"210mm":"148mm"):"80mm",maxWidth:"100%"}}>
-              <div className="pos-receipt-header-lines">
-                {receiptHeaderLines.map((line, index) => <div key={index}>{line}</div>)}
-              </div>
-              <div className="pos-receipt-doc-title" style={{color:posInvoiceTemplate?.accentColor||"#111"}}>{"فاتورة مبيعات"}</div>
-              <div className="pos-receipt-doc-number" dir="ltr">{receiptCode}</div>
-              <div className="pos-receipt-date" dir="ltr">{String(receipt.date || "").replace(/-/g, "/")}</div>{posInvoiceTemplate?.showJournal !== false && <div className="pos-receipt-date">قيد اليومية: {receiptJournal?.no || "غير متاح"}</div>}
-              <div className="pos-receipt-payment-method">الدفع: {receiptPaymentMethod}</div>
-              <table className="pos-receipt-table">
-                <thead><tr><th>البند</th><th>السعر</th><th>الكمية</th><th>المجموع</th></tr></thead>
-                <tbody>
-                  {receipt.cart.map((line, index) => {
-                    const item = snapshot.items.find((entry) => entry.id === line.itemId);
-                    const variant = item?.variants?.find((entry) => entry.id === line.variantId);
-                    const itemName = [item?.n || "منتج محذوف", variant ? [variant.color, variant.size, variant.model].filter(Boolean).join(" · ") : ""].filter(Boolean).join(" · ");
-                    const unit = line.unit || item?.unit || "";
-                    const lineTotal = Number(line.q || 0) * Number(line.p || 0);
-                    return <tr key={line.itemId + "::" + String(line.variantId || "") + "::" + index}>
-                      <td className="pos-receipt-item-name">{itemName}</td>
-                      <td className="pos-receipt-number" dir="ltr">{receiptFormatMoney(line.p)}</td>
-                      <td>{line.q} {unit}</td>
-                      <td className="pos-receipt-number" dir="ltr">{receiptFormatMoney(lineTotal)}</td>
-                    </tr>;
-                  })}
-                  <tr><td colSpan={3} className="pos-receipt-summary-label">المجموع</td><td className="pos-receipt-summary-value" dir="ltr">{receiptFormatMoney(receiptSubtotal)}</td></tr>
-                  {posInvoiceTemplate?.showDiscount !== false && Number(receipt.disc || 0) > 0 && <tr><td colSpan={3} className="pos-receipt-summary-label">الخصم</td><td className="pos-receipt-summary-value" dir="ltr">{receiptFormatMoney(receipt.disc)}</td></tr>}
-                  {Number(receipt.taxAmount || 0) > 0 && <tr><td colSpan={3} className="pos-receipt-summary-label">الضريبة</td><td className="pos-receipt-summary-value" dir="ltr">{receiptFormatMoney(Number(receipt.taxAmount || 0))}</td></tr>}
-                  <tr><td colSpan={3} className="pos-receipt-summary-label">الإجمالي ({baseCurrencyCode})</td><td className="pos-receipt-summary-value" dir="ltr">{receiptFormatMoney(receipt.total)}</td></tr>
-                  <tr><td colSpan={3} className="pos-receipt-summary-label">المدفوع</td><td className="pos-receipt-summary-value" dir="ltr">{receiptFormatMoney(receiptPaid)}</td></tr>
-                  <tr className="pos-receipt-summary-last"><td colSpan={3} className="pos-receipt-summary-label">المستحق ({baseCurrencyCode})</td><td className="pos-receipt-summary-value" dir="ltr">{receiptFormatMoney(receiptDue)}</td></tr>
-                </tbody>
-              </table>
-              {posInvoiceTemplate?.showNotes !== false && <div className="pos-receipt-notes-label">{receipt.notes || posInvoiceTemplate?.footerText || "ملاحظات"}</div>}
-            </div>
+          <div className="rrr-invoice-preview-frame pos-invoice-preview-frame">
+            <InvoicePrintDocument doc={receipt} snapshot={snapshot} selectedTemplateId={printTemplateId} forceVisible />
           </div>
         </section>
       </div>}

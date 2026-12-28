@@ -47,8 +47,8 @@ test("removed invoice and general document template tabs stay out of settings na
   assert.match(source, /invoiceTemplates/);
 });
 
-test("invoice output consumes the selected template paper, color, visibility and footer values", () => {
-  const source = readFileSync(new URL("../components/invoice-management-screen.tsx", import.meta.url), "utf8");
+test("shared invoice output consumes the selected template paper, color, visibility and footer values", () => {
+  const source = readFileSync(new URL("../components/invoice-print-document.tsx", import.meta.url), "utf8");
   assert.match(source, /selectedTemplate\?\.accentColor/);
   assert.match(source, /selectedTemplate\?\.showCompany/);
   assert.match(source, /selectedTemplate\?\.showTaxNumbers/);
@@ -57,11 +57,13 @@ test("invoice output consumes the selected template paper, color, visibility and
   assert.match(source, /selectedTemplate\?\.showJournal/);
   assert.match(source, /selectedTemplate\?\.footerText/);
   assert.match(source, /orientationClass/);
+  const invoiceScreen = readFileSync(new URL("../components/invoice-management-screen.tsx", import.meta.url), "utf8");
+  assert.match(invoiceScreen, /<InvoicePrintDocument doc=\{doc\}/);
 });
 
 
 test("printed invoices show the configured company logo instead of a QR or barcode placeholder", () => {
-  const source = readFileSync(new URL("../components/invoice-management-screen.tsx", import.meta.url), "utf8");
+  const source = readFileSync(new URL("../components/invoice-print-document.tsx", import.meta.url), "utf8");
   assert.match(source, /showCompany && companyLogo && <div className="rrr-invoice-paper-logo-slot"/);
   assert.match(source, /alt="شعار الشركة أو المؤسسة"/);
   assert.doesNotMatch(source, /rrr-invoice-paper-qr-placeholder/);
