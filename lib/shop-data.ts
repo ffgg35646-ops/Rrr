@@ -7906,7 +7906,6 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!Array.isArray(lines) || !lines.length) throw new Error("أدخل كميات الأصناف.");
       const adjustmentKeys = lines.map((line) => String(line.itemId) + "::" + String(line.variantId || ""));
       if (new Set(adjustmentKeys).size !== adjustmentKeys.length) throw new Error("يوجد صنف مكرر في قائمة التسوية.");
-      if (mode === "opening" && state.openedBranches.includes(branchId)) throw new Error("تم تسجيل مخزون أول المدة لهذا الفرع من قبل.");
       const movementDescriptions: string[] = [];
       lines.forEach((line) => {
         const item = findItem(state, line.itemId);
@@ -7935,7 +7934,6 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const detail = String(payload.note || "") + (variant ? " · " + variant.color + " · " + variant.size : "");
         addStockMovement(state, operation, item, branchId, difference, mode === "waste" ? "التوالف والهالك" : mode === "opening" ? "مخزون أول المدة" : "تسوية سريعة", detail);
       });
-      if (mode === "opening") state.openedBranches.push(branchId);
       const branch = state.branches.find((x) => x.id === branchId);
       state.moves.unshift({ id: operation.id, name: mode === "opening" ? "مخزون أول المدة" : mode === "set" ? "تسوية سريعة" : "التوالف والهالك", text: movementDescriptions.join(" | ") + " · " + (branch?.n || ""), date: today() });
       addTransaction(state, operation, mode === "waste" ? "توالف وهالك" : "تسوية مخزون", String(payload.note || ""), 0, totalOf(lines, (x) => x.quantity));
