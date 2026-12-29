@@ -827,6 +827,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const customFields = customPartyFields.filter((field) => field.entity === "الموردون" || field.entity === "العملاء والموردون");
     const [saving, setSaving] = useState(false);
     const [supplierFormOpen, setSupplierFormOpen] = useState(initialFormOpen);
+    const [editingSupplier, setEditingSupplier] = useState<(typeof snapshot.parties)[number] | null>(null);
     const [supplierSearch, setSupplierSearch] = useState("");
     const supplierRows = snapshot.parties.filter((party) => party.c === 0).sort((a, b) => Date.parse(b.createdAt || "") - Date.parse(a.createdAt || ""));
     const filteredSuppliers = supplierRows.filter((party) =>
@@ -835,7 +836,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     );
     const set = (key: string, value: string) => setDraft((current) => ({ ...current, [key]: value }));
     const reset = () => {
-      setDraft(blank()); setCodeEditable(false); setShowPhone(true); setExtraPhones([]); setShowEmail(true);
+      setDraft(blank()); setEditingSupplier(null); setCodeEditable(false); setShowPhone(true); setExtraPhones([]); setShowEmail(true);
       setShowAddress(true); setFiles([]); setContacts([]); setCustomValues({});
       setSupplierFormOpen(false);
     };
@@ -855,10 +856,15 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       try {
         const attachments: Awaited<ReturnType<typeof readFile>>[] = [];
         for (const file of files) attachments.push(await readFile(file));
+        const supplierRecordBranchId = editingSupplier?.branchId || selectedBranchId || activeBranches[0]?.id || "";
+        const supplierRecordBranch = snapshot.branches.find((branch) => branch.id === supplierRecordBranchId);
+        const supplierPartnerList = editingSupplier
+          ? draft.partnerList
+          : draft.partnerList || supplierRecordBranch?.partnerList || snapshot.systemSettings.partnerLists?.[0] || "";
         const party = {
-          id: makeId(), n: draft.name.trim(), phone: draft.mobile || draft.phone,
+          ...(editingSupplier || {}), id: editingSupplier?.id || makeId(), n: draft.name.trim(), phone: draft.mobile || draft.phone,
           phones: [draft.phone, ...extraPhones].map((value) => value.trim()).filter(Boolean),
-          c: 0, bal: Number(draft.opening) || 0, branchId: selectedBranchId || activeBranches[0]?.id || "", code: draft.code.trim(), partnerList: draft.partnerList || activeBranches.find((branch) => branch.id === selectedBranchId)?.partnerList || snapshot.systemSettings.partnerLists?.[0] || "",
+          c: 0, bal: editingSupplier ? editingSupplier.bal : Number(draft.opening) || 0, branchId: supplierRecordBranchId, code: draft.code.trim(), partnerList: supplierPartnerList,
           kind: draft.kind, nationalId: draft.kind === "فردي" ? draft.nationalId : "",
           taxNumber: draft.kind === "تجاري" ? draft.taxNumber : "",
           commercialRegister: draft.kind === "تجاري" ? draft.commercialRegister : "",
@@ -867,10 +873,10 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           district: showAddress ? draft.district : "", city: showAddress ? draft.city : "",
           postalCode: showAddress ? draft.postalCode : "", province: showAddress ? draft.province : "",
           country: showAddress ? draft.country : "", notes: draft.notes,
-          contacts, attachments, customData: customValues
+          contacts, attachments: [...(editingSupplier?.attachments || []), ...attachments], customData: customValues
         };
         if (!(await run("party.save", { party }))) return;
-        feedback(`تم حفظ ${supplierSingularLabel} ومرفقاته محليًا وإضافته إلى قائمة المزامنة.`);
+        feedback(editingSupplier ? `تم تحديث بيانات ${supplierSingularLabel} بنجاح.` : `تم حفظ ${supplierSingularLabel} ومرفقاته محليًا وإضافته إلى قائمة المزامنة.`);
         reset();
       } catch (error) {
         feedback(getUserFacingError(error, "تعذر حفظ المرفقات."), "error");
@@ -889,12 +895,12 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
             <td>{party.commercialRegister || "—"}</td>
             <td>{party.createdAt && Number.isFinite(Date.parse(party.createdAt)) ? new Date(party.createdAt).toLocaleDateString("ar-EG") : "—"}</td>
             <td>{formatMoney(party.bal)}</td><td><span className="erp-tag">{party.off ? "موقوف" : "نشط"}</span></td>
-            <td><Action kind={party.off ? "secondary" : "danger"} onClick={() => void run("party.toggle", { partyId: party.id, off: !party.off })}>{party.off ? "تفعيل" : "إيقاف"}</Action></td>
+            <td className="erp-actions" style={{ minWidth: 150, whiteSpace: "nowrap" }}><div style={{ display: "flex", alignItems: "center", justifyContent: "center", flexWrap: "wrap", gap: 6 }}><Action kind="secondary" onClick={() => { setEditingSupplier(party); setDraft({ ...blank(), kind: party.kind === "تجاري" ? "تجاري" : "فردي", code: party.code || "", name: party.n || "", nationalId: party.nationalId || "", taxNumber: party.taxNumber || "", commercialRegister: party.commercialRegister || "", opening: String(party.bal || 0), notes: party.notes || "", contactName: party.contactName || "", phone: party.phones?.[0] || party.phone || "", mobile: party.phone || "", email: party.email || "", address1: party.address1 || "", address2: party.address2 || "", district: party.district || "", city: party.city || "", postalCode: party.postalCode || "", province: party.province || "", country: party.country || "", responsibleUserId: party.responsibleUserId || "", partnerList: party.partnerList || "" }); setExtraPhones((party.phones || []).slice(1)); setContacts(party.contacts || []); setCustomValues(party.customData || {}); setShowPhone(Boolean(party.phone || party.phones?.length)); setShowEmail(Boolean(party.email)); setShowAddress(Boolean(party.address1 || party.address2 || party.city || party.country)); setSupplierFormOpen(true); }}>تعديل</Action><Action kind={party.off ? "secondary" : "danger"} onClick={() => void run("party.toggle", { partyId: party.id, off: !party.off })}>{party.off ? "تفعيل" : "إيقاف"}</Action></div></td>
           </tr>)}
           {!filteredSuppliers.length && <Empty />}
         </DataTable>
       </Panel>
-      {supplierFormOpen && <ErpModal title={"إضافة " + supplierSingularLabel} description={"إدخال بيانات " + supplierSingularLabel + " وحفظها محليًا."} onClose={reset} wide>
+      {supplierFormOpen && <ErpModal title={(editingSupplier ? "تعديل " : "إضافة ") + supplierSingularLabel} description={"إدخال بيانات " + supplierSingularLabel + " وحفظها محليًا."} onClose={reset} wide>
       <form className="supplier-form" onSubmit={save}>
         <div className="supplier-columns">
           <div className="supplier-column">
@@ -1013,6 +1019,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const [customerStatus, setCustomerStatus] = useState("all");
     const [customerPage, setCustomerPage] = useState(1);
     const [customerFormOpen, setCustomerFormOpen] = useState(false);
+    const [editingCustomer, setEditingCustomer] = useState<(typeof snapshot.parties)[number] | null>(null);
     const customerRows = snapshot.parties.filter((party) => party.c === 1).sort((a, b) => Date.parse(b.createdAt || "") - Date.parse(a.createdAt || ""));
     const filteredCustomers = customerRows.filter((party) => {
       const statusMatches = customerStatus === "all" || (customerStatus === "active" ? !party.off : Boolean(party.off));
@@ -1030,7 +1037,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const [saving, setSaving] = useState(false);
     const set = (key: string, value: string) => setDraft((current) => ({ ...current, [key]: value }));
     const reset = () => {
-      setDraft(blank()); setCodeEditable(false); setShowPhone(true); setExtraPhones([]); setShowEmail(true);
+      setDraft(blank()); setEditingCustomer(null); setCodeEditable(false); setShowPhone(true); setExtraPhones([]); setShowEmail(true);
       setShowAddress(true); setFiles([]); setContacts([]); setCustomValues({});
       setCustomerFormOpen(false);
     };
@@ -1051,9 +1058,9 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         const attachments: Awaited<ReturnType<typeof readFile>>[] = [];
         for (const file of files) attachments.push(await readFile(file));
         const party = {
-          id: makeId(), n: draft.name.trim(), phone: draft.mobile || draft.phone,
+          ...(editingCustomer || {}), id: editingCustomer?.id || makeId(), n: draft.name.trim(), phone: draft.mobile || draft.phone,
           phones: [draft.phone, ...extraPhones].map((value) => value.trim()).filter(Boolean),
-          c: 1, bal: Number(draft.opening) || 0, ...(draft.creditLimit.trim() ? { creditLimit: Number(draft.creditLimit) } : {}), branchId: activeBranches[0]?.id || "", code: draft.code.trim(),
+          c: 1, bal: editingCustomer ? editingCustomer.bal : Number(draft.opening) || 0, ...(draft.creditLimit.trim() ? { creditLimit: Number(draft.creditLimit) } : {}), branchId: editingCustomer?.branchId || activeBranches[0]?.id || "", code: draft.code.trim(),
           kind: draft.kind, nationalId: draft.kind === "فردي" ? draft.nationalId : "",
           taxNumber: draft.kind === "تجاري" ? draft.taxNumber : "",
           commercialRegister: draft.kind === "تجاري" ? draft.commercialRegister : "",
@@ -1062,10 +1069,10 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           district: showAddress ? draft.district : "", city: showAddress ? draft.city : "",
           postalCode: showAddress ? draft.postalCode : "", province: showAddress ? draft.province : "",
           country: showAddress ? draft.country : "", notes: draft.notes,
-          contacts, attachments, customData: customValues
+          contacts, attachments: [...(editingCustomer?.attachments || []), ...attachments], customData: customValues
         };
         if (!(await run("party.save", { party }))) return;
-        feedback("تم حفظ العميل ومرفقاته محليًا وإضافته إلى قائمة المزامنة.");
+        feedback(editingCustomer ? "تم تحديث بيانات العميل بنجاح." : "تم حفظ العميل ومرفقاته محليًا وإضافته إلى قائمة المزامنة.");
         reset();
       } catch (error) {
         feedback(getUserFacingError(error, "تعذر حفظ المرفقات."), "error");
@@ -1075,7 +1082,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     <Panel title="العملاء" hint={filteredCustomers.length.toLocaleString("ar-EG") + " سجل"}>
       <div className="erp-form-actions"><Action type="button" onClick={() => { reset(); setCustomerFormOpen(true); }}>+ إضافة {customerNoun}</Action></div>
     </Panel>
-    {customerFormOpen && <ErpModal title="إضافة عميل" description="إدخال بيانات العميل وحفظها محليًا." onClose={reset} wide>
+    {customerFormOpen && <ErpModal title={editingCustomer ? "تعديل بيانات العميل" : "إضافة عميل"} description="إدخال بيانات العميل وحفظها محليًا." onClose={reset} wide>
       <form className="supplier-form" onSubmit={save}>
         <div className="supplier-columns">
           <div className="supplier-column">
@@ -1158,7 +1165,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         </section>
         <div className="supplier-actions">
           <Action kind="secondary" type="button" onClick={reset}>إلغاء</Action>
-          <Action type="submit" disabled={saving}>{saving ? "جارٍ الحفظ..." : "حفظ العميل"}</Action>
+          <Action type="submit" disabled={saving}>{saving ? "جارٍ الحفظ..." : editingCustomer ? "حفظ التعديلات" : "حفظ العميل"}</Action>
         </div>
       </form>
     </ErpModal>}
@@ -1189,8 +1196,11 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           <td>{party.createdAt && Number.isFinite(Date.parse(party.createdAt)) ? new Date(party.createdAt).toLocaleDateString("ar-EG") : "—"}</td>
           <td><span style={{color: Number(party.bal) > 0 ? "#dc2626" : Number(party.bal) < 0 ? "#16a34a" : "#667085", fontWeight: 600}}>{formatMoney(party.bal)}</span></td>
           <td><span className="erp-tag">{party.off ? "موقوف" : "نشط"}</span></td>
-          <td className="erp-actions">
-            <Action kind="danger" onClick={() => void removeCustomer(party)}>حذف نهائي</Action>
+          <td className="erp-actions" style={{ minWidth: 150, whiteSpace: "nowrap" }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "center", flexWrap: "wrap", gap: 6 }}>
+              <Action kind="secondary" onClick={() => { setEditingCustomer(party); setDraft({ ...blank(), kind: party.kind === "تجاري" ? "تجاري" : "فردي", code: party.code || "", name: party.n || "", nationalId: party.nationalId || "", taxNumber: party.taxNumber || "", commercialRegister: party.commercialRegister || "", opening: String(party.bal || 0), creditLimit: party.creditLimit === undefined ? "" : String(party.creditLimit), notes: party.notes || "", contactName: party.contactName || "", phone: party.phones?.[0] || party.phone || "", mobile: party.phone || "", email: party.email || "", address1: party.address1 || "", address2: party.address2 || "", district: party.district || "", city: party.city || "", postalCode: party.postalCode || "", province: party.province || "", country: party.country || "", responsibleUserId: party.responsibleUserId || "" }); setExtraPhones((party.phones || []).slice(1)); setContacts(party.contacts || []); setCustomValues(party.customData || {}); setShowPhone(Boolean(party.phone || party.phones?.length)); setShowEmail(Boolean(party.email)); setShowAddress(Boolean(party.address1 || party.address2 || party.city || party.country)); setCustomerFormOpen(true); }}>تعديل</Action>
+              <Action kind="danger" onClick={() => void removeCustomer(party)}>حذف نهائي</Action>
+            </div>
           </td>
         </tr>)}
         {!visibleCustomers.length && <Empty />}

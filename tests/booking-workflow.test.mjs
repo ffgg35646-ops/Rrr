@@ -142,10 +142,14 @@ test("booking sidebar entries open dedicated pages instead of one crowded tab st
   assert.ok(workspace.includes('"اشتراكات الحجوزات"'));
 });
 
-test("supplier records inherit the selected branch partner list when none is chosen", () => {
+test("new supplier records inherit the partner list of their assigned branch while edits preserve an explicit choice", () => {
   const workspace = readFileSync(new URL("../components/erp-workspace.tsx", import.meta.url), "utf8");
-  assert.ok(workspace.includes('branchId: selectedBranchId || activeBranches[0]?.id || ""'));
-  assert.ok(workspace.includes('partnerList: draft.partnerList || activeBranches.find((branch) => branch.id === selectedBranchId)?.partnerList'));
+  assert.ok(workspace.includes('const supplierRecordBranchId = editingSupplier?.branchId || selectedBranchId || activeBranches[0]?.id || "";'));
+  assert.ok(workspace.includes('const supplierRecordBranch = snapshot.branches.find((branch) => branch.id === supplierRecordBranchId);'));
+  assert.ok(workspace.includes("const supplierPartnerList = editingSupplier"));
+  assert.ok(workspace.includes("? draft.partnerList"));
+  assert.ok(workspace.includes('draft.partnerList || supplierRecordBranch?.partnerList || snapshot.systemSettings.partnerLists?.[0] || ""'));
+  assert.ok(workspace.includes("branchId: supplierRecordBranchId, code: draft.code.trim(), partnerList: supplierPartnerList"));
 });
 
 test("booking provider dropdown includes saved supplier accounts and permits no provider", () => {
