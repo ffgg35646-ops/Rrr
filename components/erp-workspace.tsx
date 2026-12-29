@@ -1565,19 +1565,23 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const currentUnit = selectedUnitId === "base" ? undefined : currentItem?.units?.find((unit) => unit.id === selectedUnitId);
     const currentUnitFactor = Number(currentUnit?.conversionFactor || 1);
     const currentUnitPrice = currentUnit?.price ?? Number(currentVariant?.price ?? currentItem?.price ?? 0) * currentUnitFactor;
+    const quoteBarcodeMatches = quoteItems.flatMap((item) => [
+      ...(item.bar ? [{ key: item.id + "::base", barcode: String(item.bar), label: item.code + " · " + item.n, itemId: item.id, variantId: "", unitId: "base" }] : []),
+      ...(item.variants || []).filter((variant) => !variant.off && variant.bar).map((variant) => ({ key: item.id + "::variant::" + variant.id, barcode: String(variant.bar), label: item.code + " · " + item.n + " · " + [variant.color, variant.size, variant.model].filter(Boolean).join(" · "), itemId: item.id, variantId: variant.id, unitId: "base" })),
+      ...(item.units || []).filter((unit) => unit.barcode).map((unit) => ({ key: item.id + "::unit::" + unit.id, barcode: String(unit.barcode), label: item.code + " · " + item.n + " · " + unit.name, itemId: item.id, variantId: "", unitId: unit.id }))
+    ]);
+    const matchingQuoteBarcodes = quoteBarcodeInput.trim()
+      ? quoteBarcodeMatches.filter((entry) => entry.barcode.startsWith(quoteBarcodeInput.trim())).slice(0, 8)
+      : [];
+    const chooseQuoteBarcode = (match: (typeof quoteBarcodeMatches)[number]) => {
+      setItemId(match.itemId); setVariantId(match.variantId); setSelectedUnitId(match.unitId); setPrice(""); setQuoteBarcodeInput("");
+    };
     const scanQuoteBarcode = () => {
       const code = quoteBarcodeInput.trim();
-      if (!code) return;
-      const unitMatch = quoteItems.flatMap((item) => (item.units || []).map((unit) => ({ item, unit }))).find((entry) => entry.unit.barcode === code);
-      const variantMatch = quoteItems.flatMap((item) => (item.variants || []).map((variant) => ({ item, variant }))).find((entry) => entry.variant.bar === code);
-      const baseMatch = quoteItems.find((item) => item.bar === code);
-      if (unitMatch) {
-        setItemId(unitMatch.item.id); setVariantId(""); setSelectedUnitId(unitMatch.unit.id); setPrice(""); setQuoteBarcodeInput("");
-      } else if (variantMatch) {
-        setItemId(variantMatch.item.id); setVariantId(variantMatch.variant.id); setSelectedUnitId("base"); setPrice(""); setQuoteBarcodeInput("");
-      } else if (baseMatch) {
-        setItemId(baseMatch.id); setVariantId(""); setSelectedUnitId("base"); setPrice(""); setQuoteBarcodeInput("");
-      } else feedback("الباركود غير مسجل ضمن المنتجات أو وحداتها.", "error");
+      if (!code) return feedback("اكتب رقم الباركود أولًا.", "error");
+      const match = quoteBarcodeMatches.find((entry) => entry.barcode === code);
+      if (match) chooseQuoteBarcode(match);
+      else feedback("الباركود غير مسجل ضمن المنتجات أو وحداتها.", "error");
     };
     const gross = Math.round(sum(cart.map((line) => Number(line.q) * Number(line.p))) * 100) / 100;
     const lineDiscountAmount = (line: InvoiceLine) => {
@@ -1977,7 +1981,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       <div className="quote-items-section">
         <div className="quote-section-heading"><b>بنود عرض السعر</b><span>{cart.length} بند</span></div>
         <div className="quote-add-line quote-add-line--extended">
-          <label className="quote-field"><span>مسح باركود المنتج أو الوحدة</span><div className="quote-number-wrap"><input inputMode="numeric" value={quoteBarcodeInput} placeholder="امسح الباركود ثم Enter" onChange={(event)=>setQuoteBarcodeInput(event.target.value.replace(/[^0-9]/g,""))} onKeyDown={(event)=>{if(event.key==="Enter"){event.preventDefault();scanQuoteBarcode();}}}/><button type="button" className="quote-btn quote-btn--light" onClick={scanQuoteBarcode}>اختيار</button></div></label>
+          <label className="quote-field"><span>مسح باركود المنتج أو الوحدة</span><div className="quote-number-wrap"><input inputMode="numeric" autoComplete="off" value={quoteBarcodeInput} placeholder="اكتب أول أرقام الباركود أو امسحه" onChange={(event)=>setQuoteBarcodeInput(event.target.value.replace(/[^0-9]/g,""))} onKeyDown={(event)=>{if(event.key==="Enter"){event.preventDefault();scanQuoteBarcode();}}}/><button type="button" className="quote-btn quote-btn--light" onClick={scanQuoteBarcode}>اختيار</button></div>{matchingQuoteBarcodes.length > 0 && <div role="listbox" aria-label="نتائج الباركود" style={{display:"flex",flexDirection:"column",gap:4,marginTop:5,maxHeight:220,overflowY:"auto",border:"1px solid #dbe5eb",borderRadius:8,background:"#fff",padding:4}}>{matchingQuoteBarcodes.map((match) => <button key={match.key} type="button" role="option" onClick={() => chooseQuoteBarcode(match)} style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,width:"100%",padding:"8px 10px",border:0,borderRadius:6,background:"#fff",color:"#243746",textAlign:"right",cursor:"pointer"}}><strong>{match.label}</strong><small style={{color:"#64748b",direction:"ltr",whiteSpace:"nowrap"}}>{match.barcode}</small></button>)}</div>}</label>
           <label className="quote-field"><span>المنتج</span><select value={itemId} onChange={(event) => { setItemId(event.target.value); setVariantId(""); setSelectedUnitId("base"); setPrice(""); }}>
             <option value="">اختر منتجًا مسجلًا</option>{quoteItems.map((item) => <option key={item.id} value={item.id}>{item.code} · {item.n}</option>)}
           </select></label>
@@ -3959,6 +3963,8 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
 
   function TransferScreen() {
     const [createOpen, setCreateOpen] = useState(false);
+    const [itemsOpen, setItemsOpen] = useState(false);
+    const [itemSearch, setItemSearch] = useState("");
     const [from, setFrom] = useState(selectedBranchId || activeBranches[0]?.id || "");
     const [to, setTo] = useState(activeBranches[1]?.id || "");
     const [date, setDate] = useState(today());
@@ -3967,7 +3973,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const [attachments, setAttachments] = useState<PartyAttachment[]>([]);
     const [saving, setSaving] = useState(false);
     const updateLine = (index: number, patch: Partial<(typeof lines)[number]>) => setLines((current) => current.map((line, i) => i === index ? { ...line, ...patch } : line));
-    const addLine = () => setLines((current) => [...current, { itemId: activeItems[0]?.id || "", variantId: "", quantity: "1" }]);
+    const addLine = () => setLines((current) => [...current, { itemId: "", variantId: "", quantity: "1" }]);
     const readTransferFile = (file: File) => new Promise<PartyAttachment>((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve({ name: file.name, type: file.type || "application/octet-stream", size: file.size, dataUrl: String(reader.result || "") });
@@ -4010,26 +4016,33 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           <Field label="من المستودع"><SelectInput value={from} onChange={(event) => setFrom(event.target.value)}>{activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field>
           <Field label="إلى المستودع"><SelectInput value={to} onChange={(event) => setTo(event.target.value)}><option value="">اختر المستودع المستهدف</option>{activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field>
           <div className="erp-form-wide">
-            <div className="erp-section-heading"><strong>أصناف التحويل</strong><Action type="button" onClick={addLine}>＋ إضافة صنف</Action></div>
-            <DataTable headers={["الصنف", "المتغير", "المتاح بالمصدر", "الكمية", ""]}>
-              {lines.map((line, index) => {
-                const item = activeItems.find((entry) => entry.id === line.itemId);
-                const variant = item?.variants?.find((entry) => entry.id === line.variantId);
-                const available = item ? (variant ? Number(variant.stock[from] || 0) : getItemStock(item, from)) : 0;
-                return <tr key={index}>
-                  <td><SelectInput value={line.itemId} onChange={(event) => updateLine(index, { itemId: event.target.value, variantId: "" })}><option value="">اختر الصنف</option>{activeItems.filter((entry) => entry.kind !== "service").map((entry) => <option key={entry.id} value={entry.id}>{entry.n}</option>)}</SelectInput></td>
-                  <td>{item?.variants?.length ? <SelectInput value={line.variantId} onChange={(event) => updateLine(index, { variantId: event.target.value })}><option value="">اختر المقاس واللون</option>{item.variants.filter((entry) => !entry.off).map((entry) => <option key={entry.id} value={entry.id}>{entry.color} · {entry.size}</option>)}</SelectInput> : "—"}</td>
-                  <td>{available}</td>
-                  <td><TextInput type="number" min="0.01" step="0.01" value={line.quantity} onChange={(event) => updateLine(index, { quantity: event.target.value })} /></td>
-                  <td><Action type="button" onClick={() => setLines((current) => current.length > 1 ? current.filter((_, i) => i !== index) : current)}>حذف</Action></td>
-                </tr>;
-              })}
-            </DataTable>
+            <div className="erp-section-heading"><div><strong>أصناف التحويل</strong><small className="erp-muted" style={{display:"block"}}>{lines.filter((line) => line.itemId).length} صنف مضاف</small></div><Action type="button" onClick={() => { setItemSearch(""); setItemsOpen(true); }}>فتح أصناف التحويل وإضافة الأصناف</Action></div>
           </div>
           <Field label="الوصف / ملاحظات"><TextInput value={note} onChange={(event) => setNote(event.target.value)} /></Field>
           <Field label="المرفقات"><input type="file" multiple accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt" onChange={(event) => { if (event.target.files?.length) void addAttachments(event.target.files); event.target.value = ""; }} /><small className="erp-muted">حتى 2 ميجابايت للملف و5 ميجابايت إجماليًا.</small>{attachments.map((file, index) => <div key={file.name + index}>{file.name} <button type="button" onClick={() => setAttachments((current) => current.filter((_, i) => i !== index))}>إزالة</button></div>)}</Field>
           <div className="erp-form-actions"><Action type="button" kind="secondary" onClick={() => setCreateOpen(false)}>إلغاء</Action><Action type="submit" disabled={saving}>{saving ? "جارٍ الحفظ..." : "حفظ مستند التحويل"}</Action></div>
         </form>
+      </ErpModal>}
+      {itemsOpen && <ErpModal title="أصناف التحويل" description="أضف الأصناف وحدد المتغيرات والكميات المتاحة من المستودع المصدر." onClose={() => setItemsOpen(false)} extraWide>
+        <div style={{display:"flex",gap:16,alignItems:"end",justifyContent:"space-between",flexWrap:"wrap",marginBottom:16}}>
+          <Field label="بحث عن صنف"><TextInput value={itemSearch} onChange={(event) => setItemSearch(event.target.value)} placeholder="اكتب اسم الصنف للبحث..." /></Field>
+          <Action type="button" onClick={addLine}>＋ إضافة سطر صنف</Action>
+        </div>
+        <DataTable headers={["الصنف", "المتغير / المقاس واللون", "المتاح بالمصدر", "الكمية المطلوب تحويلها", "الإجراء"]}>
+          {lines.map((line, index) => {
+            const item = activeItems.find((entry) => entry.id === line.itemId);
+            const variant = item?.variants?.find((entry) => entry.id === line.variantId);
+            const available = item ? (variant ? Number(variant.stock[from] || 0) : getItemStock(item, from)) : 0;
+            return <tr key={index}>
+              <td><SelectInput value={line.itemId} onChange={(event) => updateLine(index, { itemId: event.target.value, variantId: "" })}><option value="">اختر الصنف</option>{activeItems.filter((entry) => entry.kind !== "service" && (!itemSearch.trim() || entry.n.toLowerCase().includes(itemSearch.trim().toLowerCase()))).map((entry) => <option key={entry.id} value={entry.id}>{entry.n}</option>)}</SelectInput></td>
+              <td>{item?.variants?.length ? <SelectInput value={line.variantId} onChange={(event) => updateLine(index, { variantId: event.target.value })}><option value="">اختر المقاس واللون</option>{item.variants.filter((entry) => !entry.off).map((entry) => <option key={entry.id} value={entry.id}>{entry.color} · {entry.size}</option>)}</SelectInput> : "—"}</td>
+              <td><strong>{available}</strong></td>
+              <td><TextInput type="number" min="0.01" step="0.01" value={line.quantity} onChange={(event) => updateLine(index, { quantity: event.target.value })} /></td>
+              <td><Action type="button" kind="danger" onClick={() => setLines((current) => current.length > 1 ? current.filter((_, i) => i !== index) : [{ itemId: "", variantId: "", quantity: "1" }])}>حذف</Action></td>
+            </tr>;
+          })}
+        </DataTable>
+        <div className="erp-form-actions"><Action type="button" onClick={() => setItemsOpen(false)}>تم — الرجوع للمستند ({lines.filter((line) => line.itemId).length} صنف)</Action></div>
       </ErpModal>}
       <Panel title="سجل مستندات التحويل">
         <DataTable headers={["رقم المستند", "التاريخ", "من المستودع", "إلى المستودع", "حالة التحويل", "الأصناف والتفاصيل", "الملاحظات", "المرفقات"]}>

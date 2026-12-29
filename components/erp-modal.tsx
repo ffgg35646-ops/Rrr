@@ -8,9 +8,10 @@ type Props = {
   onClose: () => void;
   children: ReactNode;
   wide?: boolean;
+  extraWide?: boolean;
 };
 
-export default function ErpModal({ title, description, onClose, children, wide = false }: Props) {
+export default function ErpModal({ title, description, onClose, children, wide = false, extraWide = false }: Props) {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
@@ -27,7 +28,7 @@ export default function ErpModal({ title, description, onClose, children, wide =
       }}
     >
       <section
-        className={"rrr-invoice-modal erp-standard-modal" + (wide ? " wide" : "")}
+        className={"rrr-invoice-modal erp-standard-modal" + (wide ? " wide" : "") + (extraWide ? " extra-wide" : "")}
         role="dialog"
         aria-modal="true"
         aria-label={title}
