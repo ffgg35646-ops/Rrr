@@ -3563,7 +3563,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         ["إجمالي سندات الصرف", formatMoney(sum(vouchers.filter((voucher) => !voucher.off && !voucher.cancelledAt && (voucher.type === "صرف لمورد" || voucher.type === "رد لعميل")).map((voucher) => sum(voucher.parts.map(Number)))))],
       ]} />
       <Panel title="سندات القبض والصرف"><div className="erp-form-actions"><Action type="button" onClick={() => { setPartyId(""); setAmount(""); setNote(""); setDate(today()); setCreateOpen(true); }}>＋ إنشاء سند قبض أو صرف</Action></div></Panel>
-      {createOpen && <ErpModal title="إنشاء سند قبض أو صرف" description="اختر الطرف وطريقة الدفع والخزينة ثم أدخل المبلغ والبيان." onClose={() => { if (!itemsOpen) setCreateOpen(false); }} wide>
+      {createOpen && <ErpModal title="إنشاء سند قبض أو صرف" description="اختر الطرف وطريقة الدفع والخزينة ثم أدخل المبلغ والبيان." onClose={() => setCreateOpen(false)} wide>
         <form className="erp-form-grid" onSubmit={(event) => void save(event)}>
           <Field label="نوع السند"><SelectInput value={type} onChange={(event) => { setType(event.target.value); setPartyId(""); setTreasuryId(""); }}><option value="قبض من عميل">قبض من عميل</option><option value="رد لعميل">رد مبلغ لعميل</option><option value="صرف لمورد">صرف لمورد</option><option value="قبض من مورد">قبض من مورد</option></SelectInput></Field>
           <Field label={partyKind === 0 ? "المورد" : "العميل"}><SelectInput value={partyId} onChange={(event) => setPartyId(event.target.value)} required><option value="">اختر الحساب</option>{parties.map((party) => <option key={party.id} value={party.id}>{party.n} · الرصيد {formatMoney(party.bal)}</option>)}</SelectInput></Field>
