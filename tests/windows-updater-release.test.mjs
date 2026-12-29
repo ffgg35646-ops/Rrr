@@ -52,3 +52,10 @@ test("Windows releases are built only for main-branch changes that affect the Wi
   assert.equal(pushBlock.includes('"tests/**"'), false);
   assert.equal(pushBlock.includes('".github/workflows/desktop-release.yml"'), false);
 });
+
+
+test("Windows updater exposes only a friendly retry message when update checks fail", () => {
+  assert.ok(updater.includes('const UPDATE_UNAVAILABLE_MESSAGE = "لا يوجد تحديث متاح حاليًا، سنحاول مرة أخرى لاحقًا."'));
+  assert.equal((updater.match(/phase: "error", message: UPDATE_UNAVAILABLE_MESSAGE/g) || []).length, 2);
+  assert.doesNotMatch(updater, /phase: "error", message: String\(error/);
+});
