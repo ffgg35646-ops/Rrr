@@ -94,6 +94,20 @@ function Field({ label, value }: { label: string; value: unknown }) {
   );
 }
 
+function eventLabelText(entry: ScaleEvent) {
+  switch (entry.type) {
+    case "scan": return "فحص منافذ الاتصال";
+    case "port-open": return "فتح منفذ الاتصال";
+    case "raw-data": return "استقبال بيانات خام";
+    case "connected": return "تم الاتصال بالميزان";
+    case "data": return "قراءة وزن جديدة";
+    case "port-closed": return "إغلاق منفذ الاتصال";
+    case "port-error": return "خطأ في الاتصال";
+    case "disconnected": return "انقطاع الاتصال";
+    default: return "تحديث حالة الاتصال";
+  }
+}
+
 export default function ScaleDiagnosticsScreen() {
   const [report, setReport] = useState<Diagnostics | null>(null);
   const [event, setEvent] = useState<ScaleEvent>({ type: "disconnected" });
@@ -403,3 +417,4 @@ export default function ScaleDiagnosticsScreen() {
       <div style={{ textAlign: "left", color: "#94a3b8", fontSize: 11 }}>آخر فحص: {report?.checkedAt ? new Date(report.checkedAt).toLocaleString("ar-EG") : "لم يتم الفحص بعد"}</div>
     </div>
   );
+}
