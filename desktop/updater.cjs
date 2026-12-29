@@ -9,6 +9,8 @@ const REPOSITORY = "ffgg35646-ops/Rrr";
 const RELEASES_API = "https://api.github.com/repos/" + REPOSITORY + "/releases/latest";
 const USER_AGENT = "RRR-Windows-Updater";
 const MAX_DOWNLOAD_BYTES = 700 * 1024 * 1024;
+const TLS_MIN_VERSION = "TLSv1.2";
+const UPDATE_UNAVAILABLE_MESSAGE = "لا يوجد تحديث متاح حاليًا، سنحاول مرة أخرى لاحقًا.";
 
 function requestBuffer(address, redirects = 0) {
   return new Promise((resolve, reject) => {
@@ -18,7 +20,7 @@ function requestBuffer(address, redirects = 0) {
     if (redirects > 5) { reject(new Error("تجاوز رابط التحديث عدد التحويلات المسموح.")); return; }
     const request = https.get(target, {
       headers: { "User-Agent": USER_AGENT, "Accept": "application/vnd.github+json" },
-      timeout: 30000
+      timeout: 30000, minVersion: TLS_MIN_VERSION, rejectUnauthorized: true
     }, (response) => {
       if ([301, 302, 303, 307, 308].includes(response.statusCode)) {
         const location = response.headers.location;
@@ -56,7 +58,7 @@ function requestFile(address, destination, onProgress, redirects = 0) {
     if (redirects > 5) { reject(new Error("تجاوز رابط التحديث عدد التحويلات المسموح.")); return; }
     const request = https.get(target, {
       headers: { "User-Agent": USER_AGENT, "Accept": "application/octet-stream" },
-      timeout: 30000
+      timeout: 30000, minVersion: TLS_MIN_VERSION, rejectUnauthorized: true
     }, (response) => {
       if ([301, 302, 303, 307, 308].includes(response.statusCode)) {
         const location = response.headers.location;
@@ -78,6 +80,14 @@ function requestFile(address, destination, onProgress, redirects = 0) {
       };
       response.on("data", (chunk) => {
         downloadedBytes += chunk.length;
+        if (downloadedBytes > MAX_DOWNLOAD_BYTES) {
+          const error = new Error("حجم ملف التحديث أكبر من الحد المسموح.");
+          response.unpipe(output);
+          response.destroy(error);
+          output.destroy();
+          try { fs.rmSync(destination, { force: true }); } catch {}
+          return;
+        }
         if (typeof onProgress === "function") {
           try {
             onProgress({
@@ -100,6 +110,11 @@ function requestFile(address, destination, onProgress, redirects = 0) {
       reject(error);
     });
   });
+}
+
+function parseAssetDigest(value) {
+  const match = String(value || "").trim().match(/^sha256:([a-f0-9]{64})$/i);
+  return match ? match[1].toLowerCase() : null;
 }
 
 function parseChecksum(value) {
@@ -250,7 +265,7 @@ async function checkForWindowsUpdate(options = {}) {
   try {
     release = await requestBuffer(RELEASES_API).then((buffer) => JSON.parse(buffer.toString("utf8")));
   } catch (error) {
-    if (onProgress) onProgress({ phase: "error", message: String(error && error.message || error) });
+    if (onProgress) onProgress({ phase: "error", message: UPDATE_UNAVAILABLE_MESSAGE });
     throw error;
   }
   if (!release || release.draft || release.prerelease || !release.tag_name ||
@@ -265,8 +280,14 @@ async function checkForWindowsUpdate(options = {}) {
     ? assets.find((asset) => asset.name === "RRR-Windows-Portable.exe")
     : assets.find((asset) => asset.name.startsWith("RRR-Windows-7-Offline-" + architecture + "-") && asset.name.endsWith("-Setup.exe"));
   const checksumAsset = updateAsset && assets.find((asset) => asset.name === updateAsset.name + ".sha256");
-  if (!updateAsset || !updateAsset.browser_download_url || !checksumAsset || !checksumAsset.browser_download_url) {
+  const releaseDigest = parseAssetDigest(updateAsset && updateAsset.digest);
+  if (!updateAsset || !updateAsset.browser_download_url ||
+      (!releaseDigest && (!checksumAsset || !checksumAsset.browser_download_url))) {
     throw new Error("الإصدار المنشور لا يحتوي على حزمة تحديث Windows المناسبة أو بصمة التحقق.");
+  }
+  const advertisedSize = Number(updateAsset.size);
+  if (Number.isFinite(advertisedSize) && advertisedSize > MAX_DOWNLOAD_BYTES) {
+    throw new Error("حجم ملف التحديث المنشور أكبر من الحد المسموح.");
   }
 
   // Stage updates under the user's writable data directory, never beside an installed EXE.
@@ -290,23 +311,31 @@ async function checkForWindowsUpdate(options = {}) {
   if (!ready) {
     const temporary = staged + ".download";
     try { fs.rmSync(temporary, { force: true }); } catch {}
-    const [, checksumText] = await Promise.all([
-      requestFile(updateAsset.browser_download_url, temporary, onProgress),
-      requestBuffer(checksumAsset.browser_download_url)
-    ]);
-    const expected = parseChecksum(checksumText.toString("utf8"));
-    if (sha256(fs.readFileSync(temporary)) !== expected) {
+    try {
+      const [downloadResult, checksumText] = await Promise.all([
+        requestFile(updateAsset.browser_download_url, temporary, onProgress),
+        releaseDigest ? Promise.resolve(null) : requestBuffer(checksumAsset.browser_download_url)
+      ]);
+      const expected = releaseDigest || parseChecksum(checksumText.toString("utf8"));
+      if (Number.isFinite(advertisedSize) && advertisedSize > 0 && downloadResult.downloadedBytes !== advertisedSize) {
+        throw new Error("تم رفض التحديث: حجم الملف الذي تم تنزيله لا يطابق الحجم المنشور.");
+      }
+      if (sha256(fs.readFileSync(temporary)) !== expected) {
+        throw new Error("تم رفض التحديث: فشل التحقق من سلامة الملف (SHA-256).");
+      }
+      try { fs.rmSync(staged, { force: true }); } catch {}
+      fs.renameSync(temporary, staged);
+      fs.writeFileSync(metadataPath, JSON.stringify({
+        releaseTag: release.tag_name,
+        assetName: updateAsset.name,
+        sha256: expected,
+        downloadedAt: new Date().toISOString()
+      }, null, 2), "utf8");
+    } catch (error) {
       try { fs.rmSync(temporary, { force: true }); } catch {}
-      throw new Error("تم رفض التحديث: فشل التحقق من سلامة الملف (SHA-256).");
+      if (onProgress) onProgress({ phase: "error", message: UPDATE_UNAVAILABLE_MESSAGE });
+      throw error;
     }
-    try { fs.rmSync(staged, { force: true }); } catch {}
-    fs.renameSync(temporary, staged);
-    fs.writeFileSync(metadataPath, JSON.stringify({
-      releaseTag: release.tag_name,
-      assetName: updateAsset.name,
-      sha256: expected,
-      downloadedAt: new Date().toISOString()
-    }, null, 2), "utf8");
   }
 
   // Keep the verified package staged silently. The normal close/quit path applies it,
@@ -350,5 +379,5 @@ function getPendingWindowsUpdateStatus() {
 
 module.exports = {
   checkForWindowsUpdate, applyPendingWindowsUpdate, hasPendingWindowsUpdate, getPendingWindowsUpdateStatus,
-  parseChecksum, sha256, schedulePortableReplacement, requestFile
+  parseChecksum, parseAssetDigest, sha256, schedulePortableReplacement, requestFile
 };
