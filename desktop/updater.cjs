@@ -10,6 +10,7 @@ const RELEASES_API = "https://api.github.com/repos/" + REPOSITORY + "/releases/l
 const USER_AGENT = "RRR-Windows-Updater";
 const MAX_DOWNLOAD_BYTES = 700 * 1024 * 1024;
 const TLS_MIN_VERSION = "TLSv1.2";
+const UPDATE_UNAVAILABLE_MESSAGE = "لا يوجد تحديث متاح حاليًا، سنحاول مرة أخرى لاحقًا.";
 
 function requestBuffer(address, redirects = 0) {
   return new Promise((resolve, reject) => {
@@ -264,7 +265,7 @@ async function checkForWindowsUpdate(options = {}) {
   try {
     release = await requestBuffer(RELEASES_API).then((buffer) => JSON.parse(buffer.toString("utf8")));
   } catch (error) {
-    if (onProgress) onProgress({ phase: "error", message: String(error && error.message || error) });
+    if (onProgress) onProgress({ phase: "error", message: UPDATE_UNAVAILABLE_MESSAGE });
     throw error;
   }
   if (!release || release.draft || release.prerelease || !release.tag_name ||
@@ -332,6 +333,7 @@ async function checkForWindowsUpdate(options = {}) {
       }, null, 2), "utf8");
     } catch (error) {
       try { fs.rmSync(temporary, { force: true }); } catch {}
+      if (onProgress) onProgress({ phase: "error", message: UPDATE_UNAVAILABLE_MESSAGE });
       throw error;
     }
   }
