@@ -1960,9 +1960,19 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       // Keep one employee identity and link the seller record to it; never match by
       // username text alone when a stable user ID is available.
       const normalizedCashierName = cashier.trim().toLocaleLowerCase();
+      const cashierUsername = String(cashierUser?.user || "").trim();
       let cashierEmployee = cashierUser?.id
         ? state.hrms.employees.find((employee) => employee.userId === cashierUser.id)
         : undefined;
+      if (!cashierEmployee && cashierUsername) {
+        const linkedSeller = state.sellers.find((seller) =>
+          seller.user.trim().toLocaleLowerCase() === cashierUsername.toLocaleLowerCase() &&
+          seller.branchId === branchId && seller.employeeId
+        );
+        cashierEmployee = linkedSeller
+          ? state.hrms.employees.find((employee) => employee.id === linkedSeller.employeeId)
+          : undefined;
+      }
       if (!cashierEmployee) {
         cashierEmployee = state.hrms.employees.find((employee) =>
           String(employee.name || "").trim().toLocaleLowerCase() === normalizedCashierName &&
@@ -1995,7 +2005,6 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (!cashierEmployee.branchId) cashierEmployee.branchId = branchId;
         if (!cashierEmployee.userId && cashierUser?.id) cashierEmployee.userId = cashierUser.id;
       }
-      const cashierUsername = String(cashierUser?.user || "").trim();
       let cashierSeller = state.sellers.find((seller) => seller.employeeId === cashierEmployee!.id);
       if (!cashierSeller && cashierUsername) {
         cashierSeller = state.sellers.find((seller) =>
