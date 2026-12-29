@@ -4414,11 +4414,19 @@ button.primary, button.secondary, .sync-button {
 
 
 /* Booking report and weekday controls */
-.booking-weekday-options{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;width:100%}
-.booking-weekday-option{display:flex;align-items:center;justify-content:center;gap:5px;min-width:0;padding:6px 4px;border:1px solid var(--erp-border,#d0d5dd);border-radius:8px;background:var(--erp-card-bg,#fff);color:var(--erp-text,inherit);font:inherit;font-size:11px;cursor:pointer;white-space:nowrap}
-.booking-weekday-option span{display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;border-radius:50%;background:var(--erp-muted-bg,#eef0f4);font-size:10px}
-.booking-weekday-option.selected{border-color:var(--erp-primary,#6d45b5);background:var(--erp-primary-soft,#f1ebfb);color:var(--erp-primary,#6d45b5);font-weight:700}
-@media(max-width:640px){.booking-weekday-options{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.booking-weekday-options{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;width:100%;grid-column:1/-1}
+.booking-weekday-option{display:flex;align-items:center;justify-content:flex-start;gap:8px;min-width:0;min-height:40px;padding:8px 10px;border:1px solid var(--erp-border,#d0d5dd);border-radius:9px;background:var(--erp-card-bg,#fff);color:var(--erp-text,inherit);font:inherit;font-size:13px;cursor:pointer;white-space:normal;text-align:right}
+.booking-weekday-option span{display:inline-flex;align-items:center;justify-content:center;flex:0 0 20px;width:20px;height:20px;border-radius:50%;background:var(--erp-muted-bg,#eef0f4);font-size:11px}
+.booking-weekday-option.selected{border-color:var(--erp-primary,#38BDF8);background:var(--erp-primary-soft,#e0f2fe);color:var(--erp-primary,#0284c7);font-weight:700}
+.booking-subscription-hint{display:block;margin-top:6px;color:var(--erp-muted,#667085);font-size:12px;line-height:1.6;white-space:normal}
+.booking-subscription-summary{grid-column:1/-1;margin-top:8px;padding:12px;border:1px solid var(--erp-border,#d0d5dd);border-radius:10px;background:var(--erp-muted-bg,#f8fafc);color:var(--erp-text,inherit)}
+.booking-subscription-summary-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.booking-subscription-status{flex:0 0 auto;padding:3px 9px;border-radius:999px;background:#dcfce7;color:#166534;font-size:11px;font-weight:700}
+.booking-subscription-summary-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.booking-subscription-summary-grid span{display:flex;flex-direction:column;gap:3px;color:var(--erp-muted,#667085);font-size:11px}
+.booking-subscription-summary-grid strong{color:var(--erp-text,inherit);font-size:13px;font-weight:700}
+@media(max-width:640px){.booking-subscription-summary-grid{grid-template-columns:1fr 1fr}.booking-subscription-summary{padding:10px}}
+@media(max-width:640px){.booking-weekday-options{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.booking-weekday-option{font-size:12px;padding:8px}}
 @media print{body.booking-report-printing *{visibility:hidden!important}.booking-report-print-area,.booking-report-print-area *{visibility:visible!important}.booking-report-print-area{position:absolute!important;inset:0 auto auto 0!important;width:100%!important;margin:0!important;padding:12mm!important;border:0!important;box-shadow:none!important;background:#fff!important;color:#111!important}.booking-report-print-area .no-print,.booking-report-print-area button{display:none!important}.booking-report-print-area .erp-table-wrap{overflow:visible!important}.booking-report-print-area .erp-table{width:100%!important;min-width:0!important;border-collapse:collapse!important}.booking-report-print-area .erp-table th,.booking-report-print-area .erp-table td{color:#111!important;border:1px solid #bbb!important}}
 
 
