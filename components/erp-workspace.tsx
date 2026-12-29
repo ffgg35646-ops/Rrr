@@ -7347,8 +7347,14 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       <Panel title="تقرير عمولات البائعين">
         <div className="erp-form-grid"><Field label="من تاريخ"><TextInput type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Field><Field label="إلى تاريخ"><TextInput type="date" value={to} onChange={(e) => setTo(e.target.value)} /></Field></div>
       </Panel>
+      <div className="erp-toolbar no-print">
+        <Action type="button" kind="secondary" onClick={() => void saveHRMSDocumentPdf("reports", { selector: ".erp-report-print-area", fileName: "report.pdf" })}>حفظ PDF</Action>
+        <Action type="button" kind="secondary" onClick={() => void saveHRMSDocumentPdf("reports", { selector: ".erp-report-print-area" })}>طباعة التقرير</Action>
+      </div>
+      <div className="erp-report-print-area">
       <SummaryCards items={[["عدد البائعين", reports.length], ["إجمالي المبيعات", formatMoney(sum(reports.map((r) => r.sales - r.returns)))], ["إجمالي العمولات", formatMoney(sum(reports.map((r) => r.commission)))]]} />
       <Panel title="تفاصيل العمولات"><DataTable headers={["البائع", "المبيعات", "المرتجعات", "النسبة", "العمولة"]}>{reports.map((r) => <tr key={r.seller.id}><td>{r.seller.n}</td><td>{formatMoney(r.sales)}</td><td>{formatMoney(r.returns)}</td><td>{r.seller.rate}%</td><td>{formatMoney(r.commission)}</td></tr>)}{!reports.length && <Empty />}</DataTable></Panel>
+      </div>
     </>;
   }
 
