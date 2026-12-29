@@ -3559,7 +3559,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         ["إجمالي سندات الصرف", formatMoney(sum(vouchers.filter((voucher) => !voucher.off && !voucher.cancelledAt && (voucher.type === "صرف لمورد" || voucher.type === "رد لعميل")).map((voucher) => sum(voucher.parts.map(Number)))))],
       ]} />
       <Panel title="سندات القبض والصرف"><div className="erp-form-actions"><Action type="button" onClick={() => { setPartyId(""); setAmount(""); setNote(""); setDate(today()); setCreateOpen(true); }}>＋ إنشاء سند قبض أو صرف</Action></div></Panel>
-      {createOpen && <ErpModal title="إنشاء سند قبض أو صرف" description="اختر الطرف وطريقة الدفع والخزينة ثم أدخل المبلغ والبيان." onClose={() => setCreateOpen(false)} wide>
+      {createOpen && <ErpModal title="إنشاء سند قبض أو صرف" description="اختر الطرف وطريقة الدفع والخزينة ثم أدخل المبلغ والبيان." onClose={() => { if (!itemsOpen) setCreateOpen(false); }} wide>
         <form className="erp-form-grid" onSubmit={(event) => void save(event)}>
           <Field label="نوع السند"><SelectInput value={type} onChange={(event) => { setType(event.target.value); setPartyId(""); setTreasuryId(""); }}><option value="قبض من عميل">قبض من عميل</option><option value="رد لعميل">رد مبلغ لعميل</option><option value="صرف لمورد">صرف لمورد</option><option value="قبض من مورد">قبض من مورد</option></SelectInput></Field>
           <Field label={partyKind === 0 ? "المورد" : "العميل"}><SelectInput value={partyId} onChange={(event) => setPartyId(event.target.value)} required><option value="">اختر الحساب</option>{parties.map((party) => <option key={party.id} value={party.id}>{party.n} · الرصيد {formatMoney(party.bal)}</option>)}</SelectInput></Field>
@@ -4005,6 +4005,20 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       <Panel title="تحويلات بين المستودعات">
         <div className="erp-form-actions"><Action type="button" onClick={() => { setLines([{ itemId: activeItems[0]?.id || "", variantId: "", quantity: "1" }]); setAttachments([]); setNote(""); setDate(today()); setCreateOpen(true); }}>＋ إنشاء مستند تحويل</Action></div>
       </Panel>
+      {createOpen && <ErpModal title="مستند تحويل مخزني بين المستودعات" description="حدد المستودع المصدر والوجهة وأصناف التحويل قبل الإرسال." onClose={() => setCreateOpen(false)} wide>
+        <form className="erp-form-grid" onSubmit={save}>
+          <Field label="رقم المستند"><TextInput value="يُنشأ تلقائياً عند الحفظ" readOnly /></Field>
+          <Field label="التاريخ"><TextInput type="date" value={date} onChange={(event) => setDate(event.target.value)} required /></Field>
+          <Field label="من المستودع"><SelectInput value={from} onChange={(event) => setFrom(event.target.value)}>{activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field>
+          <Field label="إلى المستودع"><SelectInput value={to} onChange={(event) => setTo(event.target.value)}><option value="">اختر المستودع المستهدف</option>{activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field>
+          <div className="erp-form-wide">
+            <div className="erp-section-heading"><div><strong>أصناف التحويل</strong><small className="erp-muted" style={{display:"block"}}>{lines.filter((line) => line.itemId).length} صنف مضاف</small></div><Action type="button" onClick={() => { setItemSearch(""); setItemsOpen(true); }}>فتح أصناف التحويل وإضافة الأصناف</Action></div>
+          </div>
+          <Field label="الوصف / ملاحظات"><TextInput value={note} onChange={(event) => setNote(event.target.value)} /></Field>
+          <Field label="المرفقات"><input type="file" multiple accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt" onChange={(event) => { if (event.target.files?.length) void addAttachments(event.target.files); event.target.value = ""; }} /><small className="erp-muted">حتى 2 ميجابايت للملف و5 ميجابايت إجماليًا.</small>{attachments.map((file, index) => <div key={file.name + index}>{file.name} <button type="button" onClick={() => setAttachments((current) => current.filter((_, i) => i !== index))}>إزالة</button></div>)}</Field>
+          <div className="erp-form-actions"><Action type="button" kind="secondary" onClick={() => setCreateOpen(false)}>إلغاء</Action><Action type="submit" disabled={saving}>{saving ? "جارٍ الحفظ..." : "حفظ مستند التحويل"}</Action></div>
+        </form>
+      </ErpModal>}
       {itemsOpen && <ErpModal title="أصناف التحويل" description="أضف الأصناف وحدد المتغيرات والكميات المتاحة من المستودع المصدر." onClose={() => setItemsOpen(false)} extraWide>
         <div style={{display:"flex",gap:16,alignItems:"end",justifyContent:"space-between",flexWrap:"wrap",marginBottom:16}}>
           <Field label="بحث عن صنف"><TextInput value={itemSearch} onChange={(event) => setItemSearch(event.target.value)} placeholder="اكتب اسم الصنف للبحث..." /></Field>
@@ -4025,20 +4039,6 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           })}
         </DataTable>
         <div className="erp-form-actions"><Action type="button" onClick={() => setItemsOpen(false)}>تم — الرجوع للمستند ({lines.filter((line) => line.itemId).length} صنف)</Action></div>
-      </ErpModal>}
-      {createOpen && <ErpModal title="مستند تحويل مخزني بين المستودعات" description="حدد المستودع المصدر والوجهة وأصناف التحويل قبل الإرسال." onClose={() => setCreateOpen(false)} wide>
-        <form className="erp-form-grid" onSubmit={save}>
-          <Field label="رقم المستند"><TextInput value="يُنشأ تلقائياً عند الحفظ" readOnly /></Field>
-          <Field label="التاريخ"><TextInput type="date" value={date} onChange={(event) => setDate(event.target.value)} required /></Field>
-          <Field label="من المستودع"><SelectInput value={from} onChange={(event) => setFrom(event.target.value)}>{activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field>
-          <Field label="إلى المستودع"><SelectInput value={to} onChange={(event) => setTo(event.target.value)}><option value="">اختر المستودع المستهدف</option>{activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field>
-          <div className="erp-form-wide">
-            <div className="erp-section-heading"><div><strong>أصناف التحويل</strong><small className="erp-muted" style={{display:"block"}}>{lines.filter((line) => line.itemId).length} صنف مضاف</small></div><Action type="button" onClick={() => { setItemSearch(""); setItemsOpen(true); }}>فتح أصناف التحويل وإضافة الأصناف</Action></div>
-          </div>
-          <Field label="الوصف / ملاحظات"><TextInput value={note} onChange={(event) => setNote(event.target.value)} /></Field>
-          <Field label="المرفقات"><input type="file" multiple accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt" onChange={(event) => { if (event.target.files?.length) void addAttachments(event.target.files); event.target.value = ""; }} /><small className="erp-muted">حتى 2 ميجابايت للملف و5 ميجابايت إجماليًا.</small>{attachments.map((file, index) => <div key={file.name + index}>{file.name} <button type="button" onClick={() => setAttachments((current) => current.filter((_, i) => i !== index))}>إزالة</button></div>)}</Field>
-          <div className="erp-form-actions"><Action type="button" kind="secondary" onClick={() => setCreateOpen(false)}>إلغاء</Action><Action type="submit" disabled={saving}>{saving ? "جارٍ الحفظ..." : "حفظ مستند التحويل"}</Action></div>
-        </form>
       </ErpModal>}
       <Panel title="سجل مستندات التحويل">
         <DataTable headers={["رقم المستند", "التاريخ", "من المستودع", "إلى المستودع", "حالة التحويل", "الأصناف والتفاصيل", "الملاحظات", "المرفقات"]}>
