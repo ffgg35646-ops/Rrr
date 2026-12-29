@@ -18,3 +18,24 @@ test("installed updater uses Windows 7-compatible WMI process lookup", () => {
   assert.match(updater, /Get-WmiObject Win32_Process/);
   assert.doesNotMatch(updater, /Get-CimInstance/);
 });
+
+
+test("Windows updater pins TLS 1.2 and keeps certificate validation enabled", () => {
+  assert.match(updater, /const TLS_MIN_VERSION = "TLSv1\\.2"/);
+  assert.equal((updater.match(/minVersion: TLS_MIN_VERSION/g) || []).length, 2);
+  assert.equal((updater.match(/rejectUnauthorized: true/g) || []).length, 2);
+  assert.doesNotMatch(updater, /rejectUnauthorized: false/);
+});
+
+test("Windows updater prefers GitHub's SHA-256 asset digest and retains checksum-file fallback", () => {
+  assert.match(updater, /function parseAssetDigest\\(value\\)/);
+  assert.match(updater, /parseAssetDigest\\(updateAsset && updateAsset\\.digest\\)/);
+  assert.match(updater, /releaseDigest \\? Promise\\.resolve\\(null\\) : requestBuffer\\(checksumAsset\\.browser_download_url\\)/);
+  assert.match(updater, /parseChecksum\\(checksumText\\.toString\\("utf8"\\)\\)/);
+});
+
+test("Windows updater enforces download size limits and matches the published asset size", () => {
+  assert.match(updater, /downloadedBytes > MAX_DOWNLOAD_BYTES/);
+  assert.match(updater, /downloadResult\\.downloadedBytes !== advertisedSize/);
+  assert.match(updater, /sha256\\(fs\\.readFileSync\\(temporary\\)\\) !== expected/);
+});
