@@ -41,6 +41,9 @@ jobs:
       - name: Validate portable updater JavaScript
         run: node --check desktop/updater.cjs
 
+      - name: Test Windows updater TLS and release integrity
+        run: node --test tests/windows-updater-release.test.mjs
+
       - name: Install application dependencies
         run: npm install --no-audit --no-fund
 
