@@ -227,134 +227,193 @@ export default function ScaleDiagnosticsScreen() {
     }
   };
 
+  const eventDescription = (entry: ScaleEvent) => {
+    switch (entry.type) {
+      case "scan": return "تم البحث عن منافذ الاتصال المتاحة.";
+      case "port-open": return "تم فتح منفذ الاتصال وبدأ انتظار بيانات الميزان.";
+      case "raw-data": return "وصلت بيانات من الجهاز، لكن صيغة الوزن تحتاج مراجعة.";
+      case "connected": return "تم استقبال قراءة وزن والتعرف عليها بنجاح.";
+      case "data": return "استقبل البرنامج قراءة وزن جديدة.";
+      case "port-closed": return entry.result === "weight-recognized"
+        ? "انتهى الفحص بعد استقبال قراءة وزن مفهومة."
+        : entry.result === "data-received-unrecognized"
+          ? "انتهى الفحص بعد استقبال بيانات تحتاج تحليلًا."
+          : "انتهى فحص المنفذ دون استقبال بيانات.";
+      case "port-error": return "تعذر فتح منفذ الاتصال.";
+      case "disconnected": return "توقف استقبال قراءات جديدة من الميزان.";
+      default: return "تم تسجيل تحديث في حالة الاتصال.";
+    }
+  };
+  const sectionStyle = { background: "#fff", border: "1px solid #e6edf5", borderRadius: 16, padding: 18, minWidth: 0, boxShadow: "0 4px 18px rgba(15,23,42,.035)" } as const;
+  const sectionTitle = { margin: "0 0 14px", fontSize: 16, fontWeight: 800, color: "#172b4d" } as const;
+  const subtle = { color: "#64748b", lineHeight: 1.8, margin: "5px 0 0", fontSize: 13 } as const;
+  const isConnected = event.type === "data" || event.type === "connected";
+  const statusTone = isConnected ? "#15803d" : event.type === "port-error" ? "#b42318" : "#b7791f";
+  const statusBackground = isConnected ? "#f0fdf4" : event.type === "port-error" ? "#fff5f5" : "#fffbeb";
+
   return (
-    <div className="dashboard-content" dir="rtl" style={{ display: "grid", gap: 16 }}>
-      <section className="panel" style={{ padding: 20 }}>
-        <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
-          <div>
-            <h2 style={{ margin: "0 0 6px" }}>تشخيص قراءة الميزان</h2>
-            <p style={{ margin: 0, opacity: 0.75 }}>
-              فحص اتصال المنفذ واستقبال البيانات الفعلية وتفاصيل محول USB/Serial، دون تغيير قراءة الكاشير.
-            </p>
+    <div className="dashboard-content" dir="rtl" style={{ display: "grid", gap: 16, color: "#172b4d", maxWidth: 1180, margin: "0 auto", width: "100%" }}>
+      <section style={{ ...sectionStyle, padding: 22, background: "linear-gradient(135deg,#ffffff 0%,#f2f9ff 100%)", borderColor: "#d8eaf8" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 13, minWidth: 0 }}>
+            <div aria-hidden="true" style={{ width: 48, height: 48, flex: "0 0 48px", display: "grid", placeItems: "center", borderRadius: 14, background: "#e0f2fe", color: "#0369a1", fontSize: 25 }}>⚖</div>
+            <div>
+              <h2 style={{ margin: 0, fontSize: 21, fontWeight: 850 }}>قراءة الميزان وتشخيص الاتصال</h2>
+              <p style={subtle}>متابعة حالة الجهاز وقراءات الوزن ومعلومات التوصيل في مكان واحد.</p>
+            </div>
           </div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <button className="erp-action secondary" type="button" onClick={() => void load()} disabled={loading}>
-              {loading ? "جارٍ الفحص..." : "إعادة فحص الجهاز"}
+              {loading ? "جارٍ الفحص..." : "↻ إعادة فحص الجهاز"}
             </button>
-            <button className="erp-action" type="button" onClick={() => void exportReport()}>
-              تصدير تقرير التشخيص
-            </button>
+            <button className="erp-action" type="button" onClick={() => void exportReport()}>تصدير تقرير التشخيص</button>
           </div>
         </div>
-        {error && <p role="alert" style={{ color: "#b42318" }}>{error}</p>}
-        {message && <p role="status" style={{ color: "#24784d" }}>{message}</p>}
+        {error && <div role="alert" style={{ marginTop: 14, padding: 11, borderRadius: 10, background: "#fff1f2", color: "#b42318" }}>{error}</div>}
+        {message && <div role="status" style={{ marginTop: 14, padding: 11, borderRadius: 10, background: "#f0fdf4", color: "#166534" }}>{message}</div>}
+      </section>
 
-        <div style={{ marginTop: 18, padding: 14, borderRadius: 12, border: "1px solid var(--rrr-border, #ddd)" }}>
-          <strong>{loading && !report ? "جارٍ جمع بيانات الجهاز..." : status.label}</strong>
-          <p style={{ margin: "6px 0 0", opacity: 0.75 }}>{status.detail}</p>
+      <section style={{ ...sectionStyle, borderRight: "4px solid " + statusTone, background: statusBackground }}>
+        <div style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>
+          <span aria-hidden="true" style={{ width: 38, height: 38, flex: "0 0 38px", display: "grid", placeItems: "center", borderRadius: 12, background: "#ffffff", color: statusTone, fontSize: 20 }}>{isConnected ? "✓" : event.type === "port-error" ? "!" : "…"}</span>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: 17, fontWeight: 850, color: statusTone }}>{loading && !report ? "جارٍ جمع بيانات الجهاز..." : status.label}</div>
+            <p style={{ ...subtle, color: "#475569" }}>{status.detail}</p>
+          </div>
         </div>
+      </section>
 
-        <h3>حالة الاتصال الفعلية</h3>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 10 }}>
-          <Field label="المنفذ" value={event.port || latestRaw?.port || latestWeight?.port} />
-          <Field label="آخر حدث" value={event.timestamp ? new Date(event.timestamp).toLocaleString("ar-EG") : "لا توجد أحداث بعد"} />
+      <section style={sectionStyle}>
+        <h3 style={sectionTitle}>ملخص الاتصال والقراءة</h3>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(175px,1fr))", gap: 10 }}>
+          <Field label="منفذ الاتصال" value={event.port || latestRaw?.port || latestWeight?.port} />
+          <Field label="آخر قراءة وزن" value={latestWeight ? (latestWeight.weightText || latestWeight.raw) + (latestWeight.unit ? " " + latestWeight.unit : "") : "لم تصل قراءة معروفة بعد"} />
           <Field label="المنافذ المكتشفة" value={os?.comPorts?.length ? os.comPorts.join("، ") : "لا توجد منافذ COM"} />
-          <Field label="حالة فتح المنفذ" value={event.type === "port-open" || event.type === "raw-data" || event.type === "data" ? "مفتوح أثناء آخر قراءة" : event.type === "port-error" ? "فشل الفتح" : "غير مؤكد حاليًا"} />
+          <Field label="آخر تحديث" value={event.timestamp ? new Date(event.timestamp).toLocaleString("ar-EG") : "لا توجد أحداث بعد"} />
         </div>
+      </section>
 
-        <h3>بيانات الميزان التي وصلت فعليًا</h3>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 10 }}>
-          <Field label="آخر وزن تعرف عليه البرنامج" value={latestWeight ? (latestWeight.weightText || latestWeight.raw) + (latestWeight.unit ? " " + latestWeight.unit : "") : "لم تصل قراءة معروفة بعد"} />
-          <Field label="سرعة الاتصال" value={(latestRaw?.baudRate || latestWeight?.baudRate || report?.scaleSettings.baudRate) + " baud"} />
+      <section style={sectionStyle}>
+        <h3 style={sectionTitle}>إعدادات الاتصال الحالية</h3>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(145px,1fr))", gap: 10 }}>
+          <Field label="سرعة الاتصال" value={(latestRaw?.baudRate || latestWeight?.baudRate || report?.scaleSettings.baudRate || "—") + " baud"} />
           <Field label="Parity" value={latestRaw?.parity || report?.scaleSettings.parity} />
           <Field label="Data bits" value={latestRaw?.dataBits || report?.scaleSettings.dataBits} />
           <Field label="Stop bits" value={latestRaw?.stopBits || report?.scaleSettings.stopBits} />
-          <Field label="ترميز التقاط البيانات" value={report?.scaleSettings.encoding || "غير متاح"} />
         </div>
-        <div style={{ marginTop: 10, padding: 12, borderRadius: 10, background: "var(--rrr-theme-bg, #f5f3fb)" }}>
-          <strong>آخر بيانات خام استقبلها المنفذ</strong>
-          <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", margin: "8px 0", fontSize: 13 }}>{latestRaw?.raw || "لم تصل بيانات خام حتى الآن."}</pre>
-          <small style={{ display: "block", overflowWrap: "anywhere" }}>HEX: {latestRaw?.rawHex || "غير متاح"}</small>
-        </div>
-        <p style={{ opacity: 0.72 }}>
-          صيغة الوزن التي يتعرف عليها البرنامج حاليًا: {report?.scaleSettings.format || "غير متاحة"}.
-          سيتم تسجيل أي بيانات أخرى حتى لو لم تطابق الصيغة الحالية.
-        </p>
-
-        <h3>بيانات Windows ومحول USB/Serial</h3>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 10 }}>
-          <Field label="Windows" value={os?.windowsCaption} />
-          <Field label="الإصدار / Build" value={(os?.windowsVersion || "—") + " / " + (os?.windowsBuild || "—")} />
-          <Field label="معمارية النظام" value={os?.windowsArchitecture} />
-          <Field label="إصدار RRR" value={report?.appVersion} />
-          <Field label="Electron" value={report?.runtime?.electron} />
-          <Field label="SerialPort API" value={os?.serialPortApiAvailable ? "متاحة" : "غير متاحة"} />
-        </div>
-
-        {scaleDevices.length > 0 ? scaleDevices.map((device, index) => (
-          <div key={device.pnpDeviceId || index} style={{ marginTop: 10, padding: 12, border: "1px solid var(--rrr-border, #ddd)", borderRadius: 10 }}>
-            <strong>{device.name || "جهاز USB/Serial غير مسمى"}</strong>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 8, marginTop: 8 }}>
-              <Field label="الشركة المصنعة" value={device.manufacturer} />
-              <Field label="تصنيف Windows" value={device.pnpClass} />
-              <Field label="الحالة" value={device.status} />
-              <Field label="Driver / Service" value={device.service} />
-              <Field label="كود مشكلة التعريف" value={device.configManagerErrorCode} />
-              <Field label="PNP Device ID" value={device.pnpDeviceId} />
-              <Field label="Hardware IDs / VID / PID" value={device.hardwareIds?.join(" | ")} />
-              <Field label="Compatible IDs" value={device.compatibleIds?.join(" | ")} />
-            </div>
+        <details style={{ marginTop: 13, border: "1px solid #e6edf5", borderRadius: 11, padding: 12, background: "#f8fafc" }}>
+          <summary style={{ cursor: "pointer", fontWeight: 750, color: "#334155" }}>تفاصيل فنية إضافية</summary>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 10, marginTop: 12 }}>
+            <Field label="ترميز البيانات" value={report?.scaleSettings.encoding || "غير متاح"} />
+            <Field label="صيغة الوزن المدعومة" value={report?.scaleSettings.format || "غير متاحة"} />
+            <Field label="مصدر الاتصال" value={report?.scaleSettings.source || "غير متاح"} />
           </div>
-        )) : <p style={{ opacity: 0.72 }}>لم يعرض Windows بيانات جهاز USB/Serial متطابقة مع منافذ الاتصال حتى الآن.</p>}
+          <div style={{ marginTop: 12, padding: 12, borderRadius: 10, background: "#fff", border: "1px solid #e6edf5" }}>
+            <strong style={{ fontSize: 13 }}>آخر عينة بيانات خام (للدعم الفني فقط)</strong>
+            <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", margin: "8px 0", fontSize: 12, color: "#475569", direction: "ltr", textAlign: "left" }}>{latestRaw?.raw || "لا توجد عينة بيانات حتى الآن."}</pre>
+            <small style={{ display: "block", overflowWrap: "anywhere", color: "#64748b", direction: "ltr", textAlign: "left" }}>HEX: {latestRaw?.rawHex || "غير متاح"}</small>
+          </div>
+        </details>
+      </section>
 
-        {(os?.serialPorts || []).length > 0 && (
-          <>
-            <h3>تعريفات المنافذ التسلسلية</h3>
-            {(os?.serialPorts || []).map((device, index) => (
-              <div key={device.pnpDeviceId || device.deviceId || index} style={{ marginTop: 8, padding: 10, borderRadius: 8, border: "1px solid var(--rrr-border, #ddd)" }}>
-                <Field label="المنفذ / الوصف" value={device.name} />
-                <Field label="Device ID" value={device.deviceId} />
-                <Field label="أقصى سرعة يعلنها التعريف" value={device.maxBaudRate} />
+      <section style={sectionStyle}>
+        <h3 style={sectionTitle}>معلومات الجهاز ونظام Windows</h3>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(175px,1fr))", gap: 10 }}>
+          <Field label="نظام التشغيل" value={os?.windowsCaption} />
+          <Field label="إصدار Windows" value={(os?.windowsVersion || "—") + " / " + (os?.windowsBuild || "—")} />
+          <Field label="معمارية النظام" value={os?.windowsArchitecture} />
+          <Field label="إصدار البرنامج" value={report?.appVersion} />
+        </div>
+        <details style={{ marginTop: 13, border: "1px solid #e6edf5", borderRadius: 11, padding: 12, background: "#f8fafc" }}>
+          <summary style={{ cursor: "pointer", fontWeight: 750, color: "#334155" }}>تفاصيل محول USB / Serial وتعريفات الجهاز</summary>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(175px,1fr))", gap: 10, marginTop: 12 }}>
+            <Field label="Electron" value={report?.runtime?.electron} />
+            <Field label="واجهة SerialPort" value={os?.serialPortApiAvailable ? "متاحة" : "غير متاحة"} />
+          </div>
+          {scaleDevices.length > 0 ? scaleDevices.map((device, index) => (
+            <div key={device.pnpDeviceId || index} style={{ marginTop: 12, padding: 12, border: "1px solid #e6edf5", borderRadius: 11, background: "#fff" }}>
+              <strong>{device.name || "جهاز USB/Serial غير مسمى"}</strong>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(175px,1fr))", gap: 8, marginTop: 10 }}>
+                <Field label="الشركة المصنعة" value={device.manufacturer} />
+                <Field label="تصنيف الجهاز" value={device.pnpClass} />
+                <Field label="حالة التعريف" value={device.status} />
+                <Field label="Driver / Service" value={device.service} />
+                <Field label="كود مشكلة التعريف" value={device.configManagerErrorCode} />
                 <Field label="PNP Device ID" value={device.pnpDeviceId} />
+                <Field label="Hardware IDs / VID / PID" value={device.hardwareIds?.join(" | ")} />
+                <Field label="Compatible IDs" value={device.compatibleIds?.join(" | ")} />
               </div>
-            ))}
-          </>
-        )}
+            </div>
+          )) : <p style={subtle}>لم يعرض Windows بيانات جهاز USB/Serial متطابقة مع منافذ الاتصال حتى الآن.</p>}
+          {(os?.serialPorts || []).length > 0 && (
+            <div style={{ marginTop: 12 }}>
+              <h4 style={{ margin: "0 0 8px" }}>المنافذ التسلسلية المتاحة</h4>
+              {(os?.serialPorts || []).map((device, index) => (
+                <div key={device.pnpDeviceId || device.deviceId || index} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(175px,1fr))", gap: 8, padding: 10, marginTop: 8, border: "1px solid #e6edf5", borderRadius: 10, background: "#fff" }}>
+                  <Field label="المنفذ / الوصف" value={device.name} />
+                  <Field label="Device ID" value={device.deviceId} />
+                  <Field label="أقصى سرعة يعلنها التعريف" value={device.maxBaudRate} />
+                  <Field label="PNP Device ID" value={device.pnpDeviceId} />
+                </div>
+              ))}
+            </div>
+          )}
+        </details>
+      </section>
 
-        <h3>موديل الميزان والكابل</h3>
-        <p style={{ opacity: 0.75 }}>
-          بيانات موديل الميزان تظهر تلقائيًا فقط إذا كان الميزان يرسل تعريفًا عبر المنفذ. أغلب الموازين لا تعلن الموديل،
-          لذلك سجّل الموديل ونوع الكابل من الملصق أو الفحص المادي؛ بيانات محول USB/Serial ومعرّفاته تُقرأ تلقائيًا أعلاه.
-        </p>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))", gap: 10 }}>
-          <label>موديل الميزان كما هو مكتوب عليه<input value={model} onChange={(e) => setModel(e.target.value)} placeholder="الشركة والموديل" /></label>
-          <label>نوع الكابل / التوصيل<input value={cable} onChange={(e) => setCable(e.target.value)} placeholder="DB9 مباشر / Null modem / USB..." /></label>
-          <label>موديل محول USB/Serial إن كان ظاهرًا<input value={adapter} onChange={(e) => setAdapter(e.target.value)} placeholder="اسم الشركة أو الموديل" /></label>
+      <section style={sectionStyle}>
+        <h3 style={sectionTitle}>بيانات الميزان والكابل</h3>
+        <p style={subtle}>سجّل بيانات الموديل والكابل كما تظهر على الجهاز أو التوصيلة. لا يمكن تحديد موديل أغلب الموازين تلقائيًا من منفذ الاتصال.</p>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(210px,1fr))", gap: 12, marginTop: 12 }}>
+          <label style={{ display: "grid", gap: 6, fontSize: 13, fontWeight: 700 }}>موديل الميزان
+            <input value={model} onChange={(e) => setModel(e.target.value)} placeholder="الشركة والموديل" />
+          </label>
+          <label style={{ display: "grid", gap: 6, fontSize: 13, fontWeight: 700 }}>نوع الكابل / التوصيل
+            <input value={cable} onChange={(e) => setCable(e.target.value)} placeholder="DB9 مباشر / Null modem / USB..." />
+          </label>
+          <label style={{ display: "grid", gap: 6, fontSize: 13, fontWeight: 700 }}>موديل محول USB / Serial
+            <input value={adapter} onChange={(e) => setAdapter(e.target.value)} placeholder="اسم الشركة أو الموديل" />
+          </label>
         </div>
-        <div style={{ marginTop: 12, padding: 12, background: "var(--rrr-theme-bg, #f5f3fb)", borderRadius: 10 }}>
-          <strong>{report?.cableReference.connector || "RS-232 DB9"} — مرجع توصيل شائع وليس كشفًا للكابل الفعلي</strong>
-          <p style={{ margin: "6px 0" }}>Pin 2: RXD · Pin 3: TXD · Pin 5: GND</p>
-          <small>{report?.cableReference.note}</small>
+        <details style={{ marginTop: 14, border: "1px solid #e6edf5", borderRadius: 11, padding: 12, background: "#f8fafc" }}>
+          <summary style={{ cursor: "pointer", fontWeight: 750 }}>مرجع توصيل RS-232 الشائع</summary>
+          <p style={{ margin: "10px 0 5px", fontWeight: 750 }}>{report?.cableReference.connector || "RS-232 DB9"}</p>
+          <p style={subtle}>Pin 2: RXD · Pin 3: TXD · Pin 5: GND</p>
+          <small style={{ color: "#64748b" }}>{report?.cableReference.note}</small>
+        </details>
+        <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 14 }}>
+          <button className="erp-action" type="button" onClick={() => void exportReport()}>حفظ وتصدير بيانات التشخيص</button>
         </div>
+      </section>
 
-        <h3>سجل آخر أحداث الاتصال</h3>
+      <section style={sectionStyle}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
+          <div>
+            <h3 style={{ ...sectionTitle, marginBottom: 3 }}>سجل الاتصال</h3>
+            <p style={{ ...subtle, margin: 0 }}>أحدث الأحداث بشكل مبسط دون عرض رسائل النظام الداخلية.</p>
+          </div>
+          <span style={{ padding: "5px 10px", borderRadius: 20, background: "#eff6ff", color: "#1d4ed8", fontSize: 12, fontWeight: 800 }}>{events.length} حدث</span>
+        </div>
         <div style={{ display: "grid", gap: 8 }}>
           {events.slice(-15).reverse().map((entry, index) => (
-            <div key={(entry.timestamp || "event") + "-" + index} style={{ padding: 10, border: "1px solid var(--rrr-border, #ddd)", borderRadius: 8 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
-                <EventLabel event={entry} />
-                <small style={{ opacity: 0.7 }}>{entry.timestamp ? new Date(entry.timestamp).toLocaleTimeString("ar-EG") : "—"}</small>
+            <div key={(entry.timestamp || "event") + "-" + index} style={{ display: "flex", alignItems: "center", gap: 12, padding: "11px 12px", border: "1px solid #edf1f6", borderRadius: 11, background: "#fbfdff", minWidth: 0 }}>
+              <span aria-hidden="true" style={{ width: 32, height: 32, flex: "0 0 32px", display: "grid", placeItems: "center", borderRadius: 10, background: entry.type === "data" || entry.type === "connected" ? "#dcfce7" : entry.type === "port-error" ? "#fee2e2" : "#e0f2fe", color: entry.type === "port-error" ? "#b42318" : "#0369a1", fontWeight: 900 }}>
+                {entry.type === "data" || entry.type === "connected" ? "✓" : entry.type === "port-error" ? "!" : "•"}
+              </span>
+              <div style={{ flex: "1 1 auto", minWidth: 0 }}>
+                <div style={{ fontWeight: 800, fontSize: 13 }}>{eventLabelText(entry)}</div>
+                <div style={{ color: "#64748b", fontSize: 12, marginTop: 3, lineHeight: 1.6 }}>{eventDescription(entry)}</div>
               </div>
-              <small style={{ display: "block", marginTop: 4, overflowWrap: "anywhere" }}>
-                {entry.port || "—"} {entry.raw ? "· " + entry.raw : ""} {entry.message ? "· " + entry.message : ""}
-              </small>
+              <div style={{ flex: "0 0 auto", textAlign: "left", color: "#64748b", fontSize: 11, direction: "ltr" }}>
+                {entry.timestamp ? new Date(entry.timestamp).toLocaleTimeString("ar-EG") : "—"}
+                {entry.port && <div style={{ marginTop: 3, fontWeight: 750 }}>{entry.port}</div>}
+              </div>
             </div>
           ))}
-          {events.length === 0 && <p style={{ opacity: 0.7 }}>لم تُسجل أحداث بعد. اترك البرنامج مفتوحًا والميزان موصلًا ثم أعد الفحص.</p>}
+          {events.length === 0 && <div style={{ padding: 22, textAlign: "center", border: "1px dashed #cbd5e1", borderRadius: 12, color: "#64748b" }}>لا توجد أحداث مسجلة حتى الآن. اترك البرنامج مفتوحًا والميزان موصلًا ثم أعد الفحص.</div>}
         </div>
-        {report?.systemError && <p role="alert" style={{ color: "#b42318" }}>فشل فحص معلومات Windows: {report.systemError}</p>}
-        <p style={{ fontSize: 12, opacity: 0.7 }}>آخر فحص: {report?.checkedAt ? new Date(report.checkedAt).toLocaleString("ar-EG") : "—"}</p>
       </section>
+      {report?.systemError && <div role="alert" style={{ ...sectionStyle, color: "#b42318" }}>تعذر جمع بعض معلومات Windows: {report.systemError}</div>}
+      <div style={{ textAlign: "left", color: "#94a3b8", fontSize: 11 }}>آخر فحص: {report?.checkedAt ? new Date(report.checkedAt).toLocaleString("ar-EG") : "لم يتم الفحص بعد"}</div>
     </div>
   );
-}
