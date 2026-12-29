@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { formatMoney, getItemStock, type ShopSnapshot } from "@/lib/shop-data";
+import { saveHRMSDocumentPdf } from "@/lib/desktop-print";
 
 export type AuditLogEntry = {
   id: string;
@@ -278,15 +279,20 @@ export default function OperationsCenterScreen({ mode, snapshot, selectedBranchI
       <div><h2>مركز التنبيهات</h2><small>تنبيهات تشغيلية مستخرجة مباشرة من المخزون والفواتير والموارد البشرية والشيكات.</small></div>
       <strong>{alerts.length} تنبيه</strong>
     </header>
+    <div className="erp-form-actions no-print" style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "14px 0" }}>
+      {filters.map((category) => <button key={category} type="button" className={"erp-action " + (filter === category ? "primary" : "secondary")} onClick={() => setFilter(category)}>
+        {category} ({countFor(category)})
+      </button>)}
+    </div>
+    <div className="erp-toolbar no-print">
+      <button type="button" className="erp-action secondary" onClick={() => void saveHRMSDocumentPdf("reports", { selector: ".erp-report-print-area", fileName: "alerts.pdf" })}>حفظ PDF</button>
+      <button type="button" className="erp-action secondary" onClick={() => void saveHRMSDocumentPdf("reports", { selector: ".erp-report-print-area" })}>طباعة التنبيهات</button>
+    </div>
+    <div className="erp-report-print-area">
     <div className="erp-summary-grid">
       {filters.slice(1).map((category) => <article className="erp-summary" key={category}>
         <small>{category}</small><strong>{countFor(category)}</strong>
       </article>)}
-    </div>
-    <div className="erp-form-actions" style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "14px 0" }}>
-      {filters.map((category) => <button key={category} type="button" className={"erp-action " + (filter === category ? "primary" : "secondary")} onClick={() => setFilter(category)}>
-        {category} ({countFor(category)})
-      </button>)}
     </div>
     <div className="erp-table-wrap"><table className="erp-table">
       <thead><tr><th>النوع</th><th>التنبيه</th><th>التفاصيل</th><th>تاريخ الاستحقاق</th><th>القيمة</th></tr></thead>
@@ -302,5 +308,6 @@ export default function OperationsCenterScreen({ mode, snapshot, selectedBranchI
       </tbody>
     </table></div>
     <p className="erp-muted">تنبيه الصلاحية يعتمد على حقل مخصص يحتوي على تاريخ انتهاء أو صلاحية. التنبيهات تُحسب من البيانات الحالية ولا تنشئ قيودًا أو تغيّر الأرصدة.</p>
+    </div>
   </section>;
 }
