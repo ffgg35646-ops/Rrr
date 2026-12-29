@@ -1767,6 +1767,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
         const subscription = (allData[dataSystemKey]?.["module-11"] || []).find((entry) => entry.id === subscriptionId || entry.subscriptionNo === subscriptionId);
         if (!subscription) throw new Error("الاشتراك المرتبط بالحجز غير موجود.");
         if (bookingBranchId(subscription) !== bookingBranchId(row) || String(subscription.customer || "") !== String(row.customer || "")) throw new Error("الاشتراك لا يخص نفس العميل أو الفرع المحدد للحجز.");
+        if (subscription.service && row.service && String(subscription.service) !== String(row.service)) throw new Error("خدمة الاشتراك لا تطابق خدمة الحجز المحددة.");
         const consumed = Array.isArray(subscription.consumedBookingIds) ? subscription.consumedBookingIds.map(String) : [];
         if (!consumed.includes(row.id)) {
           if (Number(subscription.remainingSessions || 0) <= 0 || !["نشط","مدفوع جزئيًا"].includes(String(subscription.status || ""))) throw new Error("الاشتراك غير نشط أو لا توجد جلسات متبقية.");
