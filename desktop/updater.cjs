@@ -310,27 +310,30 @@ async function checkForWindowsUpdate(options = {}) {
   if (!ready) {
     const temporary = staged + ".download";
     try { fs.rmSync(temporary, { force: true }); } catch {}
-    const [downloadResult, checksumText] = await Promise.all([
-      requestFile(updateAsset.browser_download_url, temporary, onProgress),
-      releaseDigest ? Promise.resolve(null) : requestBuffer(checksumAsset.browser_download_url)
-    ]);
-    const expected = releaseDigest || parseChecksum(checksumText.toString("utf8"));
-    if (Number.isFinite(advertisedSize) && advertisedSize > 0 && downloadResult.downloadedBytes !== advertisedSize) {
+    try {
+      const [downloadResult, checksumText] = await Promise.all([
+        requestFile(updateAsset.browser_download_url, temporary, onProgress),
+        releaseDigest ? Promise.resolve(null) : requestBuffer(checksumAsset.browser_download_url)
+      ]);
+      const expected = releaseDigest || parseChecksum(checksumText.toString("utf8"));
+      if (Number.isFinite(advertisedSize) && advertisedSize > 0 && downloadResult.downloadedBytes !== advertisedSize) {
+        throw new Error("تم رفض التحديث: حجم الملف الذي تم تنزيله لا يطابق الحجم المنشور.");
+      }
+      if (sha256(fs.readFileSync(temporary)) !== expected) {
+        throw new Error("تم رفض التحديث: فشل التحقق من سلامة الملف (SHA-256).");
+      }
+      try { fs.rmSync(staged, { force: true }); } catch {}
+      fs.renameSync(temporary, staged);
+      fs.writeFileSync(metadataPath, JSON.stringify({
+        releaseTag: release.tag_name,
+        assetName: updateAsset.name,
+        sha256: expected,
+        downloadedAt: new Date().toISOString()
+      }, null, 2), "utf8");
+    } catch (error) {
       try { fs.rmSync(temporary, { force: true }); } catch {}
-      throw new Error("تم رفض التحديث: حجم الملف الذي تم تنزيله لا يطابق الحجم المنشور.");
+      throw error;
     }
-    if (sha256(fs.readFileSync(temporary)) !== expected) {
-      try { fs.rmSync(temporary, { force: true }); } catch {}
-      throw new Error("تم رفض التحديث: فشل التحقق من سلامة الملف (SHA-256).");
-    }
-    try { fs.rmSync(staged, { force: true }); } catch {}
-    fs.renameSync(temporary, staged);
-    fs.writeFileSync(metadataPath, JSON.stringify({
-      releaseTag: release.tag_name,
-      assetName: updateAsset.name,
-      sha256: expected,
-      downloadedAt: new Date().toISOString()
-    }, null, 2), "utf8");
   }
 
   // Keep the verified package staged silently. The normal close/quit path applies it,
