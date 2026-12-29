@@ -1167,6 +1167,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         <Field label="بحث عن عميل"><TextInput value={customerSearch} onChange={(event) => { setCustomerSearch(event.target.value); setCustomerPage(1); }} placeholder="الاسم أو الكود أو الهاتف أو البريد أو العنوان..." /></Field>
         <Field label="حالة العميل"><SelectInput value={customerStatus} onChange={(event) => { setCustomerStatus(event.target.value); setCustomerPage(1); }}><option value="all">كل العملاء</option><option value="active">النشطون</option><option value="inactive">الموقوفون</option></SelectInput></Field>
       </div>
+      <div className="erp-customer-list">
       <DataTable headers={["اسم العميل","الكود","النوع","الهاتف","البريد الإلكتروني","العنوان","بيانات إضافية","تاريخ التسجيل","الرصيد","الحالة","الإجراءات"]}>
         {visibleCustomers.map((party) => <tr key={party.id}>
           <td>{party.n}</td>
@@ -1194,6 +1195,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         </tr>)}
         {!visibleCustomers.length && <Empty />}
       </DataTable>
+      </div>
       <div className="erp-form-actions">
         <span className="erp-muted">عرض {visibleCustomers.length.toLocaleString("ar-EG")} من {filteredCustomers.length.toLocaleString("ar-EG")} {usePageText("العملاء")} — 7 سجلات كحد أقصى في الصفحة.</span>
         <Action kind="secondary" type="button" disabled={customerPage <= 1} onClick={() => setCustomerPage((page) => Math.max(1, page - 1))}>السابق</Action>
@@ -3893,7 +3895,6 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const [countDateTime, setCountDateTime] = useState(() => { const now = new Date(); return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16); });
     const [counterpartAccountCode, setCounterpartAccountCode] = useState("5201");
     const title = mode === "opening" ? "مخزون أول المدة" : mode === "set" ? "تسوية سريعة" : mode === "waste" ? "التوالف والهالك" : "جلسة الجرد";
-    const canOpen = mode !== "opening" || !snapshot.openedBranches.includes(branchId);
     const countSession = mode === "count" ? snapshot.counts.find((session) => session.branchId === branchId) : undefined;
     const countAccounts = snapshot.financeAccounts.filter((account) => account.active && !["1","2","3","4","5","11","12","21","31","41","51","52","53","54","1201"].includes(account.code));
     const startCount = () => {
@@ -3931,10 +3932,9 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
             <Field label="وصف الجرد"><TextInput value={note} onChange={(event) => setNote(event.target.value)} placeholder="مثال: جرد نهاية الشهر" /></Field>
           </>}
         </div>
-        {mode === "opening" && !canOpen && <div className="erp-message warning">تم تسجيل مخزون أول المدة لهذا الفرع بالفعل.</div>}
         {mode === "count" && !countSession && <Action onClick={startCount}>＋ بدء جلسة جرد جديدة</Action>}
         {mode === "count" && countSession && <div className="erp-message warning">جلسة جرد مفتوحة بتاريخ {countSession.date || dateText(countSession.openedAt)} الساعة {countSession.time || String(countSession.openedAt).slice(11, 16)}. الحساب المقابل: {countSession.counterpartAccountCode || "5201"}. {countSession.description || "بدون وصف"}. أدخل الكميات ثم احفظ العد قبل الاعتماد.</div>}
-        {(mode !== "count" || Boolean(countSession)) && canOpen && <>
+        {(mode !== "count" || Boolean(countSession)) && <>
           <DataTable headers={["المنتج / المتغير", "رصيد النظام", mode === "count" ? "الكمية المعدودة" : "الكمية الجديدة / التالفة", ...(mode === "count" ? ["الفرق"] : [])]}>
             {stockRows.map((row) => {
               const baseline = countSession?.baseline?.[row.key] ?? countSession?.start[row.key] ?? row.current;
