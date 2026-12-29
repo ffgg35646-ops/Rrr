@@ -19,6 +19,14 @@ on:
       - ".github/workflows/desktop-release.yml"
   push:
     branches: [main]
+    paths:
+      - "app/**"
+      - "components/**"
+      - "lib/**"
+      - "public/**"
+      - "desktop/**"
+      - "package.json"
+      - "next.config.ts"
   workflow_dispatch:
 
 permissions:
