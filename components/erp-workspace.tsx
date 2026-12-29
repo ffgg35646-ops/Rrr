@@ -3959,6 +3959,8 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
 
   function TransferScreen() {
     const [createOpen, setCreateOpen] = useState(false);
+    const [itemsOpen, setItemsOpen] = useState(false);
+    const [itemSearch, setItemSearch] = useState("");
     const [from, setFrom] = useState(selectedBranchId || activeBranches[0]?.id || "");
     const [to, setTo] = useState(activeBranches[1]?.id || "");
     const [date, setDate] = useState(today());
@@ -3967,7 +3969,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const [attachments, setAttachments] = useState<PartyAttachment[]>([]);
     const [saving, setSaving] = useState(false);
     const updateLine = (index: number, patch: Partial<(typeof lines)[number]>) => setLines((current) => current.map((line, i) => i === index ? { ...line, ...patch } : line));
-    const addLine = () => setLines((current) => [...current, { itemId: activeItems[0]?.id || "", variantId: "", quantity: "1" }]);
+    const addLine = () => setLines((current) => [...current, { itemId: "", variantId: "", quantity: "1" }]);
     const readTransferFile = (file: File) => new Promise<PartyAttachment>((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve({ name: file.name, type: file.type || "application/octet-stream", size: file.size, dataUrl: String(reader.result || "") });
@@ -4003,6 +4005,27 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       <Panel title="تحويلات بين المستودعات">
         <div className="erp-form-actions"><Action type="button" onClick={() => { setLines([{ itemId: activeItems[0]?.id || "", variantId: "", quantity: "1" }]); setAttachments([]); setNote(""); setDate(today()); setCreateOpen(true); }}>＋ إنشاء مستند تحويل</Action></div>
       </Panel>
+      {itemsOpen && <ErpModal title="أصناف التحويل" description="أضف الأصناف وحدد المتغيرات والكميات المتاحة من المستودع المصدر." onClose={() => setItemsOpen(false)} extraWide>
+        <div style={{display:"flex",gap:16,alignItems:"end",justifyContent:"space-between",flexWrap:"wrap",marginBottom:16}}>
+          <Field label="بحث عن صنف"><TextInput value={itemSearch} onChange={(event) => setItemSearch(event.target.value)} placeholder="اكتب اسم الصنف للبحث..." /></Field>
+          <Action type="button" onClick={addLine}>＋ إضافة سطر صنف</Action>
+        </div>
+        <DataTable headers={["الصنف", "المتغير / المقاس واللون", "المتاح بالمصدر", "الكمية المطلوب تحويلها", "الإجراء"]}>
+          {lines.map((line, index) => {
+            const item = activeItems.find((entry) => entry.id === line.itemId);
+            const variant = item?.variants?.find((entry) => entry.id === line.variantId);
+            const available = item ? (variant ? Number(variant.stock[from] || 0) : getItemStock(item, from)) : 0;
+            return <tr key={index}>
+              <td><SelectInput value={line.itemId} onChange={(event) => updateLine(index, { itemId: event.target.value, variantId: "" })}><option value="">اختر الصنف</option>{activeItems.filter((entry) => entry.kind !== "service" && (!itemSearch.trim() || entry.n.toLowerCase().includes(itemSearch.trim().toLowerCase()))).map((entry) => <option key={entry.id} value={entry.id}>{entry.n}</option>)}</SelectInput></td>
+              <td>{item?.variants?.length ? <SelectInput value={line.variantId} onChange={(event) => updateLine(index, { variantId: event.target.value })}><option value="">اختر المقاس واللون</option>{item.variants.filter((entry) => !entry.off).map((entry) => <option key={entry.id} value={entry.id}>{entry.color} · {entry.size}</option>)}</SelectInput> : "—"}</td>
+              <td><strong>{available}</strong></td>
+              <td><TextInput type="number" min="0.01" step="0.01" value={line.quantity} onChange={(event) => updateLine(index, { quantity: event.target.value })} /></td>
+              <td><Action type="button" kind="danger" onClick={() => setLines((current) => current.length > 1 ? current.filter((_, i) => i !== index) : [{ itemId: "", variantId: "", quantity: "1" }])}>حذف</Action></td>
+            </tr>;
+          })}
+        </DataTable>
+        <div className="erp-form-actions"><Action type="button" onClick={() => setItemsOpen(false)}>تم — الرجوع للمستند ({lines.filter((line) => line.itemId).length} صنف)</Action></div>
+      </ErpModal>}
       {createOpen && <ErpModal title="مستند تحويل مخزني بين المستودعات" description="حدد المستودع المصدر والوجهة وأصناف التحويل قبل الإرسال." onClose={() => setCreateOpen(false)} wide>
         <form className="erp-form-grid" onSubmit={save}>
           <Field label="رقم المستند"><TextInput value="يُنشأ تلقائياً عند الحفظ" readOnly /></Field>
@@ -4010,21 +4033,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           <Field label="من المستودع"><SelectInput value={from} onChange={(event) => setFrom(event.target.value)}>{activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field>
           <Field label="إلى المستودع"><SelectInput value={to} onChange={(event) => setTo(event.target.value)}><option value="">اختر المستودع المستهدف</option>{activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field>
           <div className="erp-form-wide">
-            <div className="erp-section-heading"><strong>أصناف التحويل</strong><Action type="button" onClick={addLine}>＋ إضافة صنف</Action></div>
-            <DataTable headers={["الصنف", "المتغير", "المتاح بالمصدر", "الكمية", ""]}>
-              {lines.map((line, index) => {
-                const item = activeItems.find((entry) => entry.id === line.itemId);
-                const variant = item?.variants?.find((entry) => entry.id === line.variantId);
-                const available = item ? (variant ? Number(variant.stock[from] || 0) : getItemStock(item, from)) : 0;
-                return <tr key={index}>
-                  <td><SelectInput value={line.itemId} onChange={(event) => updateLine(index, { itemId: event.target.value, variantId: "" })}><option value="">اختر الصنف</option>{activeItems.filter((entry) => entry.kind !== "service").map((entry) => <option key={entry.id} value={entry.id}>{entry.n}</option>)}</SelectInput></td>
-                  <td>{item?.variants?.length ? <SelectInput value={line.variantId} onChange={(event) => updateLine(index, { variantId: event.target.value })}><option value="">اختر المقاس واللون</option>{item.variants.filter((entry) => !entry.off).map((entry) => <option key={entry.id} value={entry.id}>{entry.color} · {entry.size}</option>)}</SelectInput> : "—"}</td>
-                  <td>{available}</td>
-                  <td><TextInput type="number" min="0.01" step="0.01" value={line.quantity} onChange={(event) => updateLine(index, { quantity: event.target.value })} /></td>
-                  <td><Action type="button" onClick={() => setLines((current) => current.length > 1 ? current.filter((_, i) => i !== index) : current)}>حذف</Action></td>
-                </tr>;
-              })}
-            </DataTable>
+            <div className="erp-section-heading"><div><strong>أصناف التحويل</strong><small className="erp-muted" style={{display:"block"}}>{lines.filter((line) => line.itemId).length} صنف مضاف</small></div><Action type="button" onClick={() => { setItemSearch(""); setItemsOpen(true); }}>فتح أصناف التحويل وإضافة الأصناف</Action></div>
           </div>
           <Field label="الوصف / ملاحظات"><TextInput value={note} onChange={(event) => setNote(event.target.value)} /></Field>
           <Field label="المرفقات"><input type="file" multiple accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt" onChange={(event) => { if (event.target.files?.length) void addAttachments(event.target.files); event.target.value = ""; }} /><small className="erp-muted">حتى 2 ميجابايت للملف و5 ميجابايت إجماليًا.</small>{attachments.map((file, index) => <div key={file.name + index}>{file.name} <button type="button" onClick={() => setAttachments((current) => current.filter((_, i) => i !== index))}>إزالة</button></div>)}</Field>
