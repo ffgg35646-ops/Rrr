@@ -3,7 +3,7 @@
 import SystemAdminScreen from "@/components/system-admin-screen";
 import ErpModal from "@/components/erp-modal";
 import { getUserFacingError } from "@/lib/user-facing-error";
-import { getPrintProfile, printDocument, printVoucherDocument, saveDocumentPdf, saveVoucherDocumentPdf, setPrintAuthToken } from "@/lib/desktop-print";
+import { getPrintProfile, printDocument, printVoucherDocument, saveDocumentPdf, saveHRMSDocumentPdf, saveVoucherDocumentPdf, setPrintAuthToken } from "@/lib/desktop-print";
 import InvoicePrintDocument, { getDefaultInvoicePrintTemplateId } from "@/components/invoice-print-document";
 import { parseScaleBarcode } from "@/lib/barcode";
 import CommerceOperationsScreen from "@/components/clothing-commerce-screen";
@@ -5855,7 +5855,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       link.remove();
       URL.revokeObjectURL(url);
     };
-    return <>
+    return <div className="erp-report-print-area">
       <Panel title="مركز التقارير" hint="تحليل المبيعات والمشتريات والمرتجعات والربحية">
         <div className="erp-form-grid">
           <Field label="القسم"><SelectInput value={kind} onChange={(e) => setKind(e.target.value)}><option>المبيعات</option><option>المشتريات</option></SelectInput></Field>
@@ -5872,15 +5872,15 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       </Panel>
       <div className="erp-toolbar no-print">
         <Action type="button" onClick={exportReportExcel}>تصدير Excel (CSV)</Action>
-        <Action type="button" kind="secondary" onClick={() => void saveDocumentPdf()}>حفظ PDF</Action>
-        <Action type="button" kind="secondary" onClick={() => void saveDocumentPdf()}>طباعة التقرير</Action>
+        <Action type="button" kind="secondary" onClick={() => void saveHRMSDocumentPdf("reports", { selector: ".erp-report-print-area", fileName: "report.pdf" })}>حفظ PDF</Action>
+        <Action type="button" kind="secondary" onClick={() => void saveHRMSDocumentPdf("reports", { selector: ".erp-report-print-area" })}>طباعة التقرير</Action>
       </div>
       {view !== "مقارنة فترتين" && view !== "ذروة الساعة واليوم" && <SummaryCards items={summaries} />}
       {summaryOnly ? null : <Panel title={view === "التقرير الكامل" ? mode === "تفصيلي" ? "تفاصيل الفواتير والبنود" : "التجميع حسب " + groupBy : view}>
         <DataTable headers={headers}>{rows.length ? rows : <Empty>لا توجد بيانات في الفترة المحددة.</Empty>}</DataTable>
       </Panel>}
       {view === "مقارنة فترتين" && <div className="erp-muted">الفترة السابقة: {previousRange ? previousRange.from + " إلى " + previousRange.to : "حدد فترة بداية ونهاية صحيحتين أولًا."}</div>}
-    </>;
+    </div>;
   }
 
   function QueryScreen() {
