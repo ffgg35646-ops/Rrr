@@ -5610,7 +5610,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         <div className="erp-report-print-area">
         <div className="erp-toolbar no-print"><Action type="button" kind="secondary" onClick={() => void saveHRMSDocumentPdf("reports", { selector: ".erp-report-print-area" })}>طباعة / PDF</Action></div>
         <Panel title="تقارير المشتريات" hint="تقارير فواتير المشتريات والمرتجعات ومدفوعات الموردين">
-          <div className="query-report-grid">
+          <div className="query-report-grid no-print">
             <button type="button" className="query-report-card" onClick={() => setPurchaseMode("summary")}><strong>تقرير المشتريات الملخص</strong><small>إجمالي المشتريات والمرتجعات وصافي الحركة</small></button>
             <button type="button" className="query-report-card" onClick={() => setPurchaseMode("detailed")}><strong>تقرير المشتريات التفصيلي</strong><small>كل فاتورة شراء وتاريخها والمورد والإجمالي</small></button>
           </div>
