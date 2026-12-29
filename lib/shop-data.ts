@@ -1894,7 +1894,11 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!cashier) throw new Error("اسم الكاشير مطلوب.");
       if (!state.branches.some((branch) => branch.id === branchId && !branch.off)) throw new Error("اختر فرعًا نشطًا.");
       if (!Number.isFinite(openingCash) || openingCash < 0) throw new Error("عهدة بداية الوردية غير صحيحة.");
-      const cashierUser = state.users.find((user) => user.user === cashier || user.n === cashier);
+      const normalizedCashierInput = cashier.trim().toLocaleLowerCase();
+      const cashierUser = state.users.find((user) =>
+        String(user.user || "").trim().toLocaleLowerCase() === normalizedCashierInput ||
+        String(user.n || "").trim().toLocaleLowerCase() === normalizedCashierInput
+      );
       const cashierAliases = new Set([cashier, cashierUser?.user || "", cashierUser?.n || ""].filter(Boolean));
       if (state.cashierShifts.some((shift) => cashierAliases.has(shift.cashier) && shift.branchId === branchId && shift.status === "مفتوحة")) throw new Error("لدى هذا الكاشير وردية مفتوحة بالفعل في الفرع.");
       const shiftId = String(payload.shiftId || operation.id);
@@ -1961,17 +1965,15 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       // username text alone when a stable user ID is available.
       const normalizedCashierName = cashier.trim().toLocaleLowerCase();
       const cashierUsername = String(cashierUser?.user || "").trim();
+      const matchingExistingSeller = state.sellers.find((seller) =>
+        (cashierUsername && seller.user.trim().toLocaleLowerCase() === cashierUsername.toLocaleLowerCase() && seller.branchId === branchId) ||
+        (seller.n.trim().toLocaleLowerCase() === normalizedCashierName && seller.branchId === branchId)
+      );
       let cashierEmployee = cashierUser?.id
         ? state.hrms.employees.find((employee) => employee.userId === cashierUser.id)
         : undefined;
-      if (!cashierEmployee && cashierUsername) {
-        const linkedSeller = state.sellers.find((seller) =>
-          seller.user.trim().toLocaleLowerCase() === cashierUsername.toLocaleLowerCase() &&
-          seller.branchId === branchId && seller.employeeId
-        );
-        cashierEmployee = linkedSeller
-          ? state.hrms.employees.find((employee) => employee.id === linkedSeller.employeeId)
-          : undefined;
+      if (!cashierEmployee && matchingExistingSeller?.employeeId) {
+        cashierEmployee = state.hrms.employees.find((employee) => employee.id === matchingExistingSeller.employeeId);
       }
       if (!cashierEmployee) {
         cashierEmployee = state.hrms.employees.find((employee) =>
@@ -2005,13 +2007,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (!cashierEmployee.branchId) cashierEmployee.branchId = branchId;
         if (!cashierEmployee.userId && cashierUser?.id) cashierEmployee.userId = cashierUser.id;
       }
-      let cashierSeller = state.sellers.find((seller) => seller.employeeId === cashierEmployee!.id);
-      if (!cashierSeller && cashierUsername) {
-        cashierSeller = state.sellers.find((seller) =>
-          seller.user.trim().toLocaleLowerCase() === cashierUsername.toLocaleLowerCase() &&
-          seller.branchId === branchId
-        );
-      }
+      let cashierSeller = state.sellers.find((seller) => seller.employeeId === cashierEmployee!.id) || matchingExistingSeller;
       if (!cashierSeller) {
         const sellerId = "cashier-seller:" + cashierEmployee.id;
         cashierSeller = {
