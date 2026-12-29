@@ -94,20 +94,6 @@ function Field({ label, value }: { label: string; value: unknown }) {
   );
 }
 
-function EventLabel({ event }: { event: ScaleEvent }) {
-  const labels: Record<string, string> = {
-    scan: "فحص المنافذ",
-    "port-open": "تم فتح منفذ COM",
-    "raw-data": "وصلت بيانات خام",
-    connected: "تم التعرف على قراءة وزن",
-    data: "قراءة وزن",
-    "port-closed": "تم إغلاق المنفذ بعد الفحص",
-    "port-error": "تعذر فتح المنفذ",
-    disconnected: "توقف وصول قراءات الوزن"
-  };
-  return <strong>{labels[event.type || ""] || event.type || "حدث غير معروف"}</strong>;
-}
-
 export default function ScaleDiagnosticsScreen() {
   const [report, setReport] = useState<Diagnostics | null>(null);
   const [event, setEvent] = useState<ScaleEvent>({ type: "disconnected" });
