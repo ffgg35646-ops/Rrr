@@ -1565,19 +1565,23 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const currentUnit = selectedUnitId === "base" ? undefined : currentItem?.units?.find((unit) => unit.id === selectedUnitId);
     const currentUnitFactor = Number(currentUnit?.conversionFactor || 1);
     const currentUnitPrice = currentUnit?.price ?? Number(currentVariant?.price ?? currentItem?.price ?? 0) * currentUnitFactor;
+    const quoteBarcodeMatches = quoteItems.flatMap((item) => [
+      ...(item.bar ? [{ key: item.id + "::base", barcode: String(item.bar), label: item.code + " · " + item.n, itemId: item.id, variantId: "", unitId: "base" }] : []),
+      ...(item.variants || []).filter((variant) => !variant.off && variant.bar).map((variant) => ({ key: item.id + "::variant::" + variant.id, barcode: String(variant.bar), label: item.code + " · " + item.n + " · " + [variant.color, variant.size, variant.model].filter(Boolean).join(" · "), itemId: item.id, variantId: variant.id, unitId: "base" })),
+      ...(item.units || []).filter((unit) => unit.barcode).map((unit) => ({ key: item.id + "::unit::" + unit.id, barcode: String(unit.barcode), label: item.code + " · " + item.n + " · " + unit.name, itemId: item.id, variantId: "", unitId: unit.id }))
+    ]);
+    const matchingQuoteBarcodes = quoteBarcodeInput.trim()
+      ? quoteBarcodeMatches.filter((entry) => entry.barcode.startsWith(quoteBarcodeInput.trim())).slice(0, 8)
+      : [];
+    const chooseQuoteBarcode = (match: (typeof quoteBarcodeMatches)[number]) => {
+      setItemId(match.itemId); setVariantId(match.variantId); setSelectedUnitId(match.unitId); setPrice(""); setQuoteBarcodeInput("");
+    };
     const scanQuoteBarcode = () => {
       const code = quoteBarcodeInput.trim();
-      if (!code) return;
-      const unitMatch = quoteItems.flatMap((item) => (item.units || []).map((unit) => ({ item, unit }))).find((entry) => entry.unit.barcode === code);
-      const variantMatch = quoteItems.flatMap((item) => (item.variants || []).map((variant) => ({ item, variant }))).find((entry) => entry.variant.bar === code);
-      const baseMatch = quoteItems.find((item) => item.bar === code);
-      if (unitMatch) {
-        setItemId(unitMatch.item.id); setVariantId(""); setSelectedUnitId(unitMatch.unit.id); setPrice(""); setQuoteBarcodeInput("");
-      } else if (variantMatch) {
-        setItemId(variantMatch.item.id); setVariantId(variantMatch.variant.id); setSelectedUnitId("base"); setPrice(""); setQuoteBarcodeInput("");
-      } else if (baseMatch) {
-        setItemId(baseMatch.id); setVariantId(""); setSelectedUnitId("base"); setPrice(""); setQuoteBarcodeInput("");
-      } else feedback("الباركود غير مسجل ضمن المنتجات أو وحداتها.", "error");
+      if (!code) return feedback("اكتب رقم الباركود أولًا.", "error");
+      const match = quoteBarcodeMatches.find((entry) => entry.barcode === code);
+      if (match) chooseQuoteBarcode(match);
+      else feedback("الباركود غير مسجل ضمن المنتجات أو وحداتها.", "error");
     };
     const gross = Math.round(sum(cart.map((line) => Number(line.q) * Number(line.p))) * 100) / 100;
     const lineDiscountAmount = (line: InvoiceLine) => {
@@ -1977,7 +1981,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       <div className="quote-items-section">
         <div className="quote-section-heading"><b>بنود عرض السعر</b><span>{cart.length} بند</span></div>
         <div className="quote-add-line quote-add-line--extended">
-          <label className="quote-field"><span>مسح باركود المنتج أو الوحدة</span><div className="quote-number-wrap"><input inputMode="numeric" value={quoteBarcodeInput} placeholder="امسح الباركود ثم Enter" onChange={(event)=>setQuoteBarcodeInput(event.target.value.replace(/[^0-9]/g,""))} onKeyDown={(event)=>{if(event.key==="Enter"){event.preventDefault();scanQuoteBarcode();}}}/><button type="button" className="quote-btn quote-btn--light" onClick={scanQuoteBarcode}>اختيار</button></div></label>
+          <label className="quote-field"><span>مسح باركود المنتج أو الوحدة</span><div className="quote-number-wrap"><input inputMode="numeric" autoComplete="off" value={quoteBarcodeInput} placeholder="اكتب أول أرقام الباركود أو امسحه" onChange={(event)=>setQuoteBarcodeInput(event.target.value.replace(/[^0-9]/g,""))} onKeyDown={(event)=>{if(event.key==="Enter"){event.preventDefault();scanQuoteBarcode();}}}/><button type="button" className="quote-btn quote-btn--light" onClick={scanQuoteBarcode}>اختيار</button></div>{matchingQuoteBarcodes.length > 0 && <div role="listbox" aria-label="نتائج الباركود" style={{display:"flex",flexDirection:"column",gap:4,marginTop:5,maxHeight:220,overflowY:"auto",border:"1px solid #dbe5eb",borderRadius:8,background:"#fff",padding:4}}>{matchingQuoteBarcodes.map((match) => <button key={match.key} type="button" role="option" onClick={() => chooseQuoteBarcode(match)} style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,width:"100%",padding:"8px 10px",border:0,borderRadius:6,background:"#fff",color:"#243746",textAlign:"right",cursor:"pointer"}}><strong>{match.label}</strong><small style={{color:"#64748b",direction:"ltr",whiteSpace:"nowrap"}}>{match.barcode}</small></button>)}</div>}</label>
           <label className="quote-field"><span>المنتج</span><select value={itemId} onChange={(event) => { setItemId(event.target.value); setVariantId(""); setSelectedUnitId("base"); setPrice(""); }}>
             <option value="">اختر منتجًا مسجلًا</option>{quoteItems.map((item) => <option key={item.id} value={item.id}>{item.code} · {item.n}</option>)}
           </select></label>
