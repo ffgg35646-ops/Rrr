@@ -289,6 +289,7 @@ export default function OperationsCenterScreen({ mode, snapshot, selectedBranchI
       <button type="button" className="erp-action secondary" onClick={() => void saveHRMSDocumentPdf("reports", { selector: ".erp-report-print-area" })}>طباعة التنبيهات</button>
     </div>
     <div className="erp-report-print-area">
+    <h2>مركز التنبيهات</h2>
     <div className="erp-summary-grid">
       {filters.slice(1).map((category) => <article className="erp-summary" key={category}>
         <small>{category}</small><strong>{countFor(category)}</strong>
