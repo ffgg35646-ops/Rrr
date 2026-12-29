@@ -47,5 +47,6 @@ test("Windows releases are built only for main-branch changes that affect the Wi
   for (const path of ["app/**", "components/**", "lib/**", "public/**", "desktop/**", "package.json", "next.config.ts"]) {
     assert.ok(pushBlock[1].includes('"' + path + '"'), "missing Windows build path filter: " + path);
   }
-  assert.doesNotMatch(pushBlock[1], /tests\\/\\*\\*|\\.github\\/workflows/);
+  assert.equal(pushBlock[1].includes('"tests/**"'), false);
+  assert.equal(pushBlock[1].includes('".github/workflows/desktop-release.yml"'), false);
 });
