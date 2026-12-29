@@ -129,6 +129,7 @@ export type CapitalMovement = { id: string; date: string; kind: "إضافة" | "
 export type CashierShift = {
   id: string; code?: string; cashier: string; branchId: string; openingCash: number; openedAt: string;
   status: "مفتوحة" | "مغلقة"; closedAt?: string; closingCash?: number;
+  cashierEmployeeId?: string; cashierSellerId?: string;
   expectedCash?: number; variance?: number; notes?: string;
   deviceId?: string; deviceName?: string; deviceMode?: "custody" | "drawer"; posTreasuryId?: string; posTreasuryName?: string;
   openingTreasuryId?: string; openingTreasuryName?: string;
@@ -1955,9 +1956,76 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       } else if (deviceId || posTreasuryId) {
         throw new Error("لا يوجد جهاز نقاط بيع نشط مطابق للإعدادات.");
       }
+      // A cashier is also available as a seller after their first shift registration.
+      // Keep one employee identity and link the seller record to it; never match by
+      // username text alone when a stable user ID is available.
+      const normalizedCashierName = cashier.trim().toLocaleLowerCase();
+      let cashierEmployee = cashierUser?.id
+        ? state.hrms.employees.find((employee) => employee.userId === cashierUser.id)
+        : undefined;
+      if (!cashierEmployee) {
+        cashierEmployee = state.hrms.employees.find((employee) =>
+          String(employee.name || "").trim().toLocaleLowerCase() === normalizedCashierName &&
+          String(employee.branchId || "") === branchId
+        );
+      }
+      if (cashierEmployee?.status === "موقوف") {
+        throw new Error("الموظف المرتبط بهذا الكاشير موقوف؛ راجع ملف الموظف قبل فتح الوردية.");
+      }
+      if (!cashierEmployee) {
+        const employeeId = "cashier-employee:" + (cashierUser?.id || shiftId);
+        const employeeCode = "EMP-CASH-" + shiftId.slice(-8).toUpperCase();
+        cashierEmployee = {
+          id: employeeId,
+          code: employeeCode,
+          name: cashierUser?.n || cashier,
+          jobTitle: "كاشير",
+          branchId,
+          status: "نشط",
+          basicSalary: 0,
+          isSeller: true,
+          commissionRate: 0,
+          commissionToPayroll: false,
+          ...(cashierUser?.id ? { userId: cashierUser.id } : {})
+        };
+        state.hrms.employees.push(cashierEmployee);
+      } else {
+        cashierEmployee.isSeller = true;
+        if (!cashierEmployee.jobTitle) cashierEmployee.jobTitle = "كاشير";
+        if (!cashierEmployee.branchId) cashierEmployee.branchId = branchId;
+        if (!cashierEmployee.userId && cashierUser?.id) cashierEmployee.userId = cashierUser.id;
+      }
+      const cashierUsername = String(cashierUser?.user || "").trim();
+      let cashierSeller = state.sellers.find((seller) => seller.employeeId === cashierEmployee!.id);
+      if (!cashierSeller && cashierUsername) {
+        cashierSeller = state.sellers.find((seller) =>
+          seller.user.trim().toLocaleLowerCase() === cashierUsername.toLocaleLowerCase() &&
+          seller.branchId === branchId
+        );
+      }
+      if (!cashierSeller) {
+        const sellerId = "cashier-seller:" + cashierEmployee.id;
+        cashierSeller = {
+          id: sellerId,
+          n: String(cashierEmployee.name || cashier),
+          code: "SELL-CASH-" + shiftId.slice(-8).toUpperCase(),
+          branchId: String(cashierEmployee.branchId || branchId),
+          user: cashierUsername,
+          employeeId: cashierEmployee.id,
+          payrollToEmployee: Boolean(cashierEmployee.commissionToPayroll),
+          rate: Math.max(0, Math.min(100, Number(cashierEmployee.commissionRate || 0)))
+        };
+        state.sellers.push(cashierSeller);
+      } else {
+        cashierSeller.employeeId = cashierEmployee.id;
+        cashierSeller.n = String(cashierEmployee.name || cashier);
+        if (!cashierSeller.user && cashierUsername) cashierSeller.user = cashierUsername;
+      }
       state.cashierShifts.unshift({
         id: shiftId, code: String(payload.code || "POS-" + String(state.cashierShifts.length + 1).padStart(6, "0")),
         cashier, branchId, openingCash, openedAt: opDate, status: "مفتوحة",
+        cashierEmployeeId: cashierEmployee.id,
+        cashierSellerId: cashierSeller.id,
         ...(deviceId ? { deviceId, deviceName, deviceMode, posTreasuryId, posTreasuryName, openingTreasuryId: String(payload.openingTreasuryId || ""), openingTreasuryName } : {})
       });
       break;
