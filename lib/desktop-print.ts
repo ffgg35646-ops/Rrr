@@ -342,7 +342,7 @@ export async function saveHRMSDocumentPdf(target: HRMSPrintTarget, options: { fi
       body * { visibility:hidden !important; }
       ${selector}, ${selector} * { visibility:visible !important; }
       ${selector} { display:block !important; position:absolute !important; inset:0 auto auto 0 !important; z-index:2147483647 !important; box-sizing:border-box !important; width:100% !important; max-width:none !important; min-height:0 !important; margin:0 !important; padding:10mm !important; overflow:visible !important; border:0 !important; border-radius:0 !important; box-shadow:none !important; background:#fff !important; color:#111 !important; direction:rtl !important; print-color-adjust:exact !important; -webkit-print-color-adjust:exact !important; }
-      ${selector} .erp-modal-heading > button, ${selector} .erp-actions, ${selector} .erp-form-actions, ${selector} .hrms-print-exclude { display:none !important; }
+      ${selector} .no-print, ${selector} .erp-modal-heading > button, ${selector} .erp-actions, ${selector} .erp-form-actions, ${selector} .hrms-print-exclude { display:none !important; }
       ${selector} .erp-table-wrap { overflow:visible !important; }
       ${selector} .erp-table { width:100% !important; min-width:0 !important; border-collapse:collapse !important; }
       ${selector} .erp-table th, ${selector} .erp-table td { color:#111 !important; background:#fff !important; border:1px solid #ddd !important; white-space:normal !important; }

@@ -3,7 +3,7 @@
 import SystemAdminScreen from "@/components/system-admin-screen";
 import ErpModal from "@/components/erp-modal";
 import { getUserFacingError } from "@/lib/user-facing-error";
-import { getPrintProfile, printDocument, printVoucherDocument, saveDocumentPdf, saveVoucherDocumentPdf, setPrintAuthToken } from "@/lib/desktop-print";
+import { getPrintProfile, printDocument, printVoucherDocument, saveDocumentPdf, saveHRMSDocumentPdf, saveVoucherDocumentPdf, setPrintAuthToken } from "@/lib/desktop-print";
 import InvoicePrintDocument, { getDefaultInvoicePrintTemplateId } from "@/components/invoice-print-document";
 import { parseScaleBarcode } from "@/lib/barcode";
 import CommerceOperationsScreen from "@/components/clothing-commerce-screen";
@@ -5430,9 +5430,10 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           {report==="account_ledger" && <Field label="الحساب"><SelectInput value={accountCode} onChange={(e)=>setAccountCode(e.target.value)}><option value="">اختر الحساب</option>{(snapshot.financeAccounts||[]).filter((account)=>account.active).map((account)=><option key={account.code} value={account.code}>{account.code} — {account.name}</option>)}</SelectInput></Field>}
           {report === "client_ledger" && <><Field label="الموظف المسؤول"><SelectInput value={responsibleUserId} onChange={e=>{setResponsibleUserId(e.target.value);setPartyId("");}}><option value="">كل الموظفين</option>{snapshot.users.filter(user=>!user.off).map(user=><option key={user.id} value={user.id}>{user.n}</option>)}</SelectInput></Field><label className="erp-field" style={{display:"flex",alignItems:"center",gap:8}}><input type="checkbox" checked={showAllAccounts} onChange={e=>{setShowAllAccounts(e.target.checked);setPartyId("");}}/> إظهار الحسابات ذات الرصيد الصفري</label></>}
           {report === "inventory_detailed" || report === "inventory_summary" ? <Field label="طريقة العرض"><SelectInput value={mode} onChange={(e)=>setMode(e.target.value)}><option>تفصيلي</option><option>ملخص</option></SelectInput></Field> : null}
-          <div className="erp-form-actions"><Action kind="secondary" onClick={()=>void saveDocumentPdf()}>طباعة</Action><Action kind="secondary" onClick={()=>setTemplateOpen(true)}>PDF</Action><Action onClick={applyExport}>Excel</Action></div>
+          <div className="erp-form-actions no-print"><Action kind="secondary" onClick={()=>void saveHRMSDocumentPdf("reports", { selector: ".erp-report-print-area" })}>طباعة</Action><Action kind="secondary" onClick={()=>setTemplateOpen(true)}>PDF</Action><Action onClick={applyExport}>Excel</Action></div>
         </div>
       </Panel>
+      <div className="erp-report-print-area">
       <div className="erp-page-title"><div><span>{title}</span><h2>{title}</h2></div><small>{hrReport ? "البيانات من سجلات الموارد البشرية المحفوظة" : (isStatement ? "لقطة من الأرصدة الحالية" : "الفترة: "+from+" إلى "+to)}</small></div>
       {summary.length > 0 && <SummaryCards items={summary} />}
       <Panel title={title}>
@@ -5443,9 +5444,10 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         {report === "hr_leave_balances" && <p className="erp-muted">يُحسب المتبقي من الاستحقاق السنوي المسجل لكل موظف بعد خصم الإجازات المعتمدة التي تحمل خيار «خصم من الرصيد السنوي». الطلبات المعلقة والإجازات غير المخصومة تظهر منفصلة ولا تُخصم من الرصيد.</p>}{report.startsWith("hr_advances") && <p className="erp-muted">المتبقي محسوب من قيمة السلفة ناقص المبالغ المسددة المسجلة؛ بيانات السداد الفعلية تُحدّث من شاشة السلف والقروض.</p>}
         <DataTable headers={headers}>{rows || <Empty>لا توجد بيانات مطابقة.</Empty>}</DataTable>
       </Panel>
+      </div>
       {templateOpen && <div className="erp-modal-backdrop"><div className="erp-modal"><h3>اختر قالب المستند</h3><Field label="القالب"><SelectInput value={template} onChange={(e)=>setTemplate(e.target.value)}><option>قالب عام عربي</option></SelectInput></Field><div className="erp-form-actions"><Action kind="secondary" onClick={()=>setTemplateOpen(false)}>إلغاء</Action><Action onClick={()=>{
             setTemplateOpen(false);
-            window.setTimeout(() => { void saveDocumentPdf(); }, 100);
+            window.setTimeout(() => { void saveHRMSDocumentPdf("reports", { selector: ".erp-report-print-area", fileName: "report.pdf" }); }, 100);
           }}>موافق · حفظ PDF</Action></div></div></div>}
     </>;
   }
@@ -5605,14 +5607,17 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         : [["عدد الفواتير", sales.length], ["إجمالي المبيعات", fmt(salesTotal)], ["إجمالي المرتجعات", fmt(returnTotal)], ["صافي المبيعات", fmt(netSales)]];
     return <>
       {view === "purchases_hub" ? (
+        <div className="erp-report-print-area">
+        <div className="erp-toolbar no-print"><Action type="button" kind="secondary" onClick={() => void saveHRMSDocumentPdf("reports", { selector: ".erp-report-print-area" })}>طباعة / PDF</Action></div>
         <Panel title="تقارير المشتريات" hint="تقارير فواتير المشتريات والمرتجعات ومدفوعات الموردين">
-          <div className="query-report-grid">
+          <div className="query-report-grid no-print">
             <button type="button" className="query-report-card" onClick={() => setPurchaseMode("summary")}><strong>تقرير المشتريات الملخص</strong><small>إجمالي المشتريات والمرتجعات وصافي الحركة</small></button>
             <button type="button" className="query-report-card" onClick={() => setPurchaseMode("detailed")}><strong>تقرير المشتريات التفصيلي</strong><small>كل فاتورة شراء وتاريخها والمورد والإجمالي</small></button>
           </div>
           <SummaryCards items={[[ "عدد فواتير الشراء", snapshot.docs.filter((doc) => doc.name === "المشتريات").length ], ["إجمالي المشتريات", fmt(sumBy(snapshot.docs.filter((doc) => doc.name === "المشتريات").map(amount)))], ["مرتجعات الشراء", fmt(sumBy(snapshot.docs.filter((doc) => doc.name === "مرتجع مشتريات").map(amount)))]]} />
           {purchaseMode === "detailed" && <DataTable headers={["رقم الفاتورة","التاريخ","المورد","الفرع","الإجمالي"]}>{snapshot.docs.filter((doc) => doc.name === "المشتريات").map((doc) => <tr key={doc.id}><td>{doc.code || doc.id}</td><td>{dateText(doc.date)}</td><td>{partyName(doc.partyId)}</td><td>{branchName(doc.branchId)}</td><td>{fmt(doc.total)}</td></tr>)}</DataTable>}
         </Panel>
+        </div>
       ) : <>
         <Panel title="تقارير المبيعات" hint="تقارير المبيعات ومدفوعات العملاء وربحية الفواتير — بيانات فعلية من سجلات REE">
           <div className="erp-form-grid">
@@ -5631,7 +5636,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           <div className="erp-form-actions">
             <Action type="button" onClick={applyFilters}>عرض التقرير</Action>
             <Action type="button" kind="secondary" onClick={exportCSV}>Excel / CSV</Action>
-            <Action type="button" kind="secondary" onClick={() => void saveDocumentPdf()}>PDF / طباعة</Action>
+            <Action type="button" kind="secondary" onClick={() => void saveHRMSDocumentPdf("reports", { selector: ".erp-report-print-area" })}>PDF / طباعة</Action>
             <Action type="button" kind="secondary" onClick={() => { setFrom(""); setTo(""); setBranch("all"); setCustomer("all"); setPayment("all"); setTreasury("all"); setShift("all"); setDevice("all"); setCashier("all"); setSearch(""); setApplied({from:"",to:"",branch:"all",customer:"all",payment:"all",treasury:"all",shift:"all",device:"all",cashier:"all"}); }}>مسح الفلاتر</Action>
           </div>
         </Panel>
@@ -5639,6 +5644,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           {selectedMeta && <b>{reportButtons}</b>}
           {["sales_invoices_summary","sales_invoices_detailed","partner_payments_summary","partner_payments_detailed","gross_profit_summary","gross_profit_detailed"].map((key) => <button key={key} type="button" onClick={() => setView(key)}>{selectedMeta && key === view ? "● " : ""}{({sales_invoices_summary:"المبيعات ملخص",sales_invoices_detailed:"المبيعات تفصيلي",partner_payments_summary:"المدفوعات ملخص",partner_payments_detailed:"المدفوعات تفصيلي",gross_profit_summary:"الأرباح ملخص",gross_profit_detailed:"الأرباح تفصيلي"} as Record<string,string>)[key]}</button>)}
         </div>
+        <div className="erp-report-print-area">
         <SummaryCards items={summaryCards} />
         <Panel title={selectedMeta?.label || "التقرير"} hint={"الفترة: " + (applied.from || "كل التواريخ") + " — " + (applied.to || "اليوم")}>
           <div className="erp-toolbar no-print">
@@ -5671,6 +5677,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
             </DataTable>
           )}
         </Panel>
+        </div>
       </>}
     </>;
   }
@@ -5872,14 +5879,17 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       </Panel>
       <div className="erp-toolbar no-print">
         <Action type="button" onClick={exportReportExcel}>تصدير Excel (CSV)</Action>
-        <Action type="button" kind="secondary" onClick={() => void saveDocumentPdf()}>حفظ PDF</Action>
-        <Action type="button" kind="secondary" onClick={() => void saveDocumentPdf()}>طباعة التقرير</Action>
+        <Action type="button" kind="secondary" onClick={() => void saveHRMSDocumentPdf("reports", { selector: ".erp-report-print-area", fileName: "report.pdf" })}>حفظ PDF</Action>
+        <Action type="button" kind="secondary" onClick={() => void saveHRMSDocumentPdf("reports", { selector: ".erp-report-print-area" })}>طباعة التقرير</Action>
       </div>
+      <div className="erp-report-print-area">
+      <h2>تقرير {kind} · {view}</h2>
       {view !== "مقارنة فترتين" && view !== "ذروة الساعة واليوم" && <SummaryCards items={summaries} />}
       {summaryOnly ? null : <Panel title={view === "التقرير الكامل" ? mode === "تفصيلي" ? "تفاصيل الفواتير والبنود" : "التجميع حسب " + groupBy : view}>
         <DataTable headers={headers}>{rows.length ? rows : <Empty>لا توجد بيانات في الفترة المحددة.</Empty>}</DataTable>
       </Panel>}
       {view === "مقارنة فترتين" && <div className="erp-muted">الفترة السابقة: {previousRange ? previousRange.from + " إلى " + previousRange.to : "حدد فترة بداية ونهاية صحيحتين أولًا."}</div>}
+      </div>
     </>;
   }
 
@@ -6926,6 +6936,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
               <p className="erp-muted">الأقسام التي تحتاج بيانات غير موجودة في هيكل المتجر الحالي لم تُملأ بأرقام افتراضية: {unavailable.join("، ")}.</p>
             </Panel>
           </> : <>
+            <div className="erp-report-print-area">
             <Panel title={activeReport?.title || "التقرير التحليلي"} hint={activeReport?.description || activeCategory.description}>
               <div className="query-analytics-top">
                 <div className="query-display-modes no-print">
@@ -6959,7 +6970,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
                     if (filterFrom && filterTo && filterFrom > filterTo) return feedback("تاريخ البداية يجب أن يكون قبل تاريخ النهاية.", "error");
                     setAppliedFilters({ from: filterFrom, to: filterTo, branch: filterBranch });
                   }}>تشغيل</Action>
-                  <Action type="button" kind="secondary" onClick={() => void saveDocumentPdf()}>طباعة / PDF</Action>
+                  <Action type="button" kind="secondary" onClick={() => void saveHRMSDocumentPdf("reports", { selector: ".erp-report-print-area" })}>طباعة / PDF</Action>
                   <Action type="button" kind="secondary" onClick={exportCsv}>Excel / CSV</Action>
                   <Action type="button" kind="secondary" onClick={shareReport}>مشاركة</Action>
                 </div>
@@ -6987,6 +6998,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
               <button type="button" onClick={() => openReport("inv_valuation")}>تقييم المخزون</button>
               <button type="button" onClick={() => openReport("invoices_profit")}>ربح الفواتير</button>
               <button type="button" onClick={() => openReport("items_catalog")}>قائمة المنتجات</button>
+            </div>
             </div>
           </>}
         </section>
@@ -7111,8 +7123,15 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           <Field label="إلى تاريخ"><TextInput type="date" value={to} onChange={(e) => setTo(e.target.value)} /></Field>
         </div>
       </Panel>
+      <div className="erp-toolbar no-print">
+        <Action type="button" kind="secondary" onClick={() => void saveHRMSDocumentPdf("reports", { selector: ".erp-report-print-area", fileName: "report.pdf" })}>حفظ PDF</Action>
+        <Action type="button" kind="secondary" onClick={() => void saveHRMSDocumentPdf("reports", { selector: ".erp-report-print-area" })}>طباعة التقرير</Action>
+      </div>
+      <div className="erp-report-print-area">
+      <h2>تقارير المخزون · {reportType}</h2>
       <SummaryCards items={summary} />
       {!summaryOnly && <Panel title={reportType}><DataTable headers={displayHeaders}>{groupedRows.length ? groupedRows : <Empty>لا توجد حركات مطابقة.</Empty>}</DataTable></Panel>}
+      </div>
     </>;
   }
 
@@ -7260,8 +7279,15 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           <Field label="إلى تاريخ"><TextInput type="date" value={to} onChange={(e) => setTo(e.target.value)} /></Field>
         </div>
       </Panel>
+      <div className="erp-toolbar no-print">
+        <Action type="button" kind="secondary" onClick={() => void saveHRMSDocumentPdf("reports", { selector: ".erp-report-print-area", fileName: "report.pdf" })}>حفظ PDF</Action>
+        <Action type="button" kind="secondary" onClick={() => void saveHRMSDocumentPdf("reports", { selector: ".erp-report-print-area" })}>طباعة التقرير</Action>
+      </div>
+      <div className="erp-report-print-area">
+      <h2>تقارير الحسابات · {reportType}</h2>
       <SummaryCards items={summary} />
       {!summaryOnly && <Panel title={reportType}><DataTable headers={headers}>{rows.length ? rows : <Empty>لا توجد بيانات مطابقة.</Empty>}</DataTable></Panel>}
+      </div>
     </>;
   }
 
@@ -7277,10 +7303,16 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const assetsTotal = sum(assets.map((x) => x[1]));
     const debtsTotal = sum(debts.map((x) => x[1]));
     return <>
+      <div className="erp-toolbar no-print">
+        <Action type="button" kind="secondary" onClick={() => void saveHRMSDocumentPdf("reports", { selector: ".erp-report-print-area", fileName: "report.pdf" })}>حفظ PDF</Action>
+        <Action type="button" kind="secondary" onClick={() => void saveHRMSDocumentPdf("reports", { selector: ".erp-report-print-area" })}>طباعة التقرير</Action>
+      </div>
+      <div className="erp-report-print-area">
       <SummaryCards items={[["إجمالي الأصول", formatMoney(assetsTotal)], ["إجمالي الخصوم", formatMoney(debtsTotal)], ["صافي المركز المالي", formatMoney(assetsTotal - debtsTotal)]]} />
       <div className="erp-two-col">
         <Panel title="الأصول"><DataTable headers={["البند", "المبلغ"]}>{assets.map(([n, v]) => <tr key={n}><td>{n}</td><td>{formatMoney(Number(v))}</td></tr>)}</DataTable></Panel>
         <Panel title="الخصوم"><DataTable headers={["البند", "المبلغ"]}>{debts.map(([n, v]) => <tr key={n}><td>{n}</td><td>{formatMoney(Number(v))}</td></tr>)}</DataTable></Panel>
+      </div>
       </div>
     </>;
   }
@@ -7293,8 +7325,14 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       <Panel title="تقارير البنك">
         <div className="erp-form-grid"><Field label="من تاريخ"><TextInput type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Field><Field label="إلى تاريخ"><TextInput type="date" value={to} onChange={(e) => setTo(e.target.value)} /></Field></div>
       </Panel>
+      <div className="erp-toolbar no-print">
+        <Action type="button" kind="secondary" onClick={() => void saveHRMSDocumentPdf("reports", { selector: ".erp-report-print-area", fileName: "report.pdf" })}>حفظ PDF</Action>
+        <Action type="button" kind="secondary" onClick={() => void saveHRMSDocumentPdf("reports", { selector: ".erp-report-print-area" })}>طباعة التقرير</Action>
+      </div>
+      <div className="erp-report-print-area">
       <SummaryCards items={[["رصيد البنك", formatMoney(snapshot.balances[1])], ["إجمالي الوارد", formatMoney(sum(entries.filter((x) => x.amount > 0).map((x) => x.amount)))], ["إجمالي الصادر", formatMoney(sum(entries.filter((x) => x.amount < 0).map((x) => -x.amount)))]]} />
       <Panel title="حركات البنك"><DataTable headers={["التاريخ", "البيان", "وارد", "صادر"]}>{entries.map((x) => <tr key={x.id}><td>{dateText(x.date)}</td><td>{x.text}</td><td>{x.amount > 0 ? formatMoney(x.amount) : "—"}</td><td>{x.amount < 0 ? formatMoney(-x.amount) : "—"}</td></tr>)}{!entries.length && <Empty />}</DataTable></Panel>
+      </div>
     </>;
   }
 
@@ -7312,8 +7350,14 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       <Panel title="تقرير عمولات البائعين">
         <div className="erp-form-grid"><Field label="من تاريخ"><TextInput type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Field><Field label="إلى تاريخ"><TextInput type="date" value={to} onChange={(e) => setTo(e.target.value)} /></Field></div>
       </Panel>
+      <div className="erp-toolbar no-print">
+        <Action type="button" kind="secondary" onClick={() => void saveHRMSDocumentPdf("reports", { selector: ".erp-report-print-area", fileName: "report.pdf" })}>حفظ PDF</Action>
+        <Action type="button" kind="secondary" onClick={() => void saveHRMSDocumentPdf("reports", { selector: ".erp-report-print-area" })}>طباعة التقرير</Action>
+      </div>
+      <div className="erp-report-print-area">
       <SummaryCards items={[["عدد البائعين", reports.length], ["إجمالي المبيعات", formatMoney(sum(reports.map((r) => r.sales - r.returns)))], ["إجمالي العمولات", formatMoney(sum(reports.map((r) => r.commission)))]]} />
       <Panel title="تفاصيل العمولات"><DataTable headers={["البائع", "المبيعات", "المرتجعات", "النسبة", "العمولة"]}>{reports.map((r) => <tr key={r.seller.id}><td>{r.seller.n}</td><td>{formatMoney(r.sales)}</td><td>{formatMoney(r.returns)}</td><td>{r.seller.rate}%</td><td>{formatMoney(r.commission)}</td></tr>)}{!reports.length && <Empty />}</DataTable></Panel>
+      </div>
     </>;
   }
 
