@@ -39,3 +39,13 @@ test("Windows updater enforces download size limits and matches the published as
   assert.match(updater, /downloadResult\\.downloadedBytes !== advertisedSize/);
   assert.match(updater, /sha256\\(fs\\.readFileSync\\(temporary\\)\\) !== expected/);
 });
+
+test("Windows releases are built only for main-branch changes that affect the Windows app", () => {
+  const pushBlock = workflow.match(/  push:\\n([\\s\\S]*?)  workflow_dispatch:/);
+  assert.ok(pushBlock, "main push trigger should exist");
+  assert.match(pushBlock[1], /branches: \\[main\\]/);
+  for (const path of ["app/**", "components/**", "lib/**", "public/**", "desktop/**", "package.json", "next.config.ts"]) {
+    assert.ok(pushBlock[1].includes('"' + path + '"'), "missing Windows build path filter: " + path);
+  }
+  assert.doesNotMatch(pushBlock[1], /tests\\/\\*\\*|\\.github\\/workflows/);
+});
