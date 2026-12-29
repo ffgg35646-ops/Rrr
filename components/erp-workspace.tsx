@@ -5883,6 +5883,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         <Action type="button" kind="secondary" onClick={() => void saveHRMSDocumentPdf("reports", { selector: ".erp-report-print-area" })}>طباعة التقرير</Action>
       </div>
       <div className="erp-report-print-area">
+      <h2>تقرير {kind} · {view}</h2>
       {view !== "مقارنة فترتين" && view !== "ذروة الساعة واليوم" && <SummaryCards items={summaries} />}
       {summaryOnly ? null : <Panel title={view === "التقرير الكامل" ? mode === "تفصيلي" ? "تفاصيل الفواتير والبنود" : "التجميع حسب " + groupBy : view}>
         <DataTable headers={headers}>{rows.length ? rows : <Empty>لا توجد بيانات في الفترة المحددة.</Empty>}</DataTable>
@@ -7127,6 +7128,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         <Action type="button" kind="secondary" onClick={() => void saveHRMSDocumentPdf("reports", { selector: ".erp-report-print-area" })}>طباعة التقرير</Action>
       </div>
       <div className="erp-report-print-area">
+      <h2>تقارير المخزون · {reportType}</h2>
       <SummaryCards items={summary} />
       {!summaryOnly && <Panel title={reportType}><DataTable headers={displayHeaders}>{groupedRows.length ? groupedRows : <Empty>لا توجد حركات مطابقة.</Empty>}</DataTable></Panel>}
       </div>
@@ -7282,6 +7284,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         <Action type="button" kind="secondary" onClick={() => void saveHRMSDocumentPdf("reports", { selector: ".erp-report-print-area" })}>طباعة التقرير</Action>
       </div>
       <div className="erp-report-print-area">
+      <h2>تقارير الحسابات · {reportType}</h2>
       <SummaryCards items={summary} />
       {!summaryOnly && <Panel title={reportType}><DataTable headers={headers}>{rows.length ? rows : <Empty>لا توجد بيانات مطابقة.</Empty>}</DataTable></Panel>}
       </div>
