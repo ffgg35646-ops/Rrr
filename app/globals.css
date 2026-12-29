@@ -4515,3 +4515,15 @@ button.primary, button.secondary, .sync-button {
     font-size: 12px !important;
   }
 }
+
+
+/* Compact customer directory table to match supplier directory density */
+.erp-customer-list .erp-table{table-layout:fixed;white-space:normal}
+.erp-customer-list .erp-table th,.erp-customer-list .erp-table td{padding:6px 5px;font-size:9px;line-height:1.45;overflow-wrap:anywhere}
+.erp-customer-list .erp-table th{font-size:8px}
+.erp-customer-list .erp-table td:nth-child(1){width:11%;font-weight:600}
+.erp-customer-list .erp-table td:nth-child(2),.erp-customer-list .erp-table td:nth-child(3),.erp-customer-list .erp-table td:nth-child(8),.erp-customer-list .erp-table td:nth-child(9),.erp-customer-list .erp-table td:nth-child(10){width:7%}
+.erp-customer-list .erp-table td:nth-child(4),.erp-customer-list .erp-table td:nth-child(5){width:10%}
+.erp-customer-list .erp-table td:nth-child(6),.erp-customer-list .erp-table td:nth-child(7){width:13%;white-space:normal}
+.erp-customer-list .erp-table td:nth-child(11){width:9%}
+.erp-customer-list .erp-actions{white-space:normal}
