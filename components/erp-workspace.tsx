@@ -856,10 +856,15 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       try {
         const attachments: Awaited<ReturnType<typeof readFile>>[] = [];
         for (const file of files) attachments.push(await readFile(file));
+        const supplierRecordBranchId = editingSupplier?.branchId || selectedBranchId || activeBranches[0]?.id || "";
+        const supplierRecordBranch = snapshot.branches.find((branch) => branch.id === supplierRecordBranchId);
+        const supplierPartnerList = editingSupplier
+          ? draft.partnerList
+          : draft.partnerList || supplierRecordBranch?.partnerList || snapshot.systemSettings.partnerLists?.[0] || "";
         const party = {
           ...(editingSupplier || {}), id: editingSupplier?.id || makeId(), n: draft.name.trim(), phone: draft.mobile || draft.phone,
           phones: [draft.phone, ...extraPhones].map((value) => value.trim()).filter(Boolean),
-          c: 0, bal: editingSupplier ? editingSupplier.bal : Number(draft.opening) || 0, branchId: editingSupplier?.branchId || selectedBranchId || activeBranches[0]?.id || "", code: draft.code.trim(), partnerList: draft.partnerList || activeBranches.find((branch) => branch.id === selectedBranchId)?.partnerList || snapshot.systemSettings.partnerLists?.[0] || "",
+          c: 0, bal: editingSupplier ? editingSupplier.bal : Number(draft.opening) || 0, branchId: supplierRecordBranchId, code: draft.code.trim(), partnerList: supplierPartnerList,
           kind: draft.kind, nationalId: draft.kind === "فردي" ? draft.nationalId : "",
           taxNumber: draft.kind === "تجاري" ? draft.taxNumber : "",
           commercialRegister: draft.kind === "تجاري" ? draft.commercialRegister : "",
