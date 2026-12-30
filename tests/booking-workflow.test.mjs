@@ -175,7 +175,10 @@ test("booking sidebar entries open dedicated pages instead of one crowded tab st
   assert.ok(screen.includes('"باقات الحجوزات": "module-07"'));
   assert.ok(screen.includes('"اشتراكات الحجوزات": "module-11"'));
   assert.ok(screen.includes('"مدفوعات الحجوزات": "module-08"'));
-  assert.ok(screen.includes('"إلغاء واسترداد الحجوزات": "module-09"'));
+  assert.equal(screen.includes('"إلغاء واسترداد الحجوزات": "module-09"'), false);
+  assert.equal(app.includes('"إلغاء واسترداد الحجوزات"'), false);
+  assert.ok(screen.includes('moduleKey: "module-09", record:'));
+  assert.ok(screen.includes('onClick={() => void cancelBooking(row)}'));
   assert.ok(screen.includes('"تقارير الحجوزات": "module-10"'));
   assert.ok(screen.includes('"إعدادات الحجز": "module-02"'));
   assert.ok(screen.includes('setActiveModule(selectedSystemKey ? (bookingNavigationModules[page] || shippingNavigationModules[page] || "module-01") : "")'));
@@ -278,4 +281,16 @@ test("booking settings keep only activity hours, working days and one free-text 
   assert.equal(screen.includes("bookingSettings.refundPercent"), false);
   assert.equal(screen.includes("bookingSettings.noShowRefundPercent"), false);
   assert.match(screen, /f\("depositPercent","نسبة العربون","number"\)/);
+});
+
+test("booking cancellation and refund history remain active while the dedicated page is hidden", () => {
+  const screen = readFileSync(new URL("../components/business-systems-screen.tsx", import.meta.url), "utf8");
+  const app = readFileSync(new URL("../app/page.tsx", import.meta.url), "utf8");
+  const menu = app.match(/"الحجوزات": \[([^\]]+)\]/)?.[1] || "";
+  assert.equal(menu.includes("إلغاء واسترداد الحجوزات"), false);
+  assert.equal(app.includes('"إلغاء واسترداد الحجوزات": ["الحجوزات"]'), false);
+  assert.equal(app.includes('"إلغاء واسترداد الحجوزات"'), false);
+  assert.match(screen, /onClick=\{\(\) => void cancelBooking\(row\)\}/);
+  assert.match(screen, /moduleKey: "module-09", record:/);
+  assert.match(screen, /bookingRefundRecords = allData\[dataSystemKey\]\?\.\["module-09"\]/);
 });
