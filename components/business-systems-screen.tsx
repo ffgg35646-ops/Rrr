@@ -1164,6 +1164,11 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
         const subscription = (allData[dataSystemKey]?.["module-11"] || []).find((item) => item.id === String(form.subscriptionId) || item.subscriptionNo === String(form.subscriptionId));
         if (!subscription || !["نشط","مدفوع جزئيًا"].includes(String(subscription.status || "")) || Number(subscription.remainingSessions || 0) <= 0) { setMessage("الاشتراك المحدد غير نشط أو لا توجد جلسات متبقية."); return; }
         if (subscription.startDate && String(form.date || today()) < String(subscription.startDate)) { setMessage("الاشتراك يبدأ من " + String(subscription.startDate) + " ولا يمكن استخدامه قبل هذا التاريخ."); return; }
+        if (subscription.activatedAt && form.date && form.time) {
+          const appointmentAt = new Date(String(form.date) + "T" + String(form.time) + ":00").getTime();
+          const activationAt = new Date(String(subscription.activatedAt)).getTime();
+          if (Number.isFinite(appointmentAt) && Number.isFinite(activationAt) && appointmentAt < activationAt) { setMessage("لا يمكن استخدام الاشتراك قبل وقت تفعيله."); return; }
+        }
         if (subscription.endDate && String(subscription.endDate) < String(form.date || "")) { setMessage("تاريخ الحجز يتجاوز صلاحية الاشتراك."); return; }
         if (String(subscription.customer || "") !== String(form.customer || "") || bookingBranchId(subscription) !== String(form.branchId || bookingBranchId(subscription))) { setMessage("الاشتراك لا يخص العميل أو الفرع المحدد."); return; }
         if (subscription.service && normalizeBookingServiceName(subscription.service) !== normalizeBookingServiceName(form.service)) { setMessage("الاشتراك لا يغطي الخدمة المختارة."); return; }
@@ -1972,8 +1977,13 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
         const consumed = Array.isArray(subscription.consumedBookingIds) ? subscription.consumedBookingIds.map(String) : [];
         if (!consumed.includes(row.id)) {
           if (Number(subscription.remainingSessions || 0) <= 0 || !["نشط","مدفوع جزئيًا"].includes(String(subscription.status || ""))) throw new Error("الاشتراك غير نشط أو لا توجد جلسات متبقية.");
-          if (subscription.startDate && today() < String(subscription.startDate)) throw new Error("الاشتراك يبدأ من " + String(subscription.startDate) + " ولا يمكن استخدامه قبل هذا التاريخ.");
-          if (subscription.endDate && String(subscription.endDate) < today()) throw new Error("انتهت صلاحية الاشتراك ولا يمكن خصم جلسة منه.");
+          if (subscription.startDate && String(row.date || today()) < String(subscription.startDate)) throw new Error("الاشتراك يبدأ من " + String(subscription.startDate) + " ولا يمكن استخدامه قبل هذا التاريخ.");
+          if (subscription.activatedAt && row.date && row.time) {
+            const appointmentAt = new Date(String(row.date) + "T" + String(row.time) + ":00").getTime();
+            const activationAt = new Date(String(subscription.activatedAt)).getTime();
+            if (Number.isFinite(appointmentAt) && Number.isFinite(activationAt) && appointmentAt < activationAt) throw new Error("لا يمكن خصم جلسة من اشتراك قبل وقت تفعيله.");
+          }
+          if (subscription.endDate && String(row.date || today()) > String(subscription.endDate)) throw new Error("انتهت صلاحية الاشتراك ولا يمكن خصم جلسة منه.");
           const remaining = Number(subscription.remainingSessions || 0) - 1;
           await onCommit("business.record.save", { systemKey: dataSystemKey, moduleKey: "module-11", record: {
             ...subscription, branchId: bookingBranchId(row), remainingSessions: remaining,
@@ -2039,6 +2049,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     const price = Number(packageRow.price || 0);
     const discount = Math.round(Number(subscriptionDiscount || 0) * 100) / 100;
     const selectedCustomerIds = subscriptionPartyIds.map((id) => id.trim()).filter(Boolean);
+    const saleBatchId = subscriptionSaleBatchId || makeId();
     if (!isPackageAvailable(packageRow)) { setMessage("هذه الباقة موقوفة ولا يمكن بيعها."); return; }
     if (!Number.isFinite(price) || price <= 0 || sessions <= 0 || !Number.isFinite(discount) || discount < 0 || discount >= price) { setMessage("تأكد من سعر الباقة وعدد استخداماتها والخصم، وأن عدد الاستخدامات أكبر من صفر."); return; }
     if (isBookingSystem && (!subscriptionPartyIds.length || selectedCustomerIds.length !== subscriptionPartyIds.length)) { setMessage("اختر حسابًا مسجلًا في كل خانة قبل بيع الباقة."); return; }
@@ -2062,8 +2073,14 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
         return sum + Number(line.quantity) * Number(item.price || 0);
       }, 0);
       const chargePerCustomer = Math.round((price - discount + extraTotal) * 100) / 100;
+      const existingBatchSubscriptions = (allData[dataSystemKey]?.["module-11"] || []).filter((item) => String(item.saleBatchId || "") === saleBatchId);
+      const alreadyInvoicedCustomerIds = new Set(existingBatchSubscriptions.filter((item) => {
+        if (item.invoiceId) return snapshot.docs.some((doc) => doc.id === String(item.invoiceId) && doc.name === "المبيعات" && doc.status !== "cancelled");
+        const note = "اشتراك باقة حجوزات " + String(item.name || item.package || "") + " · " + String(item.subscriptionNo || item.id);
+        return snapshot.docs.some((doc) => doc.name === "المبيعات" && doc.status !== "cancelled" && doc.sourceSystem === activityScopeKey && String(doc.notes || "") === note);
+      }).map((item) => String(item.partyId || "")));
       const insufficientCustomers = isBookingSystem
-        ? customers.filter((party) => !hasSufficientPackageCredit(
+        ? customers.filter((party) => !alreadyInvoicedCustomerIds.has(party.id) && !hasSufficientPackageCredit(
             getPartyBranchBalance(snapshot, party as Party, branchId),
             party.creditLimit,
             chargePerCustomer
@@ -2087,7 +2104,6 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
         endDate = expiry.toLocaleDateString("en-CA");
       }
       if (endDate && endDate < effectiveStartDate) throw new Error("نهاية الاشتراك يجب أن تكون بعد بداية الاشتراك.");
-      const saleBatchId = subscriptionSaleBatchId || makeId();
       const createdSubscriptions: RecordRow[] = [];
       const targets = isBookingSystem
         ? customers.map((party) => ({ partyId: party.id, customer: party.n, phone: party.phone || "" }))
@@ -2832,7 +2848,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
           {!bookingExtraLines.length && <tr><td colSpan={4} className="erp-empty">لا توجد إضافات.</td></tr>}
         </tbody></table></div>
         <div className="erp-total-line"><span>الإجمالي بعد الخصم والإضافات لكل طالب</span><b>{(Number(subscriptionPackageTarget.price || 0)-Math.max(0,Number(subscriptionDiscount || 0))+bookingExtraLines.reduce((sum,line) => sum + line.quantity * Number(snapshot.items.find((item) => item.id === line.itemId)?.price || 0),0)).toLocaleString("ar-EG")} {currencyLabel}</b></div>
-        {isBookingSystem && isTeacherBookingDomain && <div className="erp-total-line"><span>إجمالي قيمة الطلاب المحددين</span><b>{((Number(subscriptionPackageTarget.price || 0)-Math.max(0,Number(subscriptionDiscount || 0))+bookingExtraLines.reduce((sum,line) => sum + line.quantity * Number(snapshot.items.find((item) => item.id === line.itemId)?.price || 0),0))*subscriptionPartyIds.filter(Boolean).length).toLocaleString("ar-EG")} {currencyLabel}</b></div>}
+        {isBookingSystem && <div className="erp-total-line"><span>إجمالي قيمة الحسابات المحددة</span><b>{((Number(subscriptionPackageTarget.price || 0)-Math.max(0,Number(subscriptionDiscount || 0))+bookingExtraLines.reduce((sum,line) => sum + line.quantity * Number(snapshot.items.find((item) => item.id === line.itemId)?.price || 0),0))*subscriptionPartyIds.filter(Boolean).length).toLocaleString("ar-EG")} {currencyLabel}</b></div>}
         <div className="erp-form-actions"><button type="button" className="erp-action secondary" disabled={busy} onClick={() => setSubscriptionPackageTarget(null)}>إلغاء</button><button type="button" className="erp-action primary" disabled={busy} onClick={() => void sellBookingPackage()}>إنشاء الاشتراك والفاتورة</button></div>
       </ErpModal>}
       {recordFormOpen && <ErpModal title={isBookingSystem && isTeacherBookingDomain && activeModuleDef.key === "module-05" ? (editing ? "تعديل المادة / الحصة" : "إضافة مادة / حصة") : isBookingSystem && activeModuleDef.key === "module-06" ? (editing ? "تعديل الحجز" : "إضافة حجز جديد") : editing ? "تعديل السجل" : "إضافة سجل جديد"} description={isBookingSystem && activeModuleDef.key === "module-06" ? `سجّل الموعد بربطه بـ${bookingProfile.customerLabel} و${bookingProfile.resourceLabel} و${bookingProfile.serviceLabel}. بعد الحفظ يمكنك متابعة الموعد وتسجيل الدفعات أو إصدار فاتورة عند الحاجة.` : activeModuleDef.label + " · يتم حفظ البيانات في سجلات النشاط الفعلية."} onClose={() => { if (!busy) { setRecordFormOpen(false); setEditing(null); setForm({}); } }} wide><form className="erp-form-grid" onSubmit={save}>
