@@ -2426,6 +2426,7 @@ export default function HomePage() {
     "العملاء": ["إضافة عميل", "العملاء والموردون"],
     "الموردون": ["إضافة مورد", "العملاء والموردون", "الموردين", "المشتريات"],
     "إضافة مورد": ["الموردون", "الموردين", "المشتريات"],
+    "حجوزات الحصص والطلاب": ["الحجوزات", "مواعيد الحجوزات", "عملاء الحجوزات", "حجوزات الطلاب", "طلاب الحجوزات"],
     "مواعيد الحجوزات": ["الحجوزات"],
     "عملاء الحجوزات": ["الحجوزات"],
     "حجوزات الطلاب": ["الحجوزات"],
@@ -2453,7 +2454,8 @@ export default function HomePage() {
     "page:نقاط البيع"
   ]);
   const hiddenDuplicateEntryPages = new Set(["إضافة فاتورة", "إضافة فاتورة بيع", "إضافة فاتورة شراء", "إضافة مورد"]);
-  const domainPages = platformCatalog.pages.filter(page => page.enabled && !hiddenDuplicateEntryPages.has(page.targetPage) && (page.targetPage === "ملاحظاتي" || isPrivilegedPageUser || domainPageIds.has(page.id)));
+  const hiddenTeacherBookingPages = activeBusinessDomainKey === "teachers" ? new Set(["مواعيد الحجوزات", "عملاء الحجوزات", "حجوزات الطلاب", "طلاب الحجوزات"]) : new Set<string>();
+  const domainPages = platformCatalog.pages.filter(page => page.enabled && !hiddenDuplicateEntryPages.has(page.targetPage) && !hiddenTeacherBookingPages.has(page.targetPage) && (page.targetPage === "ملاحظاتي" || isPrivilegedPageUser || domainPageIds.has(page.id)));
   const activePageNavigationEntry = domainPages.find(entry => entry.targetPage === activePage);
   const activePageLabel = activePageNavigationEntry
     ? pageLabelForActiveDomain(activePageNavigationEntry.id, activePageNavigationEntry.label, activePageNavigationEntry.targetPage)
