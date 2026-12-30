@@ -2119,10 +2119,10 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
           : undefined;
         const subscription: RecordRow = existing ? {
           ...existing,
-          status: "نشط",
-          startDate: String(existing.startDate || effectiveStartDate),
+          status: getSubscriptionStatus(String(existing.startDate || effectiveStartDate || ""), String(existing.endDate || endDate || "")),
+          startDate: String(existing.startDate || effectiveStartDate || ""),
           endDate: String(existing.endDate || endDate || ""),
-          activatedAt: String(existing.activatedAt || (subscriptionStartDate ? effectiveStartDate + "T00:00:00" : savedAt)),
+          activatedAt: String(existing.activatedAt || (effectiveStartDate ? effectiveStartDate + "T00:00:00" : "")),
           updatedAt: savedAt
         } : ({
           id: makeId(),
@@ -2135,11 +2135,11 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
           service: String(packageRow.service || ""),
           partyId: target.partyId || await bookingParty(target.customer, target.phone, branchId),
           price, discount, totalSessions: sessions, remainingSessions: sessions,
-          startDate: effectiveStartDate, endDate, status: "نشط",
-          activatedAt: subscriptionStartDate ? effectiveStartDate + "T00:00:00" : savedAt,
+          startDate: effectiveStartDate, endDate, status: getSubscriptionStatus(effectiveStartDate, endDate || ""),
+          activatedAt: effectiveStartDate ? effectiveStartDate + "T00:00:00" : "",
           saleBatchId, createdAt: savedAt
         } as RecordRow);
-        if (!existing || String(existing.status || "") !== "نشط") {
+        if (!existing || String(existing.status || "") !== String(subscription.status || "")) {
           await onCommit("business.record.save", { systemKey: dataSystemKey, moduleKey: "module-11", record: subscription });
         }
         if (!subscription.invoiceId) await createSubscriptionInvoice(subscription, false, bookingExtraLines);
@@ -2879,7 +2879,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
         </section>}
         <div className="erp-form-actions"><button type="button" className="erp-action secondary" disabled={busy} onClick={() => { setRecordFormOpen(false); setEditing(null); setForm({}); }}>إلغاء</button><button className="erp-action primary" disabled={busy}>{editing ? "حفظ التعديلات" : "حفظ السجل"}</button></div>
       </form></ErpModal>}
-      <div className="erp-table-wrap"><table className="erp-table"><thead><tr>{scopedVisibleFields.map((field) => <th key={field.key}>{textOverrides[String(field.label)] || String(field.label)}</th>)}<th>الإجراءات</th></tr></thead><tbody>{filteredRows.length ? filteredRows.map((row) => { const relatedBookingInvoice = isBookingSystem && activeModuleDef.key === "module-06" ? findBookingInvoice(row) : undefined; return <tr key={row.id}>{scopedVisibleFields.map((field) => <td key={field.key}>{String(row[field.key] ?? "—")}</td>)}<td>{selectedSystemKey === "shipping" && activeModuleDef.key === "module-02" && isShippingCourier && <>
+      <div className="erp-table-wrap"><table className="erp-table"><thead><tr>{scopedVisibleFields.map((field) => <th key={field.key}>{textOverrides[String(field.label)] || String(field.label)}</th>)}<th>الإجراءات</th></tr></thead><tbody>{filteredRows.length ? filteredRows.map((row) => { const relatedBookingInvoice = isBookingSystem && activeModuleDef.key === "module-06" ? findBookingInvoice(row) : undefined; return <tr key={row.id}>{scopedVisibleFields.map((field) => <td key={field.key}>{isBookingSystem && activeModuleDef.key === "module-11" && field.key === "status" ? (!String(row.startDate || "") ? "مسودة" : row.endDate && String(row.endDate) < today() ? "منتهي" : String(row.startDate) > today() ? "قائمة انتظار" : "نشط") : String(row[field.key] ?? "—")}</td>)}<td>{selectedSystemKey === "shipping" && activeModuleDef.key === "module-02" && isShippingCourier && <>
         <a className="erp-action secondary" href={`tel:${String(row.recipientPhone || "").replace(/[^0-9+]/g, "")}`}>اتصال</a>
         <a className="erp-action secondary" href={`https://wa.me/${String(row.recipientPhone || "").replace(/\D/g, "").replace(/^0/, "20")}`} target="_blank" rel="noreferrer">واتساب</a>
         <a className="erp-action secondary" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([row.recipientAddress,row.region,row.city,row.governorate].filter(Boolean).join(", "))}`} target="_blank" rel="noreferrer">الخريطة</a>
