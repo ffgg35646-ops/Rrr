@@ -313,6 +313,12 @@ test("teacher subscriptions and payments are accessed from each student row", ()
 });
 
 
+test("editing a teacher student loads and saves the linked customer's actual balance", () => {
+  const screen = readFileSync(new URL("../components/business-systems-screen.tsx", import.meta.url), "utf8");
+  assert.ok(screen.includes('values.balance = String(studentParty?.bal || 0)'));
+  assert.ok(screen.includes('bal: values.balance !== undefined && values.balance !== "" ? Number(values.balance) : Number(linkedParty?.bal || 0)'));
+});
+
 test("teacher student registration amount is saved and invoiced from the student form", () => {
   const screen = readFileSync(new URL("../components/business-systems-screen.tsx", import.meta.url), "utf8");
   assert.ok(screen.includes('f("amount", "المبلغ المبدئي", "number")'));
