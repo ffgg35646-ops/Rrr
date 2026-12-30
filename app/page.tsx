@@ -2456,7 +2456,9 @@ export default function HomePage() {
     ? pageLabelForActiveDomain(activePageNavigationEntry.id, activePageNavigationEntry.label, activePageNavigationEntry.targetPage)
     : activePage;
   const roleDefinition = pageRoleAccess ? snapshot.systemSettings.roles.find(role => role.name === pageRoleAccess.roleName) : undefined;
+  const isEmbeddedTeacherBookingPage = (page: string) => activeBusinessDomainKey === "teachers" && ["اشتراكات الحجوزات", "مدفوعات الحجوزات"].includes(page);
   const roleAllowsPage = (page: string) => {
+    if (isEmbeddedTeacherBookingPage(page)) return false;
     if (isPrivilegedPageUser) return true;
     if (page === "سجل العمليات" && !isPrivilegedPageUser) return false;
     const hrmsTab = HRMS_NAVIGATION_PAGE_TABS[page];
@@ -2522,12 +2524,13 @@ export default function HomePage() {
     const permissionModuleName = pagePermission[page];
     return Boolean(permissionModuleName && hasModulePermission(snapshot, pageRoleAccess, permissionModuleName, "view"));
   };
-  const domainAllowsPage = (page: string) => page === "ملاحظاتي" || isPrivilegedPageUser || domainPageIds.has("page:" + page) || (pageAliases[page] || []).some(alias => domainPageIds.has("page:" + alias)) || domainPages.some(entry => entry.targetPage === page);
+  const domainAllowsPage = (page: string) => !isEmbeddedTeacherBookingPage(page) && (page === "ملاحظاتي" || isPrivilegedPageUser || domainPageIds.has("page:" + page) || (pageAliases[page] || []).some(alias => domainPageIds.has("page:" + alias)) || domainPages.some(entry => entry.targetPage === page));
   const canViewActivePage = activePage === "الرئيسية" || (domainAllowsPage(activePage) && roleAllowsPage(activePage));
   const groupNames = [...new Set([...platformCatalog.groupOrder, ...Object.keys(MENU), ...domainPages.map(page => page.group), ...(domainPages.some(page => page.targetPage === "الحجوزات") ? ["الحجوزات"] : [])])].filter(group => group !== "الأنظمة المتخصصة");
   const navGroups = groupNames.map(group => ({
     group,
     items: domainPages.filter(page =>
+      !isEmbeddedTeacherBookingPage(page.targetPage) &&
       (page.group === group || (group === "الحجوزات" && page.targetPage === "الحجوزات")) &&
       (group !== "الأنظمة المتخصصة" || domainPageIds.has(page.id)) &&
       (group !== "الحجوزات" || domainPageIds.has(page.id)) &&
