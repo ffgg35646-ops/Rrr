@@ -342,7 +342,6 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     "باقات الحجوزات": "module-07",
     "اشتراكات الحجوزات": "module-11",
     "مدفوعات الحجوزات": "module-08",
-    "إلغاء واسترداد الحجوزات": "module-09",
     "تقارير الحجوزات": "module-10",
     "إعدادات الحجز": "module-02"
   };
