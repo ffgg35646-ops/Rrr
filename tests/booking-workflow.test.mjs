@@ -327,21 +327,19 @@ test("teacher student registration amount is saved and invoiced from the student
   assert.ok(screen.includes('kind: moduleKey === "module-11" ? "اشتراك" : moduleKey === "student-fee" ? "رسوم تسجيل"'));
 });
 
-test("one teachers package sale can create separate subscriptions for multiple existing students", () => {
+test("booking package sale supports multiple existing accounts across booking domains", () => {
   const screen = readFileSync(new URL("../components/business-systems-screen.tsx", import.meta.url), "utf8");
   assert.ok(screen.includes('const [subscriptionPartyIds, setSubscriptionPartyIds] = useState<string[]>([""])'));
-  assert.ok(screen.includes('+ إضافة طالب'));
-  assert.ok(screen.includes('const bookingPackageCustomerParties = clinicPatientParties;'));
-  assert.ok(screen.includes('bookingPackageCustomerParties = clinicPatientParties'));
-  assert.ok(screen.includes('bookingPackageCustomerParties.filter((student) => student.id === studentId || !subscriptionPartyIds.includes(student.id))'));
-  assert.ok(screen.includes('selectedStudentIds.map((studentId) => bookingPackageCustomerParties.find'));
-  assert.ok(screen.includes('new Set(selectedStudentIds).size !== selectedStudentIds.length'));
-  assert.ok(screen.includes('const saleBatchId = subscriptionSaleBatchId || makeId()'));
-  assert.ok(screen.includes('saleBatchId, createdAt: new Date().toISOString()'));
-  assert.ok(screen.includes('students.map((student) => ({ partyId: student.id, customer: student.n, phone: student.phone || "" }))'));
-  assert.ok(screen.includes('await createSubscriptionInvoice(subscription, false, bookingExtraLines)'));
+  assert.ok(screen.includes("+ إضافة {bookingProfile.customerLabel}"));
+  assert.ok(screen.includes("const bookingPackageCustomerParties = clinicPatientParties;"));
+  assert.ok(screen.includes("const selectedCustomerIds = subscriptionPartyIds.map"));
+  assert.ok(screen.includes("selectedCustomerIds.map((customerId) => bookingPackageCustomerParties.find"));
+  assert.ok(screen.includes("new Set(selectedCustomerIds).size !== selectedCustomerIds.length"));
+  assert.ok(screen.includes("const targets = isBookingSystem"));
+  assert.ok(screen.includes("customers.map((party) => ({ partyId: party.id, customer: party.n"));
+  assert.ok(screen.includes("await createSubscriptionInvoice(subscription, false, bookingExtraLines)"));
   assert.ok(screen.includes('setSubscriptionPartyIds([""]); setSubscriptionSaleBatchId("")'));
-  const teacherPicker = screen.split('isTeacherBookingDomain ? <div className="erp-field">')[1]?.split(' : <label className="erp-field">')[0] || "";
-  assert.ok(teacherPicker.includes("+ إضافة طالب"));
-  assert.equal(teacherPicker.includes("إضافة عميل جديد"), false);
+  const packageModal = screen.split('{subscriptionPackageTarget && <ErpModal title="بيع باقة وتفعيل الاشتراك"')[1]?.split("{recordFormOpen &&")[0] || "";
+  assert.ok(packageModal.includes("+ إضافة {bookingProfile.customerLabel}"));
+  assert.equal(packageModal.includes("إضافة عميل جديد"), false);
 });
