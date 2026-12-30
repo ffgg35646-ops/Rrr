@@ -252,6 +252,18 @@ test("every booking-enabled domain shares its own service master with booking se
   assert.match(screen, /const savedRecurringService = findBookingServiceByName\(bookingServiceRows, values\.service\)/);
 });
 
+test("all booking domains use the same teaching booking workflow modules and defaults", () => {
+  const screen = readFileSync(new URL("../components/business-systems-screen.tsx", import.meta.url), "utf8");
+  assert.ok(screen.includes('const coreWorkflowLinks = isBookingSystem ? ('));
+  assert.ok(screen.includes(': isBookingSystem ? activeModuleDef?.key === "module-06" ? activeFields.filter'));
+  assert.ok(screen.includes('const bookingReadOnlyModule = (isBookingSystem &&'));
+  for (const moduleKey of ["module-03", "module-04", "module-05", "module-06", "module-11"]) {
+    assert.ok(screen.includes('if (isBookingSystem && activeModuleDef?.key === "' + moduleKey + '")') ||
+      screen.includes('if (isBookingSystem && isTeacherBookingDomain && activeModuleDef?.key === "' + moduleKey + '")'));
+  }
+  assert.equal(screen.includes('selected?.key === "custom-bookings" && activeModuleDef?.key === "module-06"'), false);
+});
+
 test("booking workday chips and occupancy report printing are shared by every booking domain", () => {
   const screen = readFileSync(new URL("../components/business-systems-screen.tsx", import.meta.url), "utf8");
   assert.match(screen, /const isBookingSystem = selectedSystemKey === "custom-bookings" \|\| selectedSystemKey === "playgrounds"/);
