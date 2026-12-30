@@ -52,7 +52,7 @@ test("booking navigation is available and clearly labeled for gyms and salons", 
 
 test("clinic and teacher bookings use their existing customer and supplier master accounts", () => {
   const screen = read("../components/business-systems-screen.tsx");
-  assert.ok(screen.includes('const isPartyDirectoryBooking = isBookingSystem && ["clinic","teachers"].includes(activeBookingDomain)'));
+  assert.ok(screen.includes('const isPartyDirectoryBooking = isBookingSystem && (')); assert.ok(screen.includes('["clinic","teachers"].includes(activeBookingDomain) || isTeacherBookingDomain'));
   assert.ok(screen.includes("const clinicPatientParties = isBookingSystem"));
   assert.ok(screen.includes("party.c === 1 && !party.off && isPartyAvailableInBranch"));
   assert.ok(screen.includes("const clinicDoctorDirectoryRows: RecordRow[] = isBookingSystem"));
@@ -64,7 +64,7 @@ test("clinic and teacher bookings use their existing customer and supplier maste
   assert.ok(screen.includes("const clinicPatient = usesClinicPatient ? snapshot.parties.find"));
   assert.ok(screen.includes("baseRecord.partyId = clinicPatient.id"));
   assert.ok(screen.includes("party.id === name || party.n === name"));
-  assert.ok(screen.includes("const selectedStudents = isBookingSystem")); assert.ok(screen.includes("selectedStudentIds.map((studentId) => bookingPackageCustomerParties.find"));
+  assert.ok(screen.includes("const selectedParties = isBookingSystem"));
   assert.ok(screen.includes("const bookingInvoiceCustomer = snapshot.parties.find"));
   assert.ok(screen.includes("const persistedInvoiceCustomer = snapshot.parties.find((party) => party.id === partyId && party.c === 1 && !party.off)"));
   assert.ok(screen.includes("const partyId = bookingInvoiceCustomer?.id || await bookingParty"));
@@ -119,7 +119,9 @@ test("package sales remain actionable for legacy available status values and sel
   assert.match(screen, /isPackageManagementModule && <button[\s\S]*?onClick=\{\(\) => openBookingPackageSale\(row\)\}/);
   assert.match(screen, /disabled=\{busy \|\| !isPackageAvailable\(row\)\}/);
   assert.match(screen, /packageChooserOpen && <ErpModal title="اختيار باقة للبيع"/);
-  assert.match(screen, /setBookingCustomerCreateTarget\("subscription"\)/);
+  assert.ok(screen.includes("+ إضافة خانة اختيار"));
+  assert.match(screen, /bookingPackageCustomerParties = clinicPatientParties/);
+  assert.equal(screen.includes('title="إضافة عميل جديد" onClick={() => { setBookingCustomerCreateTarget("subscription")'), false);
   assert.match(screen, /const branchId = selectedBookingBranchId \|\| String\(snapshot\.branches/);
 });
 
@@ -142,4 +144,49 @@ test("booking providers and purchasing suppliers use the same supplier master", 
   assert.match(screen, /baseRecord\.resourcePartyId = supplierId/);
   assert.match(screen, /party: \{[\s\S]*?c: 0,[\s\S]*?branchId/);
   assert.match(screen, /String\(item\.resourcePartyId \|\| item\.partyId \|\| ""\)/);
+});
+
+
+
+test("teacher students can be added and edited with an initial amount", () => {
+  const screen = read("../components/business-systems-screen.tsx");
+  assert.ok(screen.includes('const bookingCustomerDirectoryModule = isBookingSystem && activeModuleDef?.key === "module-03";'));
+  assert.ok(screen.includes("const teacherStudentModule = bookingCustomerDirectoryModule && isTeacherBookingDomain;"));
+  assert.ok(screen.includes('f("amount", "المبلغ المبدئي", "number")'));
+  assert.ok(screen.includes('!(isTeacherBookingDomain && activeModuleDef?.key === "module-03")'));
+  assert.ok(screen.includes('if (isBookingSystem && isTeacherBookingDomain && activeModuleDef?.key === "module-03") initial.amount = "0";'));
+  assert.ok(screen.includes("if (isTeacherBookingDomain) {"));
+  assert.ok(screen.includes('isBookingSystem && isTeacherBookingDomain && activeModuleDef.key === "module-03" ? <select'));
+});
+
+test("teacher package sale adds selectors for existing shared customer accounts", () => {
+  const screen = read("../components/business-systems-screen.tsx");
+  assert.ok(screen.includes("const bookingPackageCustomerParties = clinicPatientParties;"));
+  assert.ok(screen.includes("+ إضافة خانة اختيار"));
+  assert.ok(screen.includes("bookingPackageCustomerParties.filter"));
+  assert.ok(screen.includes("const selectedParties = isBookingSystem"));
+  assert.ok(screen.includes("selectedCustomerIds.map((customerId) => bookingPackageCustomerParties.find"));
+  assert.ok(screen.includes("customers.map((party) => ({ partyId: party.id, customer: party.n"));
+});
+
+test("teacher class actions open the service editor instead of a booking form", () => {
+  const screen = read("../components/business-systems-screen.tsx");
+  assert.ok(screen.includes('"المواد والحصص": "module-05"'));
+  assert.ok(screen.includes('"إضافة حصة": "module-05"'));
+  assert.ok(screen.includes('"جدول الحصص": "module-06"'));
+  assert.ok(screen.includes('setActiveModule("module-05")'));
+  assert.ok(screen.includes('}>إضافة حصة</button>'));
+  assert.ok(screen.includes('isTeacherBookingDomain && activeModuleDef.key === "module-05" ? "إضافة حصة"'));
+  assert.ok(screen.includes('"إضافة مادة / حصة"'));
+  assert.ok(screen.includes('"اسم المادة / الحصة"'));
+  const workspace = read("../components/erp-workspace.tsx");
+  assert.ok(workspace.includes('"المواد والحصص", "إضافة حصة", "إضافة حصص", "جدول الحصص"'));
+});
+
+test("teacher student page aliases open the student directory, not the booking dashboard", () => {
+  const screen = read("../components/business-systems-screen.tsx");
+  assert.ok(screen.includes('"حجوزات الطلاب": "module-03"'));
+  assert.ok(screen.includes('"طلاب الحجوزات": "module-03"'));
+  const workspace = read("../components/erp-workspace.tsx");
+  assert.ok(workspace.includes('"حجوزات الطلاب", "طلاب الحجوزات"'));
 });

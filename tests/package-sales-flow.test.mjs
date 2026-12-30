@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { getPackageEntitlementCount, getPackageValidityDays, isPackageAvailable } from "../lib/package-sales.ts";
+import { getPackageAvailableCredit, getPackageEntitlementCount, getPackagePrepaidBalance, getPackageValidityDays, hasSufficientPackageCredit, isPackageAvailable } from "../lib/package-sales.ts";
 
 const screen = readFileSync(new URL("../components/business-systems-screen.tsx", import.meta.url), "utf8");
 
@@ -63,4 +63,54 @@ test("booking package invoice is a paid service amount and does not require a pr
 
 test("booking payment account field explains which receiving account to select", () => {
   assert.match(screen, /خزينة للنقدي، حساب بنكي للبطاقة أو التحويل، أو محفظة للمحفظة الإلكترونية/);
+});
+
+
+test("package purchasing capacity uses prepaid balance and any configured credit line", () => {
+  assert.equal(getPackagePrepaidBalance(0), 0);
+  assert.equal(getPackagePrepaidBalance(-100), 100);
+  assert.equal(getPackagePrepaidBalance(100), 0);
+  assert.equal(getPackageAvailableCredit(0, undefined), 0);
+  assert.equal(getPackageAvailableCredit(-100, undefined), 100);
+  assert.equal(getPackageAvailableCredit(10, 100), 90);
+  assert.equal(getPackageAvailableCredit(-100, 500), 600);
+  assert.equal(hasSufficientPackageCredit(0, undefined, 500), false);
+  assert.equal(hasSufficientPackageCredit(-100, undefined, 100), true);
+  assert.equal(hasSufficientPackageCredit(-100, undefined, 500), false);
+  assert.equal(hasSufficientPackageCredit(0, 500, 500), true);
+  assert.equal(hasSufficientPackageCredit(100, 500, 400), true);
+});
+ 
+test("package sale shows balances for every booking domain and blocks the whole batch before saving", () => {
+  assert.ok(screen.includes('const bookingCustomerDirectoryModule = isBookingSystem && activeModuleDef?.key === "module-03";'));
+  assert.ok(screen.includes('f("balance", "الرصيد", "number")'));
+  assert.ok(screen.includes('f("availableCredit", "المتاح للشراء", "text")'));
+  assert.ok(screen.includes('{isBookingSystem ? <div className="erp-field">'));
+  assert.ok(screen.includes('+ إضافة خانة اختيار'));
+  assert.ok(screen.includes('const bookingPackageCustomerParties = clinicPatientParties;'));
+  assert.ok(screen.includes('زر + يضيف خانة اختيار فقط ولا ينشئ حسابًا جديدًا'));
+  assert.ok(screen.includes("const insufficientCustomers = isBookingSystem"));
+  assert.ok(screen.includes("hasSufficientPackageCredit"));
+  assert.ok(screen.includes("غير مسموح بإضافة الباقة للحسابات التالية لعدم كفاية حد الائتمان المتاح"));
+});
+
+test("package sales activate immediately and use the optional start date as the entitlement start", () => {
+  assert.ok(screen.includes("const effectiveStartDate = subscriptionStartDate || today();"));
+  assert.ok(screen.includes('startDate: effectiveStartDate, endDate, status: "نشط"'));
+  assert.ok(screen.includes('setSubscriptionStartDate(""); setSubscriptionEndDate("");'));
+  assert.ok(screen.includes("paidAmount: 0, date: today(),"));
+  assert.ok(screen.includes("اتركه فارغًا ليبدأ الاشتراك من لحظة حفظ البيع"));
+  assert.ok(screen.includes('activatedAt: subscriptionStartDate ? effectiveStartDate + "T00:00:00" : savedAt'));
+});
+
+test("a subscription cannot be used before its exact activation timestamp", () => {
+  assert.ok(screen.includes('new Date(String(form.date) + "T" + String(form.time) + ":00").getTime() >= new Date(String(row.activatedAt)).getTime()'));
+  assert.ok(screen.includes("لا يمكن استخدام الاشتراك قبل وقت تفعيله."));
+  assert.ok(screen.includes("لا يمكن خصم جلسة من اشتراك قبل وقت تفعيله."));
+});
+
+test("retrying a multi-customer package sale skips credit checks for already invoiced customers in that same batch", () => {
+  assert.ok(screen.includes("const saleBatchId = subscriptionSaleBatchId || makeId();"));
+  assert.ok(screen.includes('const existingBatchSubscriptions = (allData[dataSystemKey]?.["module-11"] || []).filter'));
+  assert.ok(screen.includes("alreadyInvoicedCustomerIds.has(party.id)"));
 });
