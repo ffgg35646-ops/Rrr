@@ -2704,7 +2704,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
                 <td>{String(subscription.status || "—")}</td>
                 <td>
                   {!subscription.invoiceId && <button type="button" className="erp-action primary" disabled={busy} onClick={() => void createSubscriptionInvoice(subscription)}>إصدار الفاتورة</button>}
-                  {Boolean(subscription.invoiceId) && <button type="button" className="erp-action secondary" disabled={busy || ["نشط","مستهلك","ملغي"].includes(String(subscription.status || ""))} onClick={() => openBookingPayment(subscription,"module-11")}>تحصيل الاشتراك</button>}
+                  {Boolean(subscription.invoiceId) && <button type="button" className="erp-action secondary" disabled={busy || ["نشط","مستهلك","ملغي"].includes(String(subscription.status || ""))} onClick={() => { setStudentRecordDetail(null); openBookingPayment(subscription,"module-11"); }}>تحصيل الاشتراك</button>}
                   {!["ملغي","مستهلك"].includes(String(subscription.status || "")) && <button type="button" className="erp-action danger" disabled={busy} onClick={() => void cancelSubscription(subscription)}>إلغاء الاشتراك</button>}
                 </td>
               </tr>)}
