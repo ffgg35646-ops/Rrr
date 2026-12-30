@@ -732,13 +732,13 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     const student = studentRecordDetail.student;
     const studentPartyId = String(student.partyId || student.id || "");
     const studentName = String(student.name || "").trim();
-    const studentPhone = String(student.phone || "").replace(/\\D/g, "");
+    const studentPhone = String(student.phone || "").replace(/\D/g, "");
     return (allData[dataSystemKey]?.[moduleKey] || []).filter((record) => {
       const recordPartyId = String(record.partyId || "");
       if (recordPartyId && studentPartyId) return recordPartyId === studentPartyId;
       const sameBranch = !record.branchId || !student.branchId || String(record.branchId) === String(student.branchId);
       const sameName = String(record.customer || "").trim() === studentName;
-      const recordPhone = String(record.phone || "").replace(/\\D/g, "");
+      const recordPhone = String(record.phone || "").replace(/\D/g, "");
       return sameBranch && sameName && (!studentPhone || !recordPhone || recordPhone === studentPhone);
     });
   };
