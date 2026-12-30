@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { getPackageEntitlementCount, getPackageValidityDays, isPackageAvailable } from "../lib/package-sales.ts";
+import { getPackageAvailableCredit, getPackageEntitlementCount, getPackageValidityDays, hasSufficientPackageCredit, isPackageAvailable } from "../lib/package-sales.ts";
 
 const screen = readFileSync(new URL("../components/business-systems-screen.tsx", import.meta.url), "utf8");
 
@@ -63,4 +63,31 @@ test("booking package invoice is a paid service amount and does not require a pr
 
 test("booking payment account field explains which receiving account to select", () => {
   assert.match(screen, /خزينة للنقدي، حساب بنكي للبطاقة أو التحويل، أو محفظة للمحفظة الإلكترونية/);
+});
+
+
+test("package purchases enforce the customer's available credit before creating subscriptions", () => {
+  assert.equal(getPackageAvailableCredit(0, 100), 100);
+  assert.equal(getPackageAvailableCredit(10, 100), 90);
+  assert.equal(getPackageAvailableCredit(10, undefined), null);
+  assert.equal(hasSufficientPackageCredit(0, 100, 500), false);
+  assert.equal(hasSufficientPackageCredit(0, 500, 500), true);
+  assert.equal(hasSufficientPackageCredit(100, 500, 400), true);
+  assert.equal(hasSufficientPackageCredit(0, undefined, 500), true);
+});
+
+test("package sale shows balances for every booking domain and blocks the whole batch before saving", () => {
+  assert.match(screen, /bookingCustomerDirectoryModule[\\s\\S]*?f\\("balance", "الرصيد", "number"\\)/);
+  assert.match(screen, /availableCredit: getPackageAvailableCredit/);
+  assert.match(screen, /isBookingSystem \\? <div className="erp-field">[\\s\\S]*?\+ إضافة \\{bookingProfile.customerLabel\\}/);
+  assert.match(screen, /const insufficientCustomers = isBookingSystem[\\s\\S]*?hasSufficientPackageCredit/);
+  assert.match(screen, /غير مسموح بإضافة الباقة للحسابات التالية لعدم كفاية حد الائتمان المتاح/);
+});
+
+test("package sales activate immediately and use the optional start date as the entitlement start", () => {
+  assert.match(screen, /const effectiveStartDate = subscriptionStartDate \\|\\| today\\(\\)/);
+  assert.match(screen, /startDate: effectiveStartDate, endDate, status: "نشط"/);
+  assert.match(screen, /setSubscriptionStartDate\\(""\\)/);
+  assert.match(screen, /date: today\\(\\)/);
+  assert.match(screen, /اتركه فارغًا ليبدأ الاشتراك من لحظة حفظ البيع/);
 });
