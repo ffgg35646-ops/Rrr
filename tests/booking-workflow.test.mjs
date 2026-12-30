@@ -8,7 +8,8 @@ import {
   findBookingSlotIssue,
   normalizeBookingServiceName,
   findBookingServiceByName,
-  isBookingServiceAvailable
+  isBookingServiceAvailable,
+  mergeBookingRecords
 } from "../lib/booking-workflow.ts";
 
 const resource = {
@@ -44,6 +45,17 @@ test("booking service availability accepts active labels and rejects explicitly 
   for (const status of ["موقوف", "موقوفة", "غير متاحة", "غير نشطة", "معطل"]) {
     assert.equal(isBookingServiceAvailable(status), false, status);
   }
+});
+
+test("booking rows merge legacy records without duplicating IDs or booking numbers", () => {
+  const current = [{ id: "new-1", bookingNo: "BK-100", date: "2026-12-29" }];
+  const legacy = [
+    { id: "new-1", bookingNo: "BK-100", date: "2026-12-29" },
+    { id: "legacy-2", bookingNo: "BK-200", date: "2026-12-28" },
+    { id: "legacy-3", bookingNo: "BK-100", date: "2026-12-27" },
+    { id: "legacy-4", bookingNo: "BK-400", date: "2026-12-26" }
+  ];
+  assert.deepEqual(mergeBookingRecords(current, legacy).map((row) => row.id), ["new-1", "legacy-2", "legacy-4"]);
 });
 
 test("booking slot accepts an available time inside resource hours", () => {
