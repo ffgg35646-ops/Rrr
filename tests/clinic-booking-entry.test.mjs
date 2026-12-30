@@ -201,3 +201,14 @@ test("teacher student form captures opening balance on the same add-student form
   assert.ok(screen.includes('initial.balance = "0"'));
   assert.ok(screen.includes('bal: linkedParty ? Number(linkedParty.bal || 0) : Number(values.balance || 0)'));
 });
+
+test("teacher package subscriptions remain drafts without a start date and show a subscriber register", () => {
+  const screen = read("../components/business-systems-screen.tsx");
+  assert.ok(screen.includes('if (!startDate) return "مسودة";'));
+  assert.ok(screen.includes('if (expiryDate && expiryDate < today()) return "منتهي";'));
+  assert.ok(screen.includes('if (startDate > today()) return "قائمة انتظار";'));
+  assert.ok(screen.includes('status: getSubscriptionStatus(effectiveStartDate, endDate || "")'));
+  assert.ok(screen.includes('<h3>سجل المشتركين</h3>'));
+  assert.ok(screen.includes('isPackageManagementModule && isTeacherBookingDomain'));
+  assert.equal(screen.includes('f("subscriptionId","اشتراك العميل")'), false);
+});
