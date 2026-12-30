@@ -1011,8 +1011,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
   const bookingWeekRows = bookingRows.filter((row) => bookingWeekDates.includes(String(row.date || "")))
     .sort((a,b) => String(a.date || "").localeCompare(String(b.date || "")) || String(a.time || "").localeCompare(String(b.time || "")));
   const bookingReadOnlyModule = (isBookingSystem && ["module-08","module-09","module-11"].includes(activeModuleDef?.key || "")) ||
-    (isPartyDirectoryBooking && ["module-03","module-04"].includes(activeModuleDef?.key || "") &&
-      !(isTeacherBookingDomain && activeModuleDef?.key === "module-03"));
+    (isPartyDirectoryBooking && activeModuleDef?.key === "module-04");
   const bookingPaymentBranch = bookingPaymentTarget ? bookingBranchId(bookingPaymentTarget.row) : "";
   const bookingPaymentExpectedType = bookingPaymentMethod === "نقدي" ? "cash" : bookingPaymentMethod === "محفظة" ? "wallet" : "bank";
   const bookingPaymentTreasuries = snapshot.treasuries.filter((entry) => entry.active && entry.receive && entry.type === bookingPaymentExpectedType && (!bookingPaymentBranch || entry.branchId === bookingPaymentBranch));
@@ -2705,7 +2704,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
       {coreWorkflowLinks?.[activeModuleDef.key] && <section className="erp-panel">
         {selected.key === "clothing-commerce" && <p className="erp-muted">لإكمال دورة الملابس على المخزون والفواتير والحسابات المشتركة، استخدم الشاشة المرتبطة أدناه. السجل العام هنا لا يتحول تلقائيًا إلى صنف مخزني أو فاتورة بيع.</p>}
         {selected.key === "cashier" && <p className="erp-muted">شاشات الكاشير والفواتير الرئيسية تستخدم سلة بيع ومخزونًا وحسابات مشتركة؛ افتح الشاشة الفعلية لإكمال العملية وحفظ أثرها.</p>}
-        {isPartyDirectoryBooking && activeModuleDef.key === "module-03" && <p className="erp-muted">هذه قائمة حسابات العملاء نفسها في المبيعات، وتظهر هنا باسم {bookingProfile.customerLabel}. أضف {bookingProfile.customerLabel} أو عدّل بياناته من صفحة العملاء؛ لن ننشئ سجلًا منفصلًا له داخل الحجوزات.</p>}
+        {isPartyDirectoryBooking && activeModuleDef.key === "module-03" && <p className="erp-muted">هذه قائمة حسابات العملاء نفسها في المبيعات، وتظهر هنا باسم {bookingProfile.customerLabel}. أي حساب تضيفه أو تعدّله هنا هو حساب العميل نفسه المستخدم في بقية النظام.</p>}
         {isPartyDirectoryBooking && activeModuleDef.key === "module-04" && <p className="erp-muted">{bookingProfile.resourceLabel} هنا هم الموردون المسجلون بالفعل. أضف {bookingProfile.resourceLabel} أو عدّل بياناته من صفحة الموردين، ثم اختره عند تسجيل الحجز.</p>}
         <div className="erp-form-actions">{coreWorkflowLinks[activeModuleDef.key].map((link) => <button key={link.page} type="button" className="erp-action primary" onClick={() => onNavigate(link.page)}>{link.label}</button>)}</div>
       </section>}
