@@ -52,7 +52,7 @@ test("booking navigation is available and clearly labeled for gyms and salons", 
 
 test("clinic and teacher bookings use their existing customer and supplier master accounts", () => {
   const screen = read("../components/business-systems-screen.tsx");
-  assert.ok(screen.includes('const isPartyDirectoryBooking = isBookingSystem && (')); assert.ok(screen.includes('["clinic","teachers"].includes(activeBookingDomain) || isTeacherBookingDomain'));
+  assert.ok(screen.includes("const isPartyDirectoryBooking = isBookingSystem;"));
   assert.ok(screen.includes("const clinicPatientParties = isBookingSystem"));
   assert.ok(screen.includes("party.c === 1 && !party.off && isPartyAvailableInBranch"));
   assert.ok(screen.includes("const clinicDoctorDirectoryRows: RecordRow[] = isBookingSystem"));
