@@ -148,15 +148,15 @@ test("booking providers and purchasing suppliers use the same supplier master", 
 
 
 
-test("teacher students can be added and edited with an initial amount", () => {
+test("teacher students use one amount field for their editable current balance", () => {
   const screen = read("../components/business-systems-screen.tsx");
   assert.ok(screen.includes('const bookingCustomerDirectoryModule = isBookingSystem && activeModuleDef?.key === "module-03";'));
   assert.ok(screen.includes("const teacherStudentModule = bookingCustomerDirectoryModule && isTeacherBookingDomain;"));
-  assert.ok(screen.includes('f("amount", "المبلغ المبدئي", "number")'));
-  assert.ok(screen.includes('(isPartyDirectoryBooking && activeModuleDef?.key === "module-04")'));
-  assert.ok(screen.includes('if (isBookingSystem && isTeacherBookingDomain && activeModuleDef?.key === "module-03") { initial.amount = "0"; initial.balance = "0"; }'));
+  assert.ok(screen.includes('f("amount", "المبلغ", "number")'));
+  assert.equal(screen.includes('f("balance", "الرصيد", "number")'), false);
+  assert.ok(screen.includes('if (isBookingSystem && isTeacherBookingDomain && activeModuleDef?.key === "module-03") initial.amount = "0";'));
   assert.ok(screen.includes("if (isTeacherBookingDomain) {"));
-  assert.ok(screen.includes('isBookingSystem && isTeacherBookingDomain && activeModuleDef.key === "module-03" ? <select'));
+  assert.ok(screen.includes('values.amount = String(studentParty?.bal || 0)'));
 });
 
 test("teacher package sale adds selectors for existing shared customer accounts", () => {
@@ -175,9 +175,10 @@ test("teacher class actions open the service editor instead of a booking form", 
   assert.equal(screen.includes('"إضافة حصة": "module-05"'), false);
   assert.equal(screen.includes('"إضافة حصص": "module-05"'), false);
   assert.equal(screen.includes('"جدول الحصص": "module-06"'), false);
-  assert.ok(screen.includes('setActiveModule("module-05")'));
-  assert.ok(screen.includes('}>إضافة حصة</button>'));
-  assert.ok(screen.includes('isTeacherBookingDomain && activeModuleDef.key === "module-05" ? "إضافة حصة"'));
+  assert.equal(screen.includes('setActiveModule("module-05")'), false);
+  assert.equal(screen.includes('}>إضافة حصة</button>'), false);
+  assert.ok(screen.includes('isTeacherBookingDomain && activeModuleDef.key === "module-05" ? "إضافة مادة / حصة"'));
+  assert.ok(screen.includes('isTeacherBookingDomain ? "إضافة حصة للطالب" : "إضافة حجز جديد"'));
   assert.ok(screen.includes('"إضافة مادة / حصة"'));
   assert.ok(screen.includes('"اسم المادة / الحصة"'));
   const workspace = read("../components/erp-workspace.tsx");
@@ -195,11 +196,12 @@ test("teacher student page aliases open the student directory, not the booking d
 });
 
 
-test("teacher student form captures opening balance on the same add-student form", () => {
+test("teacher student form uses only the amount field for the current balance", () => {
   const screen = read("../components/business-systems-screen.tsx");
-  assert.ok(screen.includes('f("balance", "الرصيد", "number")'));
-  assert.ok(screen.includes('initial.balance = "0"'));
-  assert.ok(screen.includes('bal: values.balance !== undefined && values.balance !== "" ? Number(values.balance) : Number(linkedParty?.bal || 0)'));
+  assert.ok(screen.includes('f("amount", "المبلغ", "number")'));
+  assert.ok(screen.includes('initial.amount = "0"'));
+  assert.ok(screen.includes("bal: amount,"));
+  assert.equal(screen.includes('f("balance", "الرصيد", "number")'), false);
 });
 
 test("teacher package subscriptions start on save without a selected date and show a subscriber register", () => {

@@ -633,7 +633,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
   const teacherStudentModule = bookingCustomerDirectoryModule && isTeacherBookingDomain;
   const activeFields = selected && activeModuleDef ? [
     ...baseActiveFields,
-    ...(teacherStudentModule ? [f("amount", "المبلغ المبدئي", "number"), f("balance", "الرصيد", "number")] : [])
+    ...(teacherStudentModule ? [f("amount", "المبلغ", "number")] : [])
   ].map((field) => {
     const reference = dynamicFieldRefs[selected.key]?.[activeModuleDef.key]?.[field.key];
     if (!reference) {
@@ -922,9 +922,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
   const scopedVisibleFields = bookingCustomerDirectoryModule
     ? [
         ...visibleFields,
-        ...activeFields.filter((field) => teacherStudentModule && field.key === "amount"),
-        f("balance", "الرصيد", "number"),
-        f("availableCredit", "المتاح للشراء", "text")
+        ...activeFields.filter((field) => teacherStudentModule && field.key === "amount")
       ]
     : isBookingSystem && activeModuleDef?.key === "module-11"
       ? visibleFields.map((field) => field.key === "totalSessions" ? { ...field, label: "إجمالي " + packageUsageLabel } : field.key === "remainingSessions" ? { ...field, label: packageUsageLabel + " المتبقية" } : field)
@@ -1053,7 +1051,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     if (selected?.key === "salon" && activeModuleDef?.key === "module-03") initial.status = "محجوز";
     if (isBookingSystem && activeModuleDef?.key === "module-06") { initial.status = "مبدئي"; initial.bookingNo = "BK-" + String(Date.now()).slice(-8); initial.discount = "0"; initial.paid = "0"; initial.depositRequired = "0"; }
     if (isBookingSystem && activeModuleDef?.key === "module-03") initial.status = "نشط";
-    if (isBookingSystem && isTeacherBookingDomain && activeModuleDef?.key === "module-03") { initial.amount = "0"; initial.balance = "0"; }
+    if (isBookingSystem && isTeacherBookingDomain && activeModuleDef?.key === "module-03") initial.amount = "0";
     if (isBookingSystem && activeModuleDef?.key === "module-04") { initial.capacity = "1"; initial.status = "نشط"; }
     if (isBookingSystem && activeModuleDef?.key === "module-05") { initial.duration = "30"; initial.capacity = "1"; initial.status = "متاحة"; }
     if (isPackageManagementModule) { initial.status = "متاحة"; initial.packageCode = "PKG-" + String(Date.now()).slice(-8); }
@@ -1077,7 +1075,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     setOrderLines([]); setDraftItemCode(""); setDraftItemQuantity("1");
     setForm(initial); setMessage(""); setRecordFormOpen(true);
   };
-  const openEdit = (row: RecordRow) => { setEditing(row); setCertificateToPrint(null); setOrderToPrint(null); setKitchenToPrint(null); if (isRestaurantOrder) { const saved = Array.isArray(row.lines) ? row.lines as Array<{itemCode:string;itemName:string;quantity:number;unitPrice:number}> : []; setOrderLines(saved.length ? saved : [{itemCode:String(row.itemCode || ""),itemName:String(row.itemName || ""),quantity:Number(row.quantity || 1),unitPrice:Number(row.unitPrice || 0)}]); } else setOrderLines([]); setDraftItemCode(""); setDraftItemQuantity("1"); const values = Object.fromEntries(Object.entries(row).map(([key, value]) => [key, String(value ?? "")])); values.branchId = String(row.branchId || snapshot.branches.find((branch) => !branch.off)?.id || ""); if (isBookingSystem && isTeacherBookingDomain && activeModuleDef?.key === "module-03") { const studentParty = snapshot.parties.find((party) => party.id === String(row.partyId || "") && party.c === 1 && !party.off); values.balance = String(studentParty?.bal || 0); } if (isBookingSystem && ["module-06","module-08","module-09","module-11"].includes(activeModuleDef?.key || "")) { const rowBranchId = String(row.branchId || values.branchId || selectedBookingBranchId); const patient = snapshot.parties.find((party) => party.id === String(row.partyId || "") && party.c === 1 && !party.off && isPartyAvailableInBranch(snapshot, party as Party, rowBranchId)) || snapshot.parties.find((party) => party.c === 1 && !party.off && isPartyAvailableInBranch(snapshot, party as Party, rowBranchId) && party.n === String(row.customer || "") && (!row.phone || party.phone === String(row.phone))); values.partyId = patient?.id || ""; values.customer = patient?.n || String(row.customer || ""); values.phone = patient?.phone || String(row.phone || ""); } if (isPartyDirectoryBooking && activeModuleDef?.key === "module-06") { const rowBranchId = String(row.branchId || values.branchId || selectedBookingBranchId); const doctor = snapshot.parties.find((party) => party.id === String(row.resourcePartyId || "") && party.c === 0 && !party.off && isPartyAvailableInBranch(snapshot, party as Party, rowBranchId)) || snapshot.parties.find((party) => party.c === 0 && !party.off && isPartyAvailableInBranch(snapshot, party as Party, rowBranchId) && party.n === String(row.resource || "")); values.resourcePartyId = doctor?.id || ""; values.resource = doctor?.n || String(row.resource || ""); } setForm(values); setMessage(""); setRecordFormOpen(true); };
+  const openEdit = (row: RecordRow) => { setEditing(row); setCertificateToPrint(null); setOrderToPrint(null); setKitchenToPrint(null); if (isRestaurantOrder) { const saved = Array.isArray(row.lines) ? row.lines as Array<{itemCode:string;itemName:string;quantity:number;unitPrice:number}> : []; setOrderLines(saved.length ? saved : [{itemCode:String(row.itemCode || ""),itemName:String(row.itemName || ""),quantity:Number(row.quantity || 1),unitPrice:Number(row.unitPrice || 0)}]); } else setOrderLines([]); setDraftItemCode(""); setDraftItemQuantity("1"); const values = Object.fromEntries(Object.entries(row).map(([key, value]) => [key, String(value ?? "")])); values.branchId = String(row.branchId || snapshot.branches.find((branch) => !branch.off)?.id || ""); if (isBookingSystem && isTeacherBookingDomain && activeModuleDef?.key === "module-03") { const studentParty = snapshot.parties.find((party) => party.id === String(row.partyId || "") && party.c === 1 && !party.off); values.amount = String(studentParty?.bal || 0); } if (isBookingSystem && ["module-06","module-08","module-09","module-11"].includes(activeModuleDef?.key || "")) { const rowBranchId = String(row.branchId || values.branchId || selectedBookingBranchId); const patient = snapshot.parties.find((party) => party.id === String(row.partyId || "") && party.c === 1 && !party.off && isPartyAvailableInBranch(snapshot, party as Party, rowBranchId)) || snapshot.parties.find((party) => party.c === 1 && !party.off && isPartyAvailableInBranch(snapshot, party as Party, rowBranchId) && party.n === String(row.customer || "") && (!row.phone || party.phone === String(row.phone))); values.partyId = patient?.id || ""; values.customer = patient?.n || String(row.customer || ""); values.phone = patient?.phone || String(row.phone || ""); } if (isPartyDirectoryBooking && activeModuleDef?.key === "module-06") { const rowBranchId = String(row.branchId || values.branchId || selectedBookingBranchId); const doctor = snapshot.parties.find((party) => party.id === String(row.resourcePartyId || "") && party.c === 0 && !party.off && isPartyAvailableInBranch(snapshot, party as Party, rowBranchId)) || snapshot.parties.find((party) => party.c === 0 && !party.off && isPartyAvailableInBranch(snapshot, party as Party, rowBranchId) && party.n === String(row.resource || "")); values.resourcePartyId = doctor?.id || ""; values.resource = doctor?.n || String(row.resource || ""); } setForm(values); setMessage(""); setRecordFormOpen(true); };
   const addRestaurantOrderLine = () => {
     const menuItem = availableRestaurantMenu.find((item) => String(item.itemCode || "") === draftItemCode);
     const quantity = Number(draftItemQuantity);
@@ -1355,20 +1353,13 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
             n: String(values.name || linkedParty?.n || "").trim(),
             phone: String(values.phone || ""),
             c: 1,
-            bal: values.balance !== undefined && values.balance !== "" ? Number(values.balance) : Number(linkedParty?.bal || 0),
+            bal: amount,
             branchId,
-            amount,
             createdAt: linkedParty?.createdAt || new Date().toISOString()
           } as Record<string, unknown>;
-          const savedStudentParty = await saveStudentRegistrationFee(
-            { id: studentPartyId, name: String(values.name || linkedParty?.n || ""), phone: String(values.phone || ""), branchId },
-            studentPartyRecord,
-            amount
-          );
+          await onCommit("party.save", { party: studentPartyRecord });
           baseRecord.partyId = studentPartyId;
           baseRecord.amount = amount;
-          baseRecord.studentFeeInvoiceId = String(savedStudentParty.studentFeeInvoiceId || "");
-          baseRecord.studentFeeInvoiceCode = String(savedStudentParty.studentFeeInvoiceCode || "");
         } else if (linkedParty) {
           await onCommit("party.save", { party: { ...linkedParty, n: String(values.name || linkedParty.n), phone: String(values.phone || ""), branchId } });
           baseRecord.partyId = linkedParty.id;
@@ -1503,83 +1494,6 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     } });
     return itemId;
   };
-  const saveStudentRegistrationFee = async (
-    student: RecordRow,
-    partyRecord: Record<string, unknown>,
-    amount: number
-  ): Promise<Record<string, unknown>> => {
-    const existingParty = snapshot.parties.find((party) => party.id === student.id);
-    const existingPartyData = (existingParty || {}) as unknown as Record<string, unknown>;
-    const linkedInvoiceId = String(existingPartyData.studentFeeInvoiceId || student.studentFeeInvoiceId || "");
-    const linkedInvoice = snapshot.docs.find((doc) => doc.id === linkedInvoiceId) ||
-      snapshot.docs.find((doc) => doc.name === "المبيعات" && doc.status !== "cancelled" &&
-        String((doc as unknown as Record<string, unknown>).studentId || "") === student.id && doc.sourceSystem === activityScopeKey);
-    const previousAmount = Number(existingPartyData.amount ?? student.amount ?? linkedInvoice?.total ?? 0);
-    const amountChanged = Math.abs(previousAmount - amount) > 0.009;
-    let invoiceId = linkedInvoice?.status === "cancelled" ? "" : linkedInvoice?.id || "";
-    let invoiceCode = invoiceId ? String(linkedInvoice?.code || "") : "";
-
-    if (linkedInvoice && linkedInvoice.status !== "cancelled" && amountChanged) {
-      if (bookingPaidAmount(linkedInvoice) > 0.009) {
-        throw new Error("لا يمكن تعديل مبلغ الطالب بعد تحصيل الفاتورة. سوِّ الفاتورة أو سجّل التعديل المالي من شاشة الفاتورة أولًا.");
-      }
-      await onCommit("invoice.cancel", {
-        invoiceId: linkedInvoice.id,
-        reason: "تعديل المبلغ المحدد للطالب من سجل الطلاب",
-        cancelledBy: username
-      });
-      invoiceId = "";
-      invoiceCode = "";
-    }
-
-    const savedParty = { ...partyRecord, amount, studentFeeInvoiceId: invoiceId, studentFeeInvoiceCode: invoiceCode };
-    await onCommit("party.save", { party: savedParty });
-
-    if (amount > 0 && !invoiceId) {
-      const matchingInvoice = snapshot.docs.find((doc) =>
-        doc.name === "المبيعات" && doc.status !== "cancelled" && doc.id !== linkedInvoice?.id && doc.sourceSystem === activityScopeKey &&
-        String((doc as unknown as Record<string, unknown>).studentId || "") === student.id && Math.abs(Number(doc.total || 0) - amount) <= 0.009
-      );
-      if (matchingInvoice) {
-        invoiceId = matchingInvoice.id;
-        invoiceCode = String(matchingInvoice.code || "");
-      } else {
-        const suffix = student.id.replace(/[^A-Za-z0-9]/g, "").slice(-14) || String(Date.now()).slice(-8);
-        const invoice = {
-          id: makeId(),
-          code: "STU-" + suffix + "-" + String(Date.now()).slice(-6),
-          name: "المبيعات",
-          partyId: student.id,
-          branchId: String(student.branchId || partyRecord.branchId || bookingBranchId(student)),
-          cart: [],
-          subscriptionOnly: true,
-          serviceAmount: amount,
-          disc: 0,
-          invoiceDiscountAmount: 0,
-          total: amount,
-          refId: null,
-          pay: -1,
-          paidAmount: 0,
-          date: today(),
-          hour: new Date().getHours(),
-          createdAt: new Date().toISOString(),
-          sourceSystem: activityScopeKey,
-          notes: "رسوم تسجيل الطالب · " + String(student.name || ""),
-          studentId: student.id
-        };
-        await onCommit("invoice.create", { invoice, autoCode: true });
-        invoiceId = invoice.id;
-        invoiceCode = invoice.code;
-      }
-    }
-
-    const finalParty = { ...savedParty, studentFeeInvoiceId: invoiceId, studentFeeInvoiceCode: invoiceCode };
-    if (invoiceId !== String(savedParty.studentFeeInvoiceId || "")) {
-      await onCommit("party.save", { party: finalParty });
-    }
-    return finalParty;
-  };
-
   const issueBookingInvoice = async (row: RecordRow, packageMode = false, extraLines: Array<{ itemId: string; quantity: number }> = []) => {
     const selectedBookingService = packageMode ? undefined : findBookingServiceByName(bookingServiceRowsForBranch(bookingBranchId(row)), row.service);
     const configuredPrice = Number(row.price || selectedBookingService?.price || 0);
@@ -2366,18 +2280,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     {isBookingSystem && activeModuleDef?.key === "module-01" && <section className="erp-panel">
       <div className="erp-page-title"><div><h2>{bookingProfile.title}</h2><p className="erp-muted">{bookingProfile.description} ابدأ بتسجيل بيانات الأطراف والخدمات، ثم أنشئ الموعد من هنا. تسجيل موعد مستقل وربطه بالعميل والخدمة ومقدم الخدمة.</p></div>
         <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
-        {isTeacherBookingDomain && <button type="button" className="erp-action secondary" onClick={() => {
-          setActiveModule("module-05");
-          setEditing(null);
-          setOrderLines([]);
-          setForm({
-            branchId: snapshot.branches.find((branch) => !branch.off)?.id || "",
-            serviceCode: "", name: "", category: "", duration: "60", price: "", capacity: "1",
-            depositRequired: "لا", depositPercent: "0", resourceKind: "", status: "متاحة"
-          });
-          setRecordFormOpen(true);
-          setMessage("");
-        }}>إضافة حصة</button>}
+
         <button type="button" className="erp-action primary" onClick={() => {
           setActiveModule("module-06");
           setEditing(null);
@@ -2644,7 +2547,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
       <p className="erp-muted">يُحسب المبلغ من أول حقل مالي متاح في كل سجل، حسب بنية القسم؛ والسجلات بلا تاريخ لا تدخل عند تحديد فترة زمنية.</p>
     </section>}
     {activeModuleDef && activeModuleDef.key !== "module-01" && !isReportModule && <section className="erp-panel">
-      <div className="erp-page-title"><div><span>{selected.english}</span><h2>{isBookingSystem ? bookingModuleLabel(activeModuleDef.key, activeModuleDef.label) : activeModuleDef.label}</h2>{selected.key === "restaurant" && activeModuleDef.key === "module-06" && <small>تذاكر المطبخ تُنشأ تلقائيًا من الطلبات وتُدار من هذه الشاشة.</small>}</div>{isPackageManagementModule ? <button type="button" className="erp-action primary" onClick={() => { if (!packageRowsForSale.length) { openNew(); setMessage("لا توجد باقات معرفة لهذا الفرع. أضف الباقة أولًا ثم ابدأ بيعها."); return; } setPackageChooserOpen(true); }}>بيع باقة</button> : !bookingReadOnlyModule && !(selected.key === "restaurant" && activeModuleDef.key === "module-06") ? <button type="button" className="erp-action primary" onClick={openNew}>{isBookingSystem && activeModuleDef.key === "module-06" ? "إضافة حجز جديد" : isTeacherBookingDomain && activeModuleDef.key === "module-05" ? "إضافة حصة" : selected.key === "shipping" && activeModuleDef.key === "module-02" ? "شحنة جديدة" : selected.key === "shipping" && activeModuleDef.key === "module-03" ? "إضافة كشف توزيع" : "إضافة سجل جديد"}</button> : null}</div>
+      <div className="erp-page-title"><div><span>{selected.english}</span><h2>{isBookingSystem ? bookingModuleLabel(activeModuleDef.key, activeModuleDef.label) : activeModuleDef.label}</h2>{selected.key === "restaurant" && activeModuleDef.key === "module-06" && <small>تذاكر المطبخ تُنشأ تلقائيًا من الطلبات وتُدار من هذه الشاشة.</small>}</div>{isPackageManagementModule ? <button type="button" className="erp-action primary" onClick={() => { if (!packageRowsForSale.length) { openNew(); setMessage("لا توجد باقات معرفة لهذا الفرع. أضف الباقة أولًا ثم ابدأ بيعها."); return; } setPackageChooserOpen(true); }}>بيع باقة</button> : !bookingReadOnlyModule && !(selected.key === "restaurant" && activeModuleDef.key === "module-06") ? <button type="button" className="erp-action primary" onClick={openNew}>{isBookingSystem && activeModuleDef.key === "module-06" ? (isTeacherBookingDomain ? "إضافة حصة للطالب" : "إضافة حجز جديد") : isTeacherBookingDomain && activeModuleDef.key === "module-05" ? "إضافة مادة / حصة" : selected.key === "shipping" && activeModuleDef.key === "module-02" ? "شحنة جديدة" : selected.key === "shipping" && activeModuleDef.key === "module-03" ? "إضافة كشف توزيع" : "إضافة سجل جديد"}</button> : null}</div>
       {message && <div className="erp-message" role="status">{message}</div>}
       {isShippingMerchant && activeModuleDef.key === "module-02" && <section className="erp-summary-grid">
         <article className="erp-summary"><small>إجمالي شحناتك</small><strong>{shippingMerchantShipments.length}</strong></article>
