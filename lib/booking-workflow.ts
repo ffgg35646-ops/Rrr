@@ -45,6 +45,10 @@ export function normalizeBookingServiceName(value: unknown): string {
     .replace(/\s+/g, " ")
     .trim();
 }
+export function findBookingServiceByName<T extends { name?: unknown }>(rows: readonly T[], name: unknown): T | undefined {
+  const key = normalizeBookingServiceName(name);
+  return key ? rows.find((row) => normalizeBookingServiceName(row.name) === key) : undefined;
+}
 export function isBookingServiceAvailable(status: unknown): boolean {
   const value = normalizeBookingServiceName(status || "متاحة");
   return !["موقوف", "موقوفة", "غير متاح", "غير متاحة", "غير نشط", "غير نشطة", "ملغي", "ملغى", "معطل", "معطلة"].includes(value);
