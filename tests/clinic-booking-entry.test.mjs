@@ -175,7 +175,7 @@ test("teacher class actions open the service editor instead of a booking form", 
   assert.equal(screen.includes('"إضافة حصة": "module-05"'), false);
   assert.equal(screen.includes('"إضافة حصص": "module-05"'), false);
   assert.equal(screen.includes('"جدول الحصص": "module-06"'), false);
-  assert.ok(screen.includes('setActiveModule("module-05")'));
+  assert.equal(screen.includes('setActiveModule("module-05")'), false);
   assert.equal(screen.includes('}>إضافة حصة</button>'), false);
   assert.ok(screen.includes('isTeacherBookingDomain && activeModuleDef.key === "module-05" ? "إضافة مادة / حصة"'));
   assert.ok(screen.includes('isTeacherBookingDomain ? "إضافة حصة للطالب" : "إضافة حجز جديد"'));
