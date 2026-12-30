@@ -34,7 +34,7 @@ test("booking service lookup resolves the saved service consistently across book
   const service = { id: "arabic-lesson", name: "حصة عربي", price: 120, duration: 45, status: "متاحة" };
   const rows = [service];
   assert.equal(findBookingServiceByName(rows, " حِصَّة  عَرَبِيّ ")?.id, "arabic-lesson");
-  assert.equal(findBookingServiceByName(rows, "\\u200fحصة عربي\\u200f")?.price, 120);
+  assert.equal(findBookingServiceByName(rows, "\u200fحصة عربي\u200f")?.price, 120);
   assert.equal(findBookingServiceByName(rows, "خدمة أخرى"), undefined);
 });
 
