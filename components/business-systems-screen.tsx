@@ -1478,7 +1478,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     const linkedInvoiceId = String(existingPartyData.studentFeeInvoiceId || student.studentFeeInvoiceId || "");
     const linkedInvoice = snapshot.docs.find((doc) => doc.id === linkedInvoiceId) ||
       snapshot.docs.find((doc) => doc.name === "المبيعات" && doc.status !== "cancelled" &&
-        String(doc.studentId || "") === student.id && doc.sourceSystem === activityScopeKey);
+        String((doc as unknown as Record<string, unknown>).studentId || "") === student.id && doc.sourceSystem === activityScopeKey);
     const previousAmount = Number(existingPartyData.amount ?? student.amount ?? linkedInvoice?.total ?? 0);
     const amountChanged = Math.abs(previousAmount - amount) > 0.009;
     let invoiceId = linkedInvoice?.status === "cancelled" ? "" : linkedInvoice?.id || "";
@@ -1502,8 +1502,8 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
 
     if (amount > 0 && !invoiceId) {
       const matchingInvoice = snapshot.docs.find((doc) =>
-        doc.name === "المبيعات" && doc.status !== "cancelled" && doc.sourceSystem === activityScopeKey &&
-        String(doc.studentId || "") === student.id && Math.abs(Number(doc.total || 0) - amount) <= 0.009
+        doc.name === "المبيعات" && doc.status !== "cancelled" && doc.id !== linkedInvoice?.id && doc.sourceSystem === activityScopeKey &&
+        String((doc as unknown as Record<string, unknown>).studentId || "") === student.id && Math.abs(Number(doc.total || 0) - amount) <= 0.009
       );
       if (matchingInvoice) {
         invoiceId = matchingInvoice.id;
