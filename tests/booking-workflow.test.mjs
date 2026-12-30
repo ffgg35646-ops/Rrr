@@ -5,7 +5,9 @@ import {
   buildBookingCalendarWeek,
   buildRecurringBookingDates,
   calculateBookingOccupancy,
-  findBookingSlotIssue
+  findBookingSlotIssue,
+  normalizeBookingServiceName,
+  isBookingServiceAvailable
 } from "../lib/booking-workflow.ts";
 
 const resource = {
@@ -18,6 +20,22 @@ const base = {
   date: "2026-12-28", time: "10:00", duration: 60, resource, service,
   settings: { slotBuffer: 0, holidays: "" }, bookings: []
 };
+
+
+test("booking service names match despite Arabic marks, invisible direction characters and spacing", () => {
+  assert.equal(normalizeBookingServiceName(" حِصَّة  عَرَبِيّ "), "حصة عربي");
+  assert.equal(normalizeBookingServiceName("\u200fحصة\u200f   عربي"), "حصة عربي");
+  assert.equal(normalizeBookingServiceName("حصةـ عربي"), "حصة عربي");
+});
+
+test("booking service availability accepts active labels and rejects explicitly disabled services", () => {
+  for (const status of ["متاحة", "نشط", "نشطة", "متاح", "فعال", ""]) {
+    assert.equal(isBookingServiceAvailable(status), true, status);
+  }
+  for (const status of ["موقوف", "موقوفة", "غير متاحة", "غير نشطة", "معطل"]) {
+    assert.equal(isBookingServiceAvailable(status), false, status);
+  }
+});
 
 test("booking slot accepts an available time inside resource hours", () => {
   assert.equal(findBookingSlotIssue(base), null);
