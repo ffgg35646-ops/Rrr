@@ -145,3 +145,31 @@ test("POS and employee custody treasuries receive separate auto-created detailed
   assert.equal(custody.financeAccounts.find(account => account.code === saved.find(row => row.id === "treasury-pos").code).parent, "11");
   assert.equal(custody.financeAccounts.find(account => account.code === saved.find(row => row.id === "treasury-custody").code).parent, "11");
 });
+
+
+test("saving a shift assigns selected active employees and clears employees removed from that shift", () => {
+  const state = createDefaultSnapshot();
+  const employees = ["employee-one", "employee-two", "employee-three"].reduce((current, id, index) =>
+    applyShopOperation(current, op("create-" + id, "hrms.save", {
+      kind: "employees",
+      record: { id, name: "موظف " + (index + 1), status: "نشط", basicSalary: 1000 }
+    })), state);
+  const firstShift = applyShopOperation(employees, op("shift-first", "hrms.save", {
+    kind: "shifts",
+    record: { id: "shift-first", name: "الصباحية", start: "09:00", end: "17:00", days: ["السبت"], assignedEmployeeIds: ["employee-one", "employee-two"] }
+  }));
+  assert.equal(firstShift.hrms.employees.find(employee => employee.id === "employee-one").shiftId, "shift-first");
+  assert.equal(firstShift.hrms.employees.find(employee => employee.id === "employee-two").shiftId, "shift-first");
+  const secondShift = applyShopOperation(firstShift, op("shift-second", "hrms.save", {
+    kind: "shifts",
+    record: { id: "shift-second", name: "المسائية", start: "17:00", end: "23:00", days: ["السبت"], assignedEmployeeIds: ["employee-two", "employee-three"] }
+  }));
+  assert.equal(secondShift.hrms.employees.find(employee => employee.id === "employee-two").shiftId, "shift-second");
+  assert.equal(secondShift.hrms.employees.find(employee => employee.id === "employee-three").shiftId, "shift-second");
+  const updatedFirst = applyShopOperation(secondShift, op("shift-first-update", "hrms.save", {
+    kind: "shifts",
+    record: { id: "shift-first", name: "الصباحية", start: "09:00", end: "17:00", days: ["السبت"], assignedEmployeeIds: [] }
+  }));
+  assert.equal(updatedFirst.hrms.employees.find(employee => employee.id === "employee-one").shiftId, undefined);
+  assert.equal(updatedFirst.hrms.employees.find(employee => employee.id === "employee-two").shiftId, "shift-second");
+});
