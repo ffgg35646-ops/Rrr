@@ -628,7 +628,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
           Number(row.remainingSessions || 0) > 0 &&
           (!row.endDate || String(row.endDate) >= String(form.date || today())) &&
           (!form.customer || String(row.customer || "") === String(form.customer)) &&
-          (!row.service || !form.service || String(row.service) === String(form.service)))
+          (!row.service || !form.service || normalizeBookingServiceName(row.service) === normalizeBookingServiceName(form.service)))
       : isBookingSystem && activeModuleDef.key === "module-06" && field.key === "customer"
         ? branchRows.filter((row) => String(row.status || "نشط") !== "موقوف")
         : isBookingSystem && activeModuleDef.key === "module-06" && field.key === "service"
@@ -1100,7 +1100,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
         if (!subscription || !["نشط","مدفوع جزئيًا"].includes(String(subscription.status || "")) || Number(subscription.remainingSessions || 0) <= 0) { setMessage("الاشتراك المحدد غير نشط أو لا توجد جلسات متبقية."); return; }
         if (subscription.endDate && String(subscription.endDate) < String(form.date || "")) { setMessage("تاريخ الحجز يتجاوز صلاحية الاشتراك."); return; }
         if (String(subscription.customer || "") !== String(form.customer || "") || bookingBranchId(subscription) !== String(form.branchId || bookingBranchId(subscription))) { setMessage("الاشتراك لا يخص العميل أو الفرع المحدد."); return; }
-        if (subscription.service && String(subscription.service) !== String(form.service || "")) { setMessage("الاشتراك لا يغطي الخدمة المختارة."); return; }
+        if (subscription.service && normalizeBookingServiceName(subscription.service) !== normalizeBookingServiceName(form.service)) { setMessage("الاشتراك لا يغطي الخدمة المختارة."); return; }
         const repeatCount = editing ? 1 : String(form.repeatPattern || "مرة واحدة") === "مرة واحدة" ? 1 : Math.max(1, Math.trunc(Number(form.repeatCount || 1)));
         if (repeatCount > Number(subscription.remainingSessions || 0)) { setMessage("عدد المواعيد المتكررة أكبر من الجلسات المتبقية في الاشتراك."); return; }
       }
