@@ -23,9 +23,7 @@ export type BookingScheduleDefinition = {
 export type BookingScheduleSettings = {
   workStart?: string;
   workEnd?: string;
-  holidays?: string;
   workingDays?: string;
-  slotBuffer?: number | string;
 };
 export type BookingSlotInput = {
   date: string;
@@ -104,7 +102,6 @@ export function findBookingSlotIssue(input: BookingSlotInput): string | null {
   const resourceEnd = input.resource ? minutes(String(input.resource.workEnd || "23:59")) : businessEnd;
   if (resourceStart === null || resourceEnd === null || start < resourceStart || end > resourceEnd) return "الموعد خارج ساعات عمل مقدم الخدمة المحدد.";
   const settings = input.settings || {};
-  if (list(settings.holidays).includes(input.date)) return "هذا التاريخ محدد كإجازة أو يوم مغلق في إعدادات الحجز.";
   const weekday = dayNames[new Date(input.date + "T12:00:00").getDay()];
   const configuredDays = list(input.resource?.workingDays || settings.workingDays);
   if (configuredDays.length && !configuredDays.includes(weekday) && !configuredDays.includes(String(new Date(input.date + "T12:00:00").getDay()))) return "مقدم الخدمة المحدد لا يعمل في هذا اليوم.";
@@ -113,7 +110,6 @@ export function findBookingSlotIssue(input: BookingSlotInput): string | null {
     const [from, to] = period.split("-").map((part) => minutes(part.trim()));
     return from !== undefined && to !== undefined && from !== null && to !== null && start < to && end > from;
   })) return "الموعد يتعارض مع فترة راحة مقدم الخدمة المحدد.";
-  const buffer = Math.max(0, Number(settings.slotBuffer || 0));
   const overlaps = (input.bookings || []).filter((booking) => {
     const sameTarget = input.resource
       ? booking.resourcePartyId
@@ -124,8 +120,8 @@ export function findBookingSlotIssue(input: BookingSlotInput): string | null {
       ["ملغي","لم يحضر","مرفوض"].includes(String(booking.status || ""))) return false;
     const otherStart = minutes(String(booking.time || ""));
     if (otherStart === null) return false;
-    const otherEnd = otherStart + Math.max(1, Number(booking.duration || 30)) + buffer;
-    return start < otherEnd && otherStart < end + buffer;
+    const otherEnd = otherStart + Math.max(1, Number(booking.duration || 30));
+    return start < otherEnd && otherStart < end;
   });
   const serviceCapacity = Math.max(1, Number(input.service.capacity || 1));
   const resourceCapacity = input.resource ? Math.max(1, Number(input.resource.capacity || 1)) : serviceCapacity;
@@ -190,7 +186,6 @@ export function calculateBookingOccupancy(input: BookingOccupancyInput): Booking
   const to = new Date(input.toDate + "T12:00:00");
   if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || formatDate(from) !== input.fromDate || formatDate(to) !== input.toDate || from > to) return [];
   const dayNames = ["الأحد","الإثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
-  const holidays = list(input.settings?.holidays);
   return input.resources.map((resource) => {
     const start = minutes(String(resource.workStart || input.settings?.workStart || "00:00"));
     const end = minutes(String(resource.workEnd || input.settings?.workEnd || "23:59"));
@@ -206,7 +201,7 @@ export function calculateBookingOccupancy(input: BookingOccupancyInput): Booking
     let guard = 0;
     while (cursor <= to && guard < 3661) {
       const key = formatDate(cursor);
-      if (!holidays.includes(key) && (!configuredDays.length || configuredDays.includes(dayNames[cursor.getDay()]) || configuredDays.includes(String(cursor.getDay())))) workingDays++;
+      if (!configuredDays.length || configuredDays.includes(dayNames[cursor.getDay()]) || configuredDays.includes(String(cursor.getDay()))) workingDays++;
       cursor.setDate(cursor.getDate() + 1);
       guard++;
     }
@@ -216,7 +211,7 @@ export function calculateBookingOccupancy(input: BookingOccupancyInput): Booking
     const matched = input.bookings.filter((booking) => {
       const bookingDate = String(booking.date || "");
       if (booking.resource !== resource.name || bookingDate < input.fromDate || bookingDate > input.toDate ||
-          holidays.includes(bookingDate) || ["ملغي","لم يحضر","مرفوض"].includes(String(booking.status || ""))) return false;
+          ["ملغي","لم يحضر","مرفوض"].includes(String(booking.status || ""))) return false;
       const parsedDate = new Date(bookingDate + "T12:00:00");
       if (Number.isNaN(parsedDate.getTime()) || formatDate(parsedDate) !== bookingDate) return false;
       return !configuredDays.length || configuredDays.includes(dayNames[parsedDate.getDay()]) || configuredDays.includes(String(parsedDate.getDay()));
