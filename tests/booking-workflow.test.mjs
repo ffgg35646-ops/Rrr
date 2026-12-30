@@ -167,16 +167,16 @@ test("booking provider dropdown includes saved supplier accounts and permits no 
   assert.ok(app.includes('pageTarget === "الموردون"'));
 });
 
-test("booking service is required while provider is an optional predefined choice", () => {
+test("booking service is optional while provider remains an optional predefined choice", () => {
   const screen = readFileSync(new URL("../components/business-systems-screen.tsx", import.meta.url), "utf8");
-  assert.match(screen, /requiredBookingChoice = isBookingSystem && activeModuleDef\.key === "module-06" && field\.key === "service"/);
+  assert.match(screen, /optionalBookingServiceChoice = isBookingSystem && activeModuleDef\.key === "module-06" && field\.key === "service"/);
   assert.match(screen, /resourceLabel: "الطبيب"/);
   assert.match(screen, /resourceLabel: "الشيف"/);
   assert.match(screen, /resourceLabel: "المورد"/);
-  assert.match(screen, /if \(!service\) \{ setMessage\("اختر خدمة معرفة مسبقًا\."/);
-  assert.match(screen, /options\.length \|\| requiredBookingChoice \|\| predefinedResourceChoice/);
-  assert.match(screen, /field\.key === "service" && field\.options \? <select required disabled=\{!field\.options\.length\}/);
-  assert.match(screen, /بدون تحديد/);
+  assert.match(screen, /savedService \|\| \{ name: "", duration: Number\(form\.duration \|\| 30\)/);
+  assert.match(screen, /options\.length \|\| optionalBookingServiceChoice \|\| predefinedResourceChoice/);
+  assert.match(screen, /field\.key === "service" && field\.options \? <select value=\{form\.service \|\| ""\}/);
+  assert.match(screen, /بدون تحديد خدمة \(اختياري\)/);
   assert.match(screen, /predefinedResourceChoice = isBookingSystem && activeModuleDef\.key === "module-06" && field\.key === "resource"/);
 });
 
