@@ -86,7 +86,9 @@ test("package sale shows balances for every booking domain and blocks the whole 
   assert.ok(screen.includes('f("balance", "الرصيد", "number")'));
   assert.ok(screen.includes('f("availableCredit", "المتاح للشراء", "text")'));
   assert.ok(screen.includes('{isBookingSystem ? <div className="erp-field">'));
-  assert.ok(screen.includes('+ إضافة {bookingProfile.customerLabel}'));
+  assert.ok(screen.includes('+ إضافة خانة اختيار'));
+  assert.ok(screen.includes('const bookingPackageCustomerParties = clinicPatientParties;'));
+  assert.ok(screen.includes('زر + يضيف خانة اختيار فقط ولا ينشئ حسابًا جديدًا'));
   assert.ok(screen.includes("const insufficientCustomers = isBookingSystem"));
   assert.ok(screen.includes("hasSufficientPackageCredit"));
   assert.ok(screen.includes("غير مسموح بإضافة الباقة للحسابات التالية لعدم كفاية حد الائتمان المتاح"));
