@@ -1061,7 +1061,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     if (isBookingSystem && activeModuleDef?.key === "module-04") { initial.capacity = "1"; initial.status = "نشط"; }
     if (isBookingSystem && activeModuleDef?.key === "module-05") { initial.duration = "30"; initial.capacity = "1"; initial.status = "متاحة"; }
     if (isPackageManagementModule) { initial.status = "متاحة"; initial.packageCode = "PKG-" + String(Date.now()).slice(-8); }
-    if (selected?.key === "custom-bookings" && activeModuleDef?.key === "module-06") { initial.repeatPattern = "مرة واحدة"; initial.repeatCount = "1"; }
+    if (isBookingSystem && activeModuleDef?.key === "module-06") { initial.repeatPattern = "مرة واحدة"; initial.repeatCount = "1"; }
     if (isBookingSystem && activeModuleDef?.key === "module-11") { initial.subscriptionNo = "SUB-" + String(Date.now()).slice(-8); initial.remainingSessions = "0"; initial.totalSessions = "0"; initial.status = "غير مسدد"; }
     if (selected?.key === "clinic" && activeModuleDef?.key === "module-07") initial.status = "مطلوب";
     if (selected?.key === "flight-booking" && activeModuleDef?.key === "module-03") initial.status = "طلب جديد";
