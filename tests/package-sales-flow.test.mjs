@@ -76,18 +76,35 @@ test("package purchases enforce the customer's available credit before creating 
   assert.equal(hasSufficientPackageCredit(0, undefined, 500), true);
 });
 
+
 test("package sale shows balances for every booking domain and blocks the whole batch before saving", () => {
-  assert.match(screen, /bookingCustomerDirectoryModule[\\s\\S]*?f\\("balance", "الرصيد", "number"\\)/);
-  assert.match(screen, /availableCredit: getPackageAvailableCredit/);
-  assert.match(screen, /isBookingSystem \\? <div className="erp-field">[\\s\\S]*?\+ إضافة \\{bookingProfile.customerLabel\\}/);
-  assert.match(screen, /const insufficientCustomers = isBookingSystem[\\s\\S]*?hasSufficientPackageCredit/);
-  assert.match(screen, /غير مسموح بإضافة الباقة للحسابات التالية لعدم كفاية حد الائتمان المتاح/);
+  assert.ok(screen.includes('const bookingCustomerDirectoryModule = isBookingSystem && activeModuleDef?.key === "module-03";'));
+  assert.ok(screen.includes('f("balance", "الرصيد", "number")'));
+  assert.ok(screen.includes('f("availableCredit", "المتاح للشراء", "text")'));
+  assert.ok(screen.includes('{isBookingSystem ? <div className="erp-field">'));
+  assert.ok(screen.includes('+ إضافة {bookingProfile.customerLabel}'));
+  assert.ok(screen.includes("const insufficientCustomers = isBookingSystem"));
+  assert.ok(screen.includes("hasSufficientPackageCredit"));
+  assert.ok(screen.includes("غير مسموح بإضافة الباقة للحسابات التالية لعدم كفاية حد الائتمان المتاح"));
 });
 
 test("package sales activate immediately and use the optional start date as the entitlement start", () => {
-  assert.match(screen, /const effectiveStartDate = subscriptionStartDate \\|\\| today\\(\\)/);
-  assert.match(screen, /startDate: effectiveStartDate, endDate, status: "نشط"/);
-  assert.match(screen, /setSubscriptionStartDate\\(""\\)/);
-  assert.match(screen, /date: today\\(\\)/);
-  assert.match(screen, /اتركه فارغًا ليبدأ الاشتراك من لحظة حفظ البيع/);
+  assert.ok(screen.includes("const effectiveStartDate = subscriptionStartDate || today();"));
+  assert.ok(screen.includes('startDate: effectiveStartDate, endDate, status: "نشط"'));
+  assert.ok(screen.includes('setSubscriptionStartDate(""); setSubscriptionEndDate("");'));
+  assert.ok(screen.includes("paidAmount: 0, date: today(),"));
+  assert.ok(screen.includes("اتركه فارغًا ليبدأ الاشتراك من لحظة حفظ البيع"));
+  assert.ok(screen.includes('activatedAt: subscriptionStartDate ? effectiveStartDate + "T00:00:00" : savedAt'));
+});
+
+test("a subscription cannot be used before its exact activation timestamp", () => {
+  assert.ok(screen.includes('new Date(String(form.date) + "T" + String(form.time) + ":00").getTime() >= new Date(String(row.activatedAt)).getTime()'));
+  assert.ok(screen.includes("لا يمكن استخدام الاشتراك قبل وقت تفعيله."));
+  assert.ok(screen.includes("لا يمكن خصم جلسة من اشتراك قبل وقت تفعيله."));
+});
+
+test("retrying a multi-customer package sale skips credit checks for already invoiced customers in that same batch", () => {
+  assert.ok(screen.includes("const saleBatchId = subscriptionSaleBatchId || makeId();"));
+  assert.ok(screen.includes('const existingBatchSubscriptions = (allData[dataSystemKey]?.["module-11"] || []).filter'));
+  assert.ok(screen.includes("alreadyInvoicedCustomerIds.has(party.id)"));
 });
