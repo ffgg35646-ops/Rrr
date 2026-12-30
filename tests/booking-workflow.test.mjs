@@ -181,7 +181,7 @@ test("booking sidebar entries open dedicated pages instead of one crowded tab st
   assert.ok(screen.includes('onClick={() => void cancelBooking(row)}'));
   assert.ok(screen.includes('"تقارير الحجوزات": "module-10"'));
   assert.ok(screen.includes('"إعدادات الحجز": "module-02"'));
-  assert.ok(screen.includes('setActiveModule(selectedSystemKey ? (bookingNavigationModules[page] || shippingNavigationModules[page] || "module-01") : "")'));
+  assert.ok(screen.includes('setActiveModule(selectedSystemKey ? (isTeacherBookingDomain && page === "الحجوزات" ? "module-06" : bookingNavigationModules[page] || shippingNavigationModules[page] || "module-01") : "")'));
   assert.ok(screen.includes('{!isBookingSystem && <section className="erp-panel"><h2>أقسام النظام</h2>'));
   assert.ok(screen.includes('{isBookingSystem && activeModuleDef?.key === "module-01" && <section className="erp-panel">'));
   assert.ok(screen.includes('<button type="button" className="erp-action primary" onClick={() => {'));
@@ -189,7 +189,7 @@ test("booking sidebar entries open dedicated pages instead of one crowded tab st
   assert.equal(screen.includes('onNavigate("مقدمو الخدمة")'), false);
   assert.equal(screen.includes('onNavigate("خدمات الحجوزات")'), false);
 
-  assert.ok(app.includes('"الحجوزات": ["الحجوزات", "مواعيد الحجوزات"'));
+  assert.ok(app.includes('"الحجوزات": ["الحجوزات", "حجوزات الحصص والطلاب", "مواعيد الحجوزات"'));
   assert.ok(screen.includes('{isBookingSystem && bookingNavigationModules[page] && activeModuleDef ? bookingModuleLabel(activeModuleDef.key, activeModuleDef.label) : bookingPageTitle}'));
   assert.ok(screen.includes('<h2>{isBookingSystem ? bookingModuleLabel(activeModuleDef.key, activeModuleDef.label) : activeModuleDef.label}</h2>'));
   assert.ok(app.includes('if (BOOKING_NAVIGATION_PAGES.has(page) && typeof explicitUserPage === "boolean") return explicitUserPage;'));
