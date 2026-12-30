@@ -154,7 +154,7 @@ test("teacher students can be added and edited with an initial amount", () => {
   assert.ok(screen.includes("const teacherStudentModule = bookingCustomerDirectoryModule && isTeacherBookingDomain;"));
   assert.ok(screen.includes('f("amount", "المبلغ المبدئي", "number")'));
   assert.ok(screen.includes('!(isTeacherBookingDomain && activeModuleDef?.key === "module-03")'));
-  assert.ok(screen.includes('if (isBookingSystem && isTeacherBookingDomain && activeModuleDef?.key === "module-03") initial.amount = "0";'));
+  assert.ok(screen.includes('if (isBookingSystem && isTeacherBookingDomain && activeModuleDef?.key === "module-03") { initial.amount = "0"; initial.balance = "0"; }'));
   assert.ok(screen.includes("if (isTeacherBookingDomain) {"));
   assert.ok(screen.includes('isBookingSystem && isTeacherBookingDomain && activeModuleDef.key === "module-03" ? <select'));
 });
