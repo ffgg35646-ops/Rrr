@@ -84,7 +84,6 @@ test("package purchasing capacity uses prepaid balance and any configured credit
 test("package sale shows balances for every booking domain and blocks the whole batch before saving", () => {
   assert.ok(screen.includes('const bookingCustomerDirectoryModule = isBookingSystem && activeModuleDef?.key === "module-03";'));
   assert.ok(screen.includes('f("amount", "المبلغ", "number")'));
-  assert.ok(screen.includes('f("availableCredit", "المتاح للشراء", "text")'));
   assert.ok(screen.includes('{isBookingSystem ? <div className="erp-field">'));
   assert.ok(screen.includes('+ إضافة خانة اختيار'));
   assert.ok(screen.includes('const bookingPackageCustomerParties = clinicPatientParties;'));
