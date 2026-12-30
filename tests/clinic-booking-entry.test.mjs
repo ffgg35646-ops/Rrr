@@ -154,7 +154,7 @@ test("teacher students can be added and edited with an initial amount", () => {
   assert.ok(screen.includes("const teacherStudentModule = bookingCustomerDirectoryModule && isTeacherBookingDomain;"));
   assert.ok(screen.includes('f("amount", "المبلغ المبدئي", "number")'));
   assert.ok(screen.includes('!(isTeacherBookingDomain && activeModuleDef?.key === "module-03")'));
-  assert.ok(screen.includes('if (isBookingSystem && isTeacherBookingDomain && activeModuleDef?.key === "module-03") initial.amount = "0";'));
+  assert.ok(screen.includes('if (isBookingSystem && isTeacherBookingDomain && activeModuleDef?.key === "module-03") { initial.amount = "0"; initial.balance = "0"; }'));
   assert.ok(screen.includes("if (isTeacherBookingDomain) {"));
   assert.ok(screen.includes('isBookingSystem && isTeacherBookingDomain && activeModuleDef.key === "module-03" ? <select'));
 });
@@ -172,15 +172,18 @@ test("teacher package sale adds selectors for existing shared customer accounts"
 test("teacher class actions open the service editor instead of a booking form", () => {
   const screen = read("../components/business-systems-screen.tsx");
   assert.ok(screen.includes('"المواد والحصص": "module-05"'));
-  assert.ok(screen.includes('"إضافة حصة": "module-05"'));
-  assert.ok(screen.includes('"جدول الحصص": "module-06"'));
+  assert.equal(screen.includes('"إضافة حصة": "module-05"'), false);
+  assert.equal(screen.includes('"إضافة حصص": "module-05"'), false);
+  assert.equal(screen.includes('"جدول الحصص": "module-06"'), false);
   assert.ok(screen.includes('setActiveModule("module-05")'));
   assert.ok(screen.includes('}>إضافة حصة</button>'));
   assert.ok(screen.includes('isTeacherBookingDomain && activeModuleDef.key === "module-05" ? "إضافة حصة"'));
   assert.ok(screen.includes('"إضافة مادة / حصة"'));
   assert.ok(screen.includes('"اسم المادة / الحصة"'));
   const workspace = read("../components/erp-workspace.tsx");
-  assert.ok(workspace.includes('"المواد والحصص", "إضافة حصة", "إضافة حصص", "جدول الحصص"'));
+  assert.ok(workspace.includes('"المواد والحصص", "باقات الحجوزات"'));
+  assert.equal(workspace.includes("جدول الحصص"), false);
+  assert.equal(workspace.includes("إضافة حصص"), false);
 });
 
 test("teacher student page aliases open the student directory, not the booking dashboard", () => {
@@ -189,4 +192,33 @@ test("teacher student page aliases open the student directory, not the booking d
   assert.ok(screen.includes('"طلاب الحجوزات": "module-03"'));
   const workspace = read("../components/erp-workspace.tsx");
   assert.ok(workspace.includes('"حجوزات الطلاب", "طلاب الحجوزات"'));
+});
+
+
+test("teacher student form captures opening balance on the same add-student form", () => {
+  const screen = read("../components/business-systems-screen.tsx");
+  assert.ok(screen.includes('f("balance", "الرصيد", "number")'));
+  assert.ok(screen.includes('initial.balance = "0"'));
+  assert.ok(screen.includes('bal: linkedParty ? Number(linkedParty.bal || 0) : Number(values.balance || 0)'));
+});
+
+test("teacher package subscriptions remain drafts without a start date and show a subscriber register", () => {
+  const screen = read("../components/business-systems-screen.tsx");
+  assert.ok(screen.includes('if (!startDate) return "مسودة";'));
+  assert.ok(screen.includes('if (expiryDate && expiryDate < today()) return "منتهي";'));
+  assert.ok(screen.includes('if (startDate > today()) return "قائمة انتظار";'));
+  assert.ok(screen.includes('status: getSubscriptionStatus(effectiveStartDate, endDate || "")'));
+  assert.ok(screen.includes('<h3>سجل المشتركين</h3>'));
+  assert.ok(screen.includes('{isPackageManagementModule && <section className="erp-panel">'));
+  assert.equal(screen.includes('isPackageManagementModule && isTeacherBookingDomain && <section'), false);
+  assert.equal(screen.includes('f("subscriptionId","اشتراك العميل")'), false);
+});
+
+
+test("subscription register is shared by all booking domains and uses generic customer labels", () => {
+  const screen = read("../components/business-systems-screen.tsx");
+  assert.ok(screen.includes('{isPackageManagementModule && <section className="erp-panel">'));
+  assert.ok(screen.includes("<th>العميل</th><th>الباقة</th>"));
+  assert.ok(screen.includes('status: getSubscriptionStatus(effectiveStartDate, endDate || "")'));
+  assert.equal(screen.includes('f("subscriptionId","اشتراك العميل")'), false);
 });

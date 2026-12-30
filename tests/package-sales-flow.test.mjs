@@ -88,19 +88,21 @@ test("package sale shows balances for every booking domain and blocks the whole 
   assert.ok(screen.includes('{isBookingSystem ? <div className="erp-field">'));
   assert.ok(screen.includes('+ إضافة خانة اختيار'));
   assert.ok(screen.includes('const bookingPackageCustomerParties = clinicPatientParties;'));
-  assert.ok(screen.includes('زر + يضيف خانة اختيار فقط ولا ينشئ حسابًا جديدًا'));
+  assert.equal(screen.includes('زر + يضيف خانة اختيار فقط ولا ينشئ حسابًا جديدًا'), false);
   assert.ok(screen.includes("const insufficientCustomers = isBookingSystem"));
   assert.ok(screen.includes("hasSufficientPackageCredit"));
   assert.ok(screen.includes("غير مسموح بإضافة الباقة للحسابات التالية لعدم كفاية حد الائتمان المتاح"));
 });
 
-test("package sales activate immediately and use the optional start date as the entitlement start", () => {
-  assert.ok(screen.includes("const effectiveStartDate = subscriptionStartDate || today();"));
-  assert.ok(screen.includes('startDate: effectiveStartDate, endDate, status: "نشط"'));
+test("package sales use draft, waiting, active and expired states from the selected dates", () => {
+  assert.ok(screen.includes("const effectiveStartDate = subscriptionStartDate;"));
+  assert.ok(screen.includes('if (!startDate) return "مسودة";'));
+  assert.ok(screen.includes('if (expiryDate && expiryDate < today()) return "منتهي";'));
+  assert.ok(screen.includes('if (startDate > today()) return "قائمة انتظار";'));
+  assert.ok(screen.includes('status: getSubscriptionStatus(effectiveStartDate, endDate || "")'));
+  assert.ok(screen.includes('activatedAt: effectiveStartDate ? effectiveStartDate + "T00:00:00" : ""'));
   assert.ok(screen.includes('setSubscriptionStartDate(""); setSubscriptionEndDate("");'));
   assert.ok(screen.includes("paidAmount: 0, date: today(),"));
-  assert.ok(screen.includes("اتركه فارغًا ليبدأ الاشتراك من لحظة حفظ البيع"));
-  assert.ok(screen.includes('activatedAt: subscriptionStartDate ? effectiveStartDate + "T00:00:00" : savedAt'));
 });
 
 test("a subscription cannot be used before its exact activation timestamp", () => {
