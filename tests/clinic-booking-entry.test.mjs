@@ -64,7 +64,7 @@ test("clinic and teacher bookings use their existing customer and supplier maste
   assert.ok(screen.includes("const clinicPatient = usesClinicPatient ? snapshot.parties.find"));
   assert.ok(screen.includes("baseRecord.partyId = clinicPatient.id"));
   assert.ok(screen.includes("party.id === name || party.n === name"));
-  assert.ok(screen.includes("const selectedStudents = isBookingSystem")); assert.ok(screen.includes("selectedStudentIds.map((studentId) => bookingPackageCustomerParties.find"));
+  assert.ok(screen.includes("const selectedParties = isBookingSystem"));
   assert.ok(screen.includes("const bookingInvoiceCustomer = snapshot.parties.find"));
   assert.ok(screen.includes("const persistedInvoiceCustomer = snapshot.parties.find((party) => party.id === partyId && party.c === 1 && !party.off)"));
   assert.ok(screen.includes("const partyId = bookingInvoiceCustomer?.id || await bookingParty"));
@@ -150,7 +150,8 @@ test("booking providers and purchasing suppliers use the same supplier master", 
 
 test("teacher students can be added and edited with an initial amount", () => {
   const screen = read("../components/business-systems-screen.tsx");
-  assert.ok(screen.includes('const teacherStudentModule = isBookingSystem && isTeacherBookingDomain && activeModuleDef?.key === "module-03";'));
+  assert.ok(screen.includes('const bookingCustomerDirectoryModule = isBookingSystem && activeModuleDef?.key === "module-03";'));
+  assert.ok(screen.includes("const teacherStudentModule = bookingCustomerDirectoryModule && isTeacherBookingDomain;"));
   assert.ok(screen.includes('f("amount", "المبلغ المبدئي", "number")'));
   assert.ok(screen.includes('!(isTeacherBookingDomain && activeModuleDef?.key === "module-03")'));
   assert.ok(screen.includes('if (isBookingSystem && isTeacherBookingDomain && activeModuleDef?.key === "module-03") initial.amount = "0";'));
@@ -161,11 +162,11 @@ test("teacher students can be added and edited with an initial amount", () => {
 test("teacher package sale adds selectors for existing shared customer accounts", () => {
   const screen = read("../components/business-systems-screen.tsx");
   assert.ok(screen.includes("const bookingPackageCustomerParties = clinicPatientParties;"));
-  assert.ok(screen.includes("+ إضافة طالب"));
+  assert.ok(screen.includes("+ إضافة {bookingProfile.customerLabel}"));
   assert.ok(screen.includes("bookingPackageCustomerParties.filter"));
-  assert.ok(screen.includes("const selectedStudents = isBookingSystem"));
-  assert.ok(screen.includes("selectedStudentIds.map((studentId) => bookingPackageCustomerParties.find"));
-  assert.ok(screen.includes('students.map((student) => ({ partyId: student.id, customer: student.n'));
+  assert.ok(screen.includes("const selectedParties = isBookingSystem"));
+  assert.ok(screen.includes("selectedCustomerIds.map((customerId) => bookingPackageCustomerParties.find"));
+  assert.ok(screen.includes("customers.map((party) => ({ partyId: party.id, customer: party.n"));
 });
 
 test("teacher class actions open the service editor instead of a booking form", () => {
