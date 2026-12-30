@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { getPackageAvailableCredit, getPackageEntitlementCount, getPackageValidityDays, hasSufficientPackageCredit, isPackageAvailable } from "../lib/package-sales.ts";
+import { getPackageAvailableCredit, getPackageEntitlementCount, getPackagePrepaidBalance, getPackageValidityDays, hasSufficientPackageCredit, isPackageAvailable } from "../lib/package-sales.ts";
 
 const screen = readFileSync(new URL("../components/business-systems-screen.tsx", import.meta.url), "utf8");
 
@@ -66,18 +66,21 @@ test("booking payment account field explains which receiving account to select",
 });
 
 
-test("package purchases enforce the customer's available credit before creating subscriptions", () => {
-  assert.equal(getPackageAvailableCredit(0, 100), 100);
+test("package purchasing capacity uses prepaid balance and any configured credit line", () => {
+  assert.equal(getPackagePrepaidBalance(0), 0);
+  assert.equal(getPackagePrepaidBalance(-100), 100);
+  assert.equal(getPackagePrepaidBalance(100), 0);
+  assert.equal(getPackageAvailableCredit(0, undefined), 0);
+  assert.equal(getPackageAvailableCredit(-100, undefined), 100);
   assert.equal(getPackageAvailableCredit(10, 100), 90);
-  assert.equal(getPackageAvailableCredit(10, undefined), null);
-  assert.equal(hasSufficientPackageCredit(0, 100, 500), false);
+  assert.equal(getPackageAvailableCredit(-100, 500), 600);
+  assert.equal(hasSufficientPackageCredit(0, undefined, 500), false);
+  assert.equal(hasSufficientPackageCredit(-100, undefined, 100), true);
+  assert.equal(hasSufficientPackageCredit(-100, undefined, 500), false);
   assert.equal(hasSufficientPackageCredit(0, 500, 500), true);
   assert.equal(hasSufficientPackageCredit(100, 500, 400), true);
-  assert.equal(hasSufficientPackageCredit(0, undefined, 500), true);
 });
-
-
-
+ 
 test("package sale shows balances for every booking domain and blocks the whole batch before saving", () => {
   assert.ok(screen.includes('const bookingCustomerDirectoryModule = isBookingSystem && activeModuleDef?.key === "module-03";'));
   assert.ok(screen.includes('f("balance", "الرصيد", "number")'));
