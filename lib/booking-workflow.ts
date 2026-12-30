@@ -60,9 +60,11 @@ export function mergeBookingRecords<T extends { id?: unknown; bookingNo?: unknow
     })
   ];
 }
-export function findBookingServiceByName<T extends { name?: unknown }>(rows: readonly T[], name: unknown): T | undefined {
+export function findBookingServiceByName<T extends { name?: unknown; status?: unknown }>(rows: readonly T[], name: unknown): T | undefined {
   const key = normalizeBookingServiceName(name);
-  return key ? rows.find((row) => normalizeBookingServiceName(row.name) === key) : undefined;
+  if (!key) return undefined;
+  const matches = rows.filter((row) => normalizeBookingServiceName(row.name) === key);
+  return matches.find((row) => isBookingServiceAvailable(row.status)) || matches[0];
 }
 export function isBookingServiceAvailable(status: unknown): boolean {
   const value = normalizeBookingServiceName(status || "متاحة");
