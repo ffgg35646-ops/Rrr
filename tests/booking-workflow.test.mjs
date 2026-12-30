@@ -312,7 +312,7 @@ test("teacher subscriptions and payments are accessed from each student row", ()
   const screen = readFileSync(new URL("../components/business-systems-screen.tsx", import.meta.url), "utf8");
   const app = readFileSync(new URL("../app/page.tsx", import.meta.url), "utf8");
   assert.ok(app.includes('const isEmbeddedBookingPage = (page: string) => isBuiltInBookingDomain'));
-  assert.ok(app.includes('!isEmbeddedTeacherBookingPage(page.targetPage)'));
+  assert.ok(app.includes('!isEmbeddedBookingPage(page.targetPage)'));
   assert.ok(screen.includes('isTeacherBookingDomain && activeModuleDef.key === "module-03"'));
   assert.ok(screen.includes('<option value="subscriptions">اشتراكات الطالب</option>'));
   assert.ok(screen.includes('<option value="payments">مدفوعات</option>'));
