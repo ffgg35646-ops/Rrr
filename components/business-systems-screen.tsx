@@ -463,7 +463,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
   const bookingServiceRows = [...new Map([
     ...bookingServiceRows,
     ...(activeBookingDomain !== dataSystemKey ? allData[activeBookingDomain]?.["module-05"] || [] : [])
-  ].map((row) => [String(row.name || row.id || "").trim(), row]).filter(([name]) => Boolean(name))).values()];
+  ].map((row) => [String(row.name || row.id || "").trim(), row] as const).filter(([name]) => Boolean(name))).values()];
   const activeModuleDef = selected?.modules.find((item) => item.key === activeModule);
   const isPackageManagementModule = isBookingSystem && activeModuleDef?.key === "module-07" && /باقة|باقات/.test(bookingModuleLabel("module-07", activeModuleDef.label));
   const moduleIndex = selected && activeModuleDef ? selected.modules.findIndex((item) => item.key === activeModuleDef.key) : -1;
