@@ -4,11 +4,11 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { getUserFacingError } from "@/lib/user-facing-error";
 import { printDocument, saveDocumentPdf } from "@/lib/desktop-print";
 import { createInvoicePdf } from "@/lib/invoice-pdf";
-import { formatMoney, isPartyAvailableInBranch, type Party, type ShopSnapshot } from "@/lib/shop-data";
+import { formatMoney, getPartyBranchBalance, isPartyAvailableInBranch, type Party, type ShopSnapshot } from "@/lib/shop-data";
 import { buildBusinessSystemReport } from "@/lib/business-system-reports";
 import { buildBookingCalendarWeek, buildRecurringBookingDates, calculateBookingOccupancy, findBookingSlotIssue, normalizeBookingServiceName, findBookingServiceByName, isBookingServiceAvailable, mergeBookingRecords, type BookingOccupancyResource, type BookingScheduleDefinition, type BookingScheduleRecord, type BookingScheduleSettings } from "@/lib/booking-workflow";
 import { getSpecializedWorkflowActions, getSpecializedWorkflowNextStep, type WorkflowAction } from "@/lib/business-workflow-actions";
-import { getPackageEntitlementCount, getPackageValidityDays, isPackageAvailable } from "@/lib/package-sales";
+import { getPackageAvailableCredit, getPackageEntitlementCount, getPackageValidityDays, hasSufficientPackageCredit, isPackageAvailable } from "@/lib/package-sales";
 import { getBusinessDomainSourceKey } from "@/lib/business-domain";
 import CommerceOperationsScreen from "@/components/clothing-commerce-screen";
 import ErpModal from "@/components/erp-modal";
@@ -456,7 +456,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
   const [bookingCustomerCreateTarget, setBookingCustomerCreateTarget] = useState<"booking" | "subscription">("booking");
   const [subscriptionPartyIds, setSubscriptionPartyIds] = useState<string[]>([""]);
   const [subscriptionSaleBatchId, setSubscriptionSaleBatchId] = useState("");
-  const [subscriptionStartDate, setSubscriptionStartDate] = useState(today());
+  const [subscriptionStartDate, setSubscriptionStartDate] = useState("");
   const [subscriptionEndDate, setSubscriptionEndDate] = useState("");
   const [capitalKind, setCapitalKind] = useState<"إضافة" | "سحب">("إضافة");
   const [capitalAmount, setCapitalAmount] = useState("");
@@ -597,14 +597,19 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     ? snapshot.parties.filter((party) => party.c === 1 && !party.off && isPartyAvailableInBranch(snapshot, party as Party, selectedBookingBranchId))
     : [];
   const clinicPatientDirectoryRows: RecordRow[] = isBookingSystem
-    ? snapshot.parties.filter((party) => party.c === 1 && isPartyAvailableInBranch(snapshot, party as Party, selectedBookingBranchId)).map((party) => ({
-        id: party.id, customerNo: party.code || "", name: party.n, phone: party.phone, email: party.email || "",
-        status: party.off ? "موقوف" : "نشط", partyId: party.id, branchId: party.branchId || selectedBookingBranchId,
-        amount: Number((party as unknown as Record<string, unknown>).amount || 0),
-        studentFeeInvoiceId: String((party as unknown as Record<string, unknown>).studentFeeInvoiceId || ""),
-        studentFeeInvoiceCode: String((party as unknown as Record<string, unknown>).studentFeeInvoiceCode || ""),
-        studentFeePaid: Number((party as unknown as Record<string, unknown>).studentFeePaid || 0)
-      }))
+    ? snapshot.parties.filter((party) => party.c === 1 && isPartyAvailableInBranch(snapshot, party as Party, selectedBookingBranchId)).map((party) => {
+        const balance = getPartyBranchBalance(snapshot, party as Party, selectedBookingBranchId);
+        return {
+          id: party.id, customerNo: party.code || "", name: party.n, phone: party.phone, email: party.email || "",
+          status: party.off ? "موقوف" : "نشط", partyId: party.id, branchId: party.branchId || selectedBookingBranchId,
+          balance,
+          availableCredit: getPackageAvailableCredit(balance, party.creditLimit) ?? "بلا حد ائتماني",
+          amount: Number((party as unknown as Record<string, unknown>).amount || 0),
+          studentFeeInvoiceId: String((party as unknown as Record<string, unknown>).studentFeeInvoiceId || ""),
+          studentFeeInvoiceCode: String((party as unknown as Record<string, unknown>).studentFeeInvoiceCode || ""),
+          studentFeePaid: Number((party as unknown as Record<string, unknown>).studentFeePaid || 0)
+        };
+      })
     : [];
   // The student directory is backed by the shared customer master. Do not require a
   // second shadow record ID: older students may have a valid customer account without
@@ -626,7 +631,8 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
       })
     : [];
   const baseActiveFields = selected && moduleIndex >= 0 ? (moduleFields[dataSystemKey]?.[moduleIndex] || selected.fields) : [];
-  const teacherStudentModule = isBookingSystem && isTeacherBookingDomain && activeModuleDef?.key === "module-03";
+  const bookingCustomerDirectoryModule = isBookingSystem && activeModuleDef?.key === "module-03";
+  const teacherStudentModule = bookingCustomerDirectoryModule && isTeacherBookingDomain;
   const activeFields = selected && activeModuleDef ? [
     ...baseActiveFields,
     ...(teacherStudentModule ? [f("amount", "المبلغ المبدئي", "number")] : [])
@@ -653,6 +659,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
       ? branchRows.filter((row) =>
           ["نشط","مدفوع جزئيًا"].includes(String(row.status || "")) &&
           Number(row.remainingSessions || 0) > 0 &&
+          (!row.startDate || String(row.startDate) <= String(form.date || today())) &&
           (!row.endDate || String(row.endDate) >= String(form.date || today())) &&
           (!form.customer || String(row.customer || "") === String(form.customer)) &&
           (!row.service || !form.service || normalizeBookingServiceName(row.service) === normalizeBookingServiceName(form.service)))
@@ -917,8 +924,13 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
   const visibleFields = selected?.key === "shipping" ? activeModuleDef?.key === "module-02" ? activeFields.filter((field) => ["trackingNo","merchant","recipient","recipientPhone","region","collectionAmount","shippingFee","courier","status"].includes(field.key)) : activeModuleDef?.key === "module-03" ? activeFields.filter((field) => ["region","courier","trackingNo","shipmentCount","assignedAt","deliverySheetNo","status"].includes(field.key)) : activeModuleDef?.key === "module-05" ? activeFields.filter((field) => ["settlementNo","kind","courier","merchant","collectionTotal","requiredDeposit","deposited","shortage","netPayable","voucherNo","status"].includes(field.key)) : activeFields.slice(0, 8) : selected?.key === "custom-bookings" ? activeModuleDef?.key === "module-06" ? activeFields.filter((field) => ["bookingNo","customer","service","resource","date","time","status","total","invoiceTotal","paid","remaining"].includes(field.key)) : activeModuleDef?.key === "module-03" ? activeFields.filter((field) => ["customerNo","name","phone","email","status"].includes(field.key)) : activeModuleDef?.key === "module-04" ? activeFields.filter((field) => ["resourceNo","name","kind","seller","capacity","status"].includes(field.key)) : activeModuleDef?.key === "module-05" ? activeFields.filter((field) => ["serviceCode","name","category","duration","price","capacity","status"].includes(field.key)) : activeModuleDef?.key === "module-07" ? activeFields.filter((field) => ["packageCode","name","service","sessions","price","validityDays","status"].includes(field.key)) : activeModuleDef?.key === "module-08" ? activeFields.filter((field) => ["bookingNo","customer","date","amount","kind","method","account","reference"].includes(field.key)) : activeModuleDef?.key === "module-09" ? activeFields.filter((field) => ["bookingNo","customer","date","reason","refundAmount","refundMethod","voucherNo","status"].includes(field.key)) : activeModuleDef?.key === "module-11" ? activeFields.filter((field) => ["subscriptionNo","customer","package","service","startDate","endDate","totalSessions","remainingSessions","status","price"].includes(field.key)) : activeFields.slice(0, 6) : activeFields.slice(0, 6);
   const scopedVisibleFields = isRealEstateViewing && activeModuleDef?.key === "module-06"
     ? visibleFields.filter((field) => !["price","discount","depositRequired","paid","total","invoiceTotal","remaining","paymentMethod"].includes(field.key))
-    : isBookingSystem && isTeacherBookingDomain && activeModuleDef?.key === "module-03"
-      ? [...visibleFields, ...activeFields.filter((field) => field.key === "amount")]
+    : bookingCustomerDirectoryModule
+      ? [
+          ...visibleFields,
+          ...activeFields.filter((field) => teacherStudentModule && field.key === "amount"),
+          f("balance", "الرصيد", "number"),
+          f("availableCredit", "المتاح للشراء", "text")
+        ]
       : isBookingSystem && activeModuleDef?.key === "module-11"
         ? visibleFields.map((field) => field.key === "totalSessions" ? { ...field, label: "إجمالي " + packageUsageLabel } : field.key === "remainingSessions" ? { ...field, label: packageUsageLabel + " المتبقية" } : field)
         : visibleFields;
@@ -1151,6 +1163,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
       if (form.subscriptionId && !editing?.sessionDeducted) {
         const subscription = (allData[dataSystemKey]?.["module-11"] || []).find((item) => item.id === String(form.subscriptionId) || item.subscriptionNo === String(form.subscriptionId));
         if (!subscription || !["نشط","مدفوع جزئيًا"].includes(String(subscription.status || "")) || Number(subscription.remainingSessions || 0) <= 0) { setMessage("الاشتراك المحدد غير نشط أو لا توجد جلسات متبقية."); return; }
+        if (subscription.startDate && String(form.date || today()) < String(subscription.startDate)) { setMessage("الاشتراك يبدأ من " + String(subscription.startDate) + " ولا يمكن استخدامه قبل هذا التاريخ."); return; }
         if (subscription.endDate && String(subscription.endDate) < String(form.date || "")) { setMessage("تاريخ الحجز يتجاوز صلاحية الاشتراك."); return; }
         if (String(subscription.customer || "") !== String(form.customer || "") || bookingBranchId(subscription) !== String(form.branchId || bookingBranchId(subscription))) { setMessage("الاشتراك لا يخص العميل أو الفرع المحدد."); return; }
         if (subscription.service && normalizeBookingServiceName(subscription.service) !== normalizeBookingServiceName(form.service)) { setMessage("الاشتراك لا يغطي الخدمة المختارة."); return; }
@@ -1604,7 +1617,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
       cart: [...(packageMode ? [] : [{ itemId, q: 1, p: configuredPrice, cost: 0, description: serviceNameForInvoice(row, packageMode), unit: "خدمة", branchId }]), ...extraCart],
       ...(packageMode ? { subscriptionOnly: true, serviceAmount: configuredPrice } : {}),
       disc: discount, invoiceDiscountAmount: discount, total: invoiceTotal, refId: null, sellerId: seller?.id || null, pay: -1,
-      paidAmount: 0, date: String(packageMode ? row.startDate || today() : row.date || today()),
+      paidAmount: 0, date: today(),
       hour: new Date().getHours(), createdAt: new Date().toISOString(),
       sourceSystem: activityScopeKey, notes: packageMode ? "اشتراك باقة حجوزات " + String(row.name || "") + " · " + String(row.subscriptionNo || row.id) : "حجز رقم " + String(row.bookingNo || ""),
       bookingId: String(row.id || "")
@@ -1959,6 +1972,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
         const consumed = Array.isArray(subscription.consumedBookingIds) ? subscription.consumedBookingIds.map(String) : [];
         if (!consumed.includes(row.id)) {
           if (Number(subscription.remainingSessions || 0) <= 0 || !["نشط","مدفوع جزئيًا"].includes(String(subscription.status || ""))) throw new Error("الاشتراك غير نشط أو لا توجد جلسات متبقية.");
+          if (subscription.startDate && today() < String(subscription.startDate)) throw new Error("الاشتراك يبدأ من " + String(subscription.startDate) + " ولا يمكن استخدامه قبل هذا التاريخ.");
           if (subscription.endDate && String(subscription.endDate) < today()) throw new Error("انتهت صلاحية الاشتراك ولا يمكن خصم جلسة منه.");
           const remaining = Number(subscription.remainingSessions || 0) - 1;
           await onCommit("business.record.save", { systemKey: dataSystemKey, moduleKey: "module-11", record: {
@@ -2014,7 +2028,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     setSubscriptionPackageTarget(row); setSubscriptionCustomer(""); setSubscriptionPhone("");
     setSubscriptionPartyIds([""]); setSubscriptionSaleBatchId(makeId());
     setSubscriptionDiscount("0"); setBookingExtraLines([]); setBookingExtraItemId(""); setBookingExtraQuantity("1");
-    setSubscriptionStartDate(today()); setSubscriptionEndDate("");
+    setSubscriptionStartDate(""); setSubscriptionEndDate("");
   };
   const sellBookingPackage = async () => {
     if (!subscriptionPackageTarget || busy) return;
@@ -2024,41 +2038,73 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     const sessions = getPackageEntitlementCount(packageRow);
     const price = Number(packageRow.price || 0);
     const discount = Math.round(Number(subscriptionDiscount || 0) * 100) / 100;
-    const selectedStudentIds = subscriptionPartyIds.map((id) => id.trim()).filter(Boolean);
+    const selectedCustomerIds = subscriptionPartyIds.map((id) => id.trim()).filter(Boolean);
     if (!isPackageAvailable(packageRow)) { setMessage("هذه الباقة موقوفة ولا يمكن بيعها."); return; }
     if (!Number.isFinite(price) || price <= 0 || sessions <= 0 || !Number.isFinite(discount) || discount < 0 || discount >= price) { setMessage("تأكد من سعر الباقة وعدد استخداماتها والخصم، وأن عدد الاستخدامات أكبر من صفر."); return; }
-    if (isBookingSystem && (!subscriptionPartyIds.length || selectedStudentIds.length !== subscriptionPartyIds.length)) { setMessage("اختر طالبًا في كل خانة قبل بيع الباقة."); return; }
-    if (isBookingSystem && new Set(selectedStudentIds).size !== selectedStudentIds.length) { setMessage("لا يمكن اختيار الطالب نفسه أكثر من مرة في بيع الباقة."); return; }
+    if (isBookingSystem && (!subscriptionPartyIds.length || selectedCustomerIds.length !== subscriptionPartyIds.length)) { setMessage("اختر حسابًا مسجلًا في كل خانة قبل بيع الباقة."); return; }
+    if (isBookingSystem && new Set(selectedCustomerIds).size !== selectedCustomerIds.length) { setMessage("لا يمكن اختيار الحساب نفسه أكثر من مرة في بيع الباقة."); return; }
+    if (!isBookingSystem && !customer) { setMessage("أدخل اسم العميل."); return; }
     setBusy(true); setMessage("");
     try {
       const branchId = selectedBookingBranchId || String(snapshot.branches.find((branch) => branch.primary && !branch.off)?.id || snapshot.branches.find((branch) => !branch.off)?.id || "");
-      const selectedStudents = isBookingSystem
-        ? selectedStudentIds.map((studentId) => bookingPackageCustomerParties.find((party) => party.id === studentId && isPartyAvailableInBranch(snapshot, party as Party, branchId)))
+      const selectedParties = isBookingSystem
+        ? selectedCustomerIds.map((customerId) => bookingPackageCustomerParties.find((party) => party.id === customerId && isPartyAvailableInBranch(snapshot, party as Party, branchId)))
         : [];
-      if (isBookingSystem && selectedStudents.some((student) => !student)) throw new Error("اختر الطلاب المسجلين والنشطين في الفرع المحدد فقط.");
-      const students = isBookingSystem
-        ? selectedStudents.filter((student): student is NonNullable<typeof student> => Boolean(student))
+      if (isBookingSystem && selectedParties.some((party) => !party)) throw new Error("اختر حسابات العملاء المسجلة والنشطة في الفرع المحدد فقط.");
+      const customers = isBookingSystem
+        ? selectedParties.filter((party): party is NonNullable<typeof party> => Boolean(party))
         : [];
-      if (!isBookingSystem && !customer) throw new Error("أدخل اسم العميل.");
+      const extraTotal = bookingExtraLines.reduce((sum, line) => {
+        const item = snapshot.items.find((entry) => entry.id === line.itemId && !entry.off);
+        if (!item || item.variants?.length || !Number.isFinite(Number(line.quantity)) || Number(line.quantity) <= 0) {
+          throw new Error("أحد الأصناف الإضافية غير متاح أو يحتاج تحديد متغير الصنف.");
+        }
+        return sum + Number(line.quantity) * Number(item.price || 0);
+      }, 0);
+      const chargePerCustomer = Math.round((price - discount + extraTotal) * 100) / 100;
+      const insufficientCustomers = isBookingSystem
+        ? customers.filter((party) => !hasSufficientPackageCredit(
+            getPartyBranchBalance(snapshot, party as Party, branchId),
+            party.creditLimit,
+            chargePerCustomer
+          ))
+        : [];
+      if (insufficientCustomers.length) {
+        const details = insufficientCustomers.map((party) => {
+          const balance = getPartyBranchBalance(snapshot, party as Party, branchId);
+          const available = getPackageAvailableCredit(balance, party.creditLimit) ?? 0;
+          return String(party.n || "عميل") + " (المتاح " + formatMoney(available) + "، المطلوب " + formatMoney(chargePerCustomer) + ")";
+        });
+        throw new Error("غير مسموح بإضافة الباقة للحسابات التالية لعدم كفاية حد الائتمان المتاح: " + details.join("، "));
+      }
       let endDate = subscriptionEndDate;
+      const savedAt = new Date().toISOString();
+      const effectiveStartDate = subscriptionStartDate || today();
       const packageValidityDays = getPackageValidityDays(packageRow);
       if (!endDate && packageValidityDays > 0) {
-        const expiry = new Date(subscriptionStartDate + "T12:00:00");
+        const expiry = new Date(effectiveStartDate + "T12:00:00");
         expiry.setDate(expiry.getDate() + packageValidityDays);
         endDate = expiry.toLocaleDateString("en-CA");
       }
-      if (endDate && endDate < subscriptionStartDate) throw new Error("نهاية الاشتراك يجب أن تكون بعد بدايته.");
+      if (endDate && endDate < effectiveStartDate) throw new Error("نهاية الاشتراك يجب أن تكون بعد بداية الاشتراك.");
       const saleBatchId = subscriptionSaleBatchId || makeId();
       const createdSubscriptions: RecordRow[] = [];
       const targets = isBookingSystem
-        ? students.map((student) => ({ partyId: student.id, customer: student.n, phone: student.phone || "" }))
+        ? customers.map((party) => ({ partyId: party.id, customer: party.n, phone: party.phone || "" }))
         : [{ partyId: "", customer, phone }];
       for (let index = 0; index < targets.length; index++) {
         const target = targets[index];
         const existing = isBookingSystem
           ? (allData[dataSystemKey]?.["module-11"] || []).find((item) => String(item.saleBatchId || "") === saleBatchId && String(item.partyId || "") === target.partyId)
           : undefined;
-        const subscription = existing || ({
+        const subscription: RecordRow = existing ? {
+          ...existing,
+          status: "نشط",
+          startDate: String(existing.startDate || effectiveStartDate),
+          endDate: String(existing.endDate || endDate || ""),
+          activatedAt: String(existing.activatedAt || (subscriptionStartDate ? effectiveStartDate + "T00:00:00" : savedAt)),
+          updatedAt: savedAt
+        } : ({
           id: makeId(),
           branchId,
           subscriptionNo: "SUB-" + String(Date.now()).slice(-8) + "-" + String(index + 1),
@@ -2069,25 +2115,26 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
           service: String(packageRow.service || ""),
           partyId: target.partyId || await bookingParty(target.customer, target.phone, branchId),
           price, discount, totalSessions: sessions, remainingSessions: sessions,
-          startDate: subscriptionStartDate, endDate, status: "غير مسدد",
-          saleBatchId, createdAt: new Date().toISOString()
+          startDate: effectiveStartDate, endDate, status: "نشط",
+          activatedAt: subscriptionStartDate ? effectiveStartDate + "T00:00:00" : savedAt,
+          saleBatchId, createdAt: savedAt
         } as RecordRow);
-        if (!existing) {
+        if (!existing || String(existing.status || "") !== "نشط") {
           await onCommit("business.record.save", { systemKey: dataSystemKey, moduleKey: "module-11", record: subscription });
         }
         if (!subscription.invoiceId) await createSubscriptionInvoice(subscription, false, bookingExtraLines);
         createdSubscriptions.push(subscription);
       }
       setSubscriptionPackageTarget(null); setSubscriptionCustomer(""); setSubscriptionPhone("");
-      setSubscriptionPartyIds([""]); setSubscriptionSaleBatchId(""); setSubscriptionEndDate("");
+      setSubscriptionPartyIds([""]); setSubscriptionSaleBatchId(""); setSubscriptionStartDate(""); setSubscriptionEndDate("");
       setMessage(isBookingSystem
-        ? `تم بيع الباقة لـ${createdSubscriptions.length} طلاب؛ تم إنشاء اشتراك وفاتورة مستقلة لكل طالب دون إنشاء عملاء جدد.`
-        : "تم بيع الباقة وإنشاء فاتورة فعلية واشتراك مرتبط بالعميل.");
+        ? "تم تفعيل الباقة وإنشاء اشتراك وفاتورة مستقلة لكل حساب من الحسابات المحددة (" + createdSubscriptions.length + ")."
+        : "تم تفعيل الاشتراك وإنشاء فاتورة بيع مرتبطة بحساب العميل.");
     } catch (error) {
-      setMessage(getUserFacingError(error, "تعذر إكمال بيع الباقة؛ راجع الاشتراكات التي تم حفظها قبل إعادة المحاولة."));
+      setMessage(getUserFacingError(error, "تعذر إكمال بيع الباقة؛ لم يتم تجاوز فحص رصيد العملاء."));
     } finally { setBusy(false); }
   };
-  const runWorkflowAction = async (row: RecordRow, action: WorkflowAction) => {
+    const runWorkflowAction = async (row: RecordRow, action: WorkflowAction) => {
     if (!selected || !activeModuleDef || busy) return;
     setBusy(true); setMessage("");
     try {
@@ -2738,29 +2785,41 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
         </tbody></table></div>
         <div className="erp-form-actions"><button type="button" className="erp-action secondary" onClick={() => { setPackageChooserOpen(false); openNew(); }}>إضافة باقة جديدة</button><button type="button" className="erp-action secondary" onClick={() => setPackageChooserOpen(false)}>إغلاق</button></div>
       </ErpModal>}
-      {subscriptionPackageTarget && <ErpModal title="بيع باقة وإنشاء اشتراك" description="اختر العميل من قائمة العملاء المشتركة أو أضف حسابًا جديدًا، وسيتم ربط الاشتراك وفاتورة البيع بحسابه." onClose={() => { if (!busy) setSubscriptionPackageTarget(null); }} wide>
+      {subscriptionPackageTarget && <ErpModal title="بيع باقة وتفعيل الاشتراك" description="اختر حسابات العملاء المسجلة لهذا النشاط. يظهر الرصيد الحالي والمتاح لكل حساب، وسيُرفض البيع قبل الحفظ إذا لم يكفِ حد الائتمان." onClose={() => { if (!busy) setSubscriptionPackageTarget(null); }} wide>
         <div className="erp-form-grid">
           <label className="erp-field"><span>الباقة</span><input value={String(subscriptionPackageTarget.name || "")} readOnly /></label>
           <label className="erp-field"><span>السعر</span><input value={String(subscriptionPackageTarget.price || 0)} readOnly /></label>
           <label className="erp-field"><span>عدد {packageUsageLabel}</span><input value={String(getPackageEntitlementCount(subscriptionPackageTarget))} readOnly /></label>
           <label className="erp-field"><span>الخصم</span><input type="number" min="0" step="0.01" max={Math.max(0,Number(subscriptionPackageTarget.price || 0)-0.01)} value={subscriptionDiscount} onChange={(event) => setSubscriptionDiscount(event.target.value)} /></label>
-          {isBookingSystem ? isTeacherBookingDomain ? <div className="erp-field">
-            <span>الطلاب المشتركون في الباقة</span>
+          {isBookingSystem ? <div className="erp-field">
+            <span>الحسابات المشتركة في الباقة ({bookingProfile.customerLabel})</span>
             <div style={{display:"grid",gap:8}}>
-              {subscriptionPartyIds.map((studentId,index) => <div key={index} style={{display:"flex",gap:6,alignItems:"center"}}>
-                <select required style={{flex:1,minWidth:0}} value={studentId} onChange={(event) => setSubscriptionPartyIds((current) => current.map((value,rowIndex) => rowIndex === index ? event.target.value : value))}>
-                  <option value="">اختر الطالب {index + 1}</option>
-                  {bookingPackageCustomerParties.filter((student) => student.id === studentId || !subscriptionPartyIds.includes(student.id)).map((student) => <option key={student.id} value={student.id}>{student.n}{student.phone ? " · " + student.phone : ""}</option>)}
-                </select>
-                {subscriptionPartyIds.length > 1 && <button type="button" className="erp-action danger" title="إزالة الطالب" onClick={() => setSubscriptionPartyIds((current) => current.filter((_,rowIndex) => rowIndex !== index))}>×</button>}
-              </div>)}
-              <div><button type="button" className="erp-action secondary" disabled={subscriptionPartyIds.length >= 50} onClick={() => setSubscriptionPartyIds((current) => [...current,""])}>+ إضافة طالب</button></div>
+              {subscriptionPartyIds.map((customerId,index) => {
+                const selectedParty = bookingPackageCustomerParties.find((party) => party.id === customerId);
+                const currentBalance = selectedParty ? getPartyBranchBalance(snapshot, selectedParty as Party, selectedBookingBranchId) : 0;
+                const availableCredit = selectedParty ? getPackageAvailableCredit(currentBalance, selectedParty.creditLimit) : null;
+                return <div key={index} style={{display:"grid",gridTemplateColumns:"minmax(0,1fr) auto",gap:6,alignItems:"center"}}>
+                  <div>
+                    <select required style={{width:"100%",minWidth:0}} value={customerId} onChange={(event) => setSubscriptionPartyIds((current) => current.map((value,rowIndex) => rowIndex === index ? event.target.value : value))}>
+                      <option value="">اختر {bookingProfile.customerLabel} {index + 1}</option>
+                      {bookingPackageCustomerParties.filter((party) => party.id === customerId || !subscriptionPartyIds.includes(party.id)).map((party) => {
+                        const balance = getPartyBranchBalance(snapshot, party as Party, selectedBookingBranchId);
+                        const available = getPackageAvailableCredit(balance, party.creditLimit);
+                        return <option key={party.id} value={party.id}>{party.n}{party.phone ? " · " + party.phone : ""} · الرصيد {formatMoney(balance)} · المتاح {available === null ? "بلا حد" : formatMoney(available)}</option>;
+                      })}
+                    </select>
+                    {selectedParty && <small className="erp-muted">الرصيد الحالي: {formatMoney(currentBalance)} · المتاح للشراء: {availableCredit === null ? "بلا حد ائتماني" : formatMoney(availableCredit)}</small>}
+                  </div>
+                  {subscriptionPartyIds.length > 1 && <button type="button" className="erp-action danger" title="إزالة الحساب" onClick={() => setSubscriptionPartyIds((current) => current.filter((_,rowIndex) => rowIndex !== index))}>×</button>}
+                </div>;
+              })}
+              <div><button type="button" className="erp-action secondary" disabled={subscriptionPartyIds.length >= 50} onClick={() => setSubscriptionPartyIds((current) => [...current,""])}>+ إضافة {bookingProfile.customerLabel}</button></div>
             </div>
-            <small className="erp-muted">اختر الطلاب المسجلين فقط. سيتم إنشاء اشتراك وفاتورة مستقلة لكل طالب على نفس الباقة.</small>
-          </div> : <label className="erp-field"><span>{bookingProfile.customerLabel}</span><div style={{display:"flex",gap:6}}><select required style={{flex:1,minWidth:0}} value={subscriptionPartyIds[0] || ""} onChange={(event) => { const patient = clinicPatientParties.find((party) => party.id === event.target.value); setSubscriptionPartyIds([patient?.id || ""]); setSubscriptionCustomer(patient?.n || ""); setSubscriptionPhone(patient?.phone || ""); }}><option value="">اختر من قائمة العملاء</option>{clinicPatientParties.map((patient) => <option key={patient.id} value={patient.id}>{patient.n}{patient.phone ? " · " + patient.phone : ""}</option>)}</select><button type="button" className="erp-action secondary" title="إضافة عميل جديد" onClick={() => { setBookingCustomerCreateTarget("subscription"); setBookingCustomerCreateName(""); setBookingCustomerCreatePhone(""); setBookingCustomerCreateOpen(true); }}>+</button></div></label> : <><label className="erp-field"><span>اسم العميل</span><input value={subscriptionCustomer} onChange={(event) => setSubscriptionCustomer(event.target.value)} /></label>
+            <small className="erp-muted">اختر حسابات موجودة فقط. سيتم إنشاء اشتراك وفاتورة مستقلة لكل حساب.</small>
+          </div> : <><label className="erp-field"><span>اسم العميل</span><input value={subscriptionCustomer} onChange={(event) => setSubscriptionCustomer(event.target.value)} /></label>
           <label className="erp-field"><span>الهاتف</span><input value={subscriptionPhone} onChange={(event) => setSubscriptionPhone(event.target.value)} /></label></>}
-          <label className="erp-field"><span>بداية الاشتراك</span><input type="date" value={subscriptionStartDate} onChange={(event) => setSubscriptionStartDate(event.target.value)} /></label>
-          <label className="erp-field"><span>نهاية الاشتراك</span><input type="date" min={subscriptionStartDate} value={subscriptionEndDate} onChange={(event) => setSubscriptionEndDate(event.target.value)} /></label>
+          <label className="erp-field"><span>بداية الاشتراك (اختياري)</span><input type="date" value={subscriptionStartDate} onChange={(event) => setSubscriptionStartDate(event.target.value)} /><small className="erp-muted">اتركه فارغًا ليبدأ الاشتراك من لحظة حفظ البيع.</small></label>
+          <label className="erp-field"><span>نهاية الاشتراك</span><input type="date" min={subscriptionStartDate || today()} value={subscriptionEndDate} onChange={(event) => setSubscriptionEndDate(event.target.value)} /></label>
         </div>
         <h3>إضافات على فاتورة الباقة</h3>
         <div className="erp-form-grid">
