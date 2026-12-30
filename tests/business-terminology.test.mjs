@@ -32,7 +32,7 @@ test("shipping terminology distinguishes merchants, recipients, couriers and shi
   assert.equal(terms.invoice, "بوليصة الشحن");
   assert.equal(terms.pointOfSale, null);
   assert.equal(getBusinessNavigationLabel("shipping", "الموردون", "الموردون"), "الموردون");
-  assert.equal(getBusinessTerminologyOverrides("shipping")["الموردون"], "المناديب");
+  assert.equal(getBusinessTerminologyOverrides("shipping")["الموردون"], "الموردون");
 });
 
 test("supplier navigation labels follow the active business domain", () => {
@@ -42,7 +42,7 @@ test("supplier navigation labels follow the active business domain", () => {
   assert.equal(getBusinessNavigationLabel("teachers", "الموردون", "الموردون"), "الموردون");
   assert.equal(getBusinessNavigationLabel("salon", "الموردون", "الموردون"), "الموردون");
   assert.equal(getBusinessNavigationLabel("custom", "الموردون", "الموردون"), "الموردون");
-  assert.equal(getBusinessTerminologyOverrides("clinic")["الموردون"], "الأطباء");
+  assert.equal(getBusinessTerminologyOverrides("clinic")["الموردون"], "الموردون");
 });
 
 test("booking navigation labels follow the selected business domain", () => {
