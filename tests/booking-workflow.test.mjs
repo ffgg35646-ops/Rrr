@@ -331,7 +331,10 @@ test("one teachers package sale can create separate subscriptions for multiple e
   const screen = readFileSync(new URL("../components/business-systems-screen.tsx", import.meta.url), "utf8");
   assert.ok(screen.includes('const [subscriptionPartyIds, setSubscriptionPartyIds] = useState<string[]>([""])'));
   assert.ok(screen.includes('+ إضافة طالب'));
-  assert.ok(screen.includes('clinicPatientParties.filter((student) => student.id === studentId || !subscriptionPartyIds.includes(student.id))'));
+  assert.ok(screen.includes('const teacherStudentPartyIds = new Set((allData[dataSystemKey]?.["module-03"] || [])'));
+  assert.ok(screen.includes('bookingPackageCustomerParties = activeBookingDomain === "teachers"'));
+  assert.ok(screen.includes('bookingPackageCustomerParties.filter((student) => student.id === studentId || !subscriptionPartyIds.includes(student.id))'));
+  assert.ok(screen.includes('selectedStudentIds.map((studentId) => bookingPackageCustomerParties.find'));
   assert.ok(screen.includes('new Set(selectedStudentIds).size !== selectedStudentIds.length'));
   assert.ok(screen.includes('const saleBatchId = subscriptionSaleBatchId || makeId()'));
   assert.ok(screen.includes('saleBatchId, createdAt: new Date().toISOString()'));
