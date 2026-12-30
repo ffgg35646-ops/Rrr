@@ -275,12 +275,12 @@ const moduleFields: Record<string, Field[][]> = {
     [f("branchId","الفرع","select"),f("customerNo","كود العميل"),f("name","اسم العميل"),f("phone","الهاتف","tel"),f("email","البريد الإلكتروني","email"),f("address","العنوان"),f("notes","ملاحظات","textarea"),f("customFields","حقول إضافية حسب النشاط","textarea"),f("status","الحالة","select",["نشط","موقوف"])],
     [f("branchId","الفرع","select"),f("resourceNo","كود مقدم الخدمة"),f("name","اسم مقدم الخدمة"),f("kind","نوع مقدم الخدمة"),f("phone","الهاتف","tel"),f("seller","البائع المسؤول عن العمولة"),f("capacity","السعة المتاحة","number"),f("workingDays","أيام العمل"),f("workStart","بداية الدوام","time"),f("workEnd","نهاية الدوام","time"),f("breaks","فترات الراحة (كل فترة HH:MM-HH:MM)","textarea"),f("status","الحالة","select",["نشط","موقوف"])],
     [f("branchId","الفرع","select"),f("serviceCode","كود الخدمة"),f("name","اسم الخدمة"),f("category","التصنيف"),f("duration","المدة بالدقائق","number"),f("price","السعر","number"),f("capacity","السعة لكل موعد","number"),f("depositRequired","يتطلب عربون","select",["نعم","لا"]),f("depositPercent","نسبة العربون","number"),f("resourceKind","نوع مقدم الخدمة المطلوب"),f("status","الحالة","select",["متاحة","موقوفة"])],
-    [f("bookingNo","رقم الحجز"),f("branchId","الفرع","select"),f("customer","العميل"),f("phone","الهاتف","tel"),f("service","الخدمة"),f("resource","مقدم الخدمة"),f("subscriptionId","اشتراك العميل"),f("date","تاريخ الحجز","date"),f("time","وقت الحجز","time"),f("duration","المدة بالدقائق","number"),f("price","السعر","number"),f("discount","الخصم","number"),f("depositRequired","العربون المطلوب","number"),f("paid","المدفوع","number"),f("total","الإجمالي","number"),f("remaining","المتبقي","number"),f("repeatPattern","تكرار الحجز","select",["مرة واحدة","أسبوعي","شهري"]),f("repeatCount","عدد المواعيد المتكررة","number"),f("status","الحالة","select",["مبدئي","مؤكد","حضر","منتهي","مؤجل","ملغي","لم يحضر"]),f("notes","ملاحظات","textarea"),f("customFields","بيانات إضافية","textarea")],
+    [f("bookingNo","رقم الحجز"),f("branchId","الفرع","select"),f("customer","العميل"),f("phone","الهاتف","tel"),f("service","الخدمة"),f("resource","مقدم الخدمة"),f("date","تاريخ الحجز","date"),f("time","وقت الحجز","time"),f("duration","المدة بالدقائق","number"),f("price","السعر","number"),f("discount","الخصم","number"),f("depositRequired","العربون المطلوب","number"),f("paid","المدفوع","number"),f("total","الإجمالي","number"),f("remaining","المتبقي","number"),f("repeatPattern","تكرار الحجز","select",["مرة واحدة","أسبوعي","شهري"]),f("repeatCount","عدد المواعيد المتكررة","number"),f("status","الحالة","select",["مبدئي","مؤكد","حضر","منتهي","مؤجل","ملغي","لم يحضر"]),f("notes","ملاحظات","textarea"),f("customFields","بيانات إضافية","textarea")],
     [f("branchId","الفرع","select"),f("packageCode","كود الباقة"),f("name","اسم الباقة"),f("service","الخدمة"),f("sessions","عدد الجلسات","number"),f("price","سعر الباقة","number"),f("validityDays","مدة الصلاحية بالأيام","number"),f("status","الحالة","select",["متاحة","موقوفة"])],
     [f("bookingNo","رقم الحجز"),f("customer","العميل"),f("date","تاريخ التحصيل","date"),f("amount","المبلغ","number"),f("kind","نوع الدفعة","select",["عربون","دفعة","استكمال","اشتراك"]),f("method","طريقة الدفع","select",["نقدي","بطاقة","تحويل","محفظة"]),f("account","الحساب/الخزينة"),f("reference","مرجع سند القبض"),f("notes","ملاحظات")],
     [f("bookingNo","رقم الحجز"),f("customer","العميل"),f("date","تاريخ الطلب","date"),f("reason","سبب الإلغاء/الاسترداد","textarea"),f("refundAmount","مبلغ الاسترداد","number"),f("refundMethod","طريقة الاسترداد","select",["نقدي","بطاقة","تحويل","محفظة"]),f("voucherNo","مرجع مستند الاسترداد"),f("status","الحالة","select",["طلب","معتمد","مسترد","مرفوض"])],
     [f("from","من تاريخ","date"),f("to","إلى تاريخ","date"),f("resource","المورد"),f("service","الخدمة"),f("status","الحالة")],
-    [f("subscriptionNo","رقم الاشتراك"),f("customer","العميل"),f("phone","الهاتف","tel"),f("package","الباقة"),f("service","الخدمة"),f("partyId","رقم حساب العميل"),f("invoiceId","الفاتورة المرتبطة"),f("price","قيمة الاشتراك","number"),f("totalSessions","إجمالي الجلسات","number"),f("remainingSessions","الجلسات المتبقية","number"),f("startDate","بداية الاشتراك","date"),f("endDate","نهاية الاشتراك","date"),f("status","الحالة","select",["غير مسدد","نشط","منتهي","مستهلك","ملغي"])]
+    [f("subscriptionNo","رقم الاشتراك"),f("customer","العميل"),f("phone","الهاتف","tel"),f("package","الباقة"),f("service","الخدمة"),f("partyId","رقم حساب العميل"),f("invoiceId","الفاتورة المرتبطة"),f("price","قيمة الاشتراك","number"),f("totalSessions","إجمالي الجلسات","number"),f("remainingSessions","الجلسات المتبقية","number"),f("startDate","بداية الاشتراك","date"),f("endDate","نهاية الاشتراك","date"),f("status","الحالة","select",["مسودة","قائمة انتظار","نشط","منتهي","مستهلك","ملغي"])]
   ],
 };
 moduleFields.playgrounds = moduleFields["custom-bookings"].map((fields, index) => fields.map((field) => {
@@ -2094,14 +2094,20 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
       }
       let endDate = subscriptionEndDate;
       const savedAt = new Date().toISOString();
-      const effectiveStartDate = subscriptionStartDate || today();
+      const effectiveStartDate = subscriptionStartDate;
       const packageValidityDays = getPackageValidityDays(packageRow);
-      if (!endDate && packageValidityDays > 0) {
+      if (!endDate && effectiveStartDate && packageValidityDays > 0) {
         const expiry = new Date(effectiveStartDate + "T12:00:00");
         expiry.setDate(expiry.getDate() + packageValidityDays);
         endDate = expiry.toLocaleDateString("en-CA");
       }
-      if (endDate && endDate < effectiveStartDate) throw new Error("نهاية الاشتراك يجب أن تكون بعد بداية الاشتراك.");
+      if (endDate && effectiveStartDate && endDate < effectiveStartDate) throw new Error("نهاية الاشتراك يجب أن تكون بعد بداية الاشتراك.");
+      const getSubscriptionStatus = (startDate: string, expiryDate: string) => {
+        if (!startDate) return "مسودة";
+        if (expiryDate && expiryDate < today()) return "منتهي";
+        if (startDate > today()) return "قائمة انتظار";
+        return "نشط";
+      };
       const createdSubscriptions: RecordRow[] = [];
       const targets = isBookingSystem
         ? customers.map((party) => ({ partyId: party.id, customer: party.n, phone: party.phone || "" }))
@@ -2142,7 +2148,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
       setSubscriptionPackageTarget(null); setSubscriptionCustomer(""); setSubscriptionPhone("");
       setSubscriptionPartyIds([""]); setSubscriptionSaleBatchId(""); setSubscriptionStartDate(""); setSubscriptionEndDate("");
       setMessage(isBookingSystem
-        ? "تم تفعيل الباقة وإنشاء اشتراك وفاتورة مستقلة لكل حساب من الحسابات المحددة (" + createdSubscriptions.length + ")."
+        ? "تم حفظ الاشتراك وإنشاء فاتورة مستقلة لكل حساب من الحسابات المحددة (" + createdSubscriptions.length + ")."
         : "تم تفعيل الاشتراك وإنشاء فاتورة بيع مرتبطة بحساب العميل.");
     } catch (error) {
       setMessage(getUserFacingError(error, "تعذر إكمال بيع الباقة؛ لم يتم تجاوز فحص رصيد العملاء."));
@@ -2833,7 +2839,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
             </div>
           </div> : <><label className="erp-field"><span>اسم العميل</span><input value={subscriptionCustomer} onChange={(event) => setSubscriptionCustomer(event.target.value)} /></label>
           <label className="erp-field"><span>الهاتف</span><input value={subscriptionPhone} onChange={(event) => setSubscriptionPhone(event.target.value)} /></label></>}
-          <label className="erp-field"><span>بداية الاشتراك (اختياري)</span><input type="date" value={subscriptionStartDate} onChange={(event) => setSubscriptionStartDate(event.target.value)} /><small className="erp-muted">اتركه فارغًا ليبدأ الاشتراك من لحظة حفظ البيع.</small></label>
+          <label className="erp-field"><span>بداية الاشتراك</span><input type="date" value={subscriptionStartDate} onChange={(event) => setSubscriptionStartDate(event.target.value)} /></label>
           <label className="erp-field"><span>نهاية الاشتراك</span><input type="date" min={subscriptionStartDate || today()} value={subscriptionEndDate} onChange={(event) => setSubscriptionEndDate(event.target.value)} /></label>
         </div>
         <h3>إضافات على فاتورة الباقة</h3>
@@ -2985,7 +2991,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
                 <td>{String(subscription.endDate || "—")}</td>
                 <td>{Number(subscription.remainingSessions || 0)} / {Number(subscription.totalSessions || 0)}</td>
                 <td>{Number(subscription.price || 0).toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</td>
-                <td>{String(subscription.status || "—")}</td>
+                <td>{(() => { const start = String(subscription.startDate || ""); const end = String(subscription.endDate || ""); return !start ? "مسودة" : end && end < today() ? "منتهي" : start > today() ? "قائمة انتظار" : "نشط"; })()}</td>
                 <td>
                   {!subscription.invoiceId && <button type="button" className="erp-action primary" disabled={busy} onClick={() => void createSubscriptionInvoice(subscription)}>إصدار الفاتورة</button>}
                   {Boolean(subscription.invoiceId) && <button type="button" className="erp-action secondary" disabled={busy || ["نشط","مستهلك","ملغي"].includes(String(subscription.status || ""))} onClick={() => { setStudentRecordDetail(null); openBookingPayment(subscription,"module-11"); }}>تحصيل الاشتراك</button>}
