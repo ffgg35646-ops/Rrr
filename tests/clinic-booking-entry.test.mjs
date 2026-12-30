@@ -174,6 +174,8 @@ test("teacher class actions open the service editor instead of a booking form", 
   assert.ok(screen.includes('setActiveModule("module-05")'));
   assert.ok(screen.includes('}>إضافة حصة</button>'));
   assert.ok(screen.includes('isTeacherBookingDomain && activeModuleDef.key === "module-05" ? "إضافة حصة"'));
+  assert.ok(screen.includes('"إضافة مادة / حصة"'));
+  assert.ok(screen.includes('"اسم المادة / الحصة"'));
   const workspace = read("../components/erp-workspace.tsx");
   assert.ok(workspace.includes('"المواد والحصص", "إضافة حصة", "إضافة حصص", "جدول الحصص"'));
 });
