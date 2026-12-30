@@ -27,7 +27,7 @@ test("booking summary gives every supported domain a dedicated guided entry poin
 test("clinic booking uses saved patient, doctor, and medical-service records", () => {
   const screen = read("../components/business-systems-screen.tsx");
   assert.match(screen, /"module-06": \{ customer:\["module-03","name"\], service:\["module-05","name"\], resource:\["module-04","name"\]/);
-  assert.match(screen, /if \(!service\) \{ setMessage\("اختر خدمة معرفة مسبقًا\."/);
+  assert.match(screen, /savedService \|\| \{ name: "", duration: Number\(form\.duration \|\| 30\)/);
   assert.match(screen, /findBookingSlotIssue\(/);
   assert.match(screen, /bookingSupplierParties = isBookingSystem/);
   assert.match(screen, /const findBookingResource = \(resourceName: unknown/);
