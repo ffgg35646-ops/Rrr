@@ -152,7 +152,7 @@ test("saving a shift assigns selected active employees and clears employees remo
   const employees = ["employee-one", "employee-two", "employee-three"].reduce((current, id, index) =>
     applyShopOperation(current, op("create-" + id, "hrms.save", {
       kind: "employees",
-      record: { id, name: "موظف " + (index + 1), status: "نشط", basicSalary: 1000 }
+      record: { id, code: "EMP-" + (index + 1), name: "موظف " + (index + 1), status: "نشط", basicSalary: 1000 }
     })), state);
   const firstShift = applyShopOperation(employees, op("shift-first", "hrms.save", {
     kind: "shifts",
