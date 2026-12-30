@@ -226,12 +226,15 @@ export function getBusinessNavigationLabel(domainKey: string, pageTarget: string
     case "إلغاء واسترداد الحجوزات": return bookingLabels[pageTarget] || "إلغاء واسترداد الحجوزات";
     case "تقارير الحجوزات": return bookingLabels[pageTarget] || "تقارير الحجوزات";
     case "إعدادات الحجز": return bookingLabels[pageTarget] || "إعدادات الحجز";
-    case "إضافة فاتورة": return pageLabels.invoiceEntry;
-    case "المبيعات": return terms.sales;
-    case "مرتجع مبيعات": return pageLabels.salesReturns;
+    case "إضافة فاتورة": return "إضافة فاتورة";
+    case "المبيعات": return "فواتير البيع";
+    case "مرتجع مبيعات": return "فاتورة استرجاع";
     case "نقاط البيع": return terms.pointOfSale || defaultLabel;
     case "العملاء": return terms.customersScreen;
     case "الموردون": return "الموردون";
+    case "المشتريات": return "فواتير الشراء";
+    case "مرتجع مشتريات": return "فاتورة استرجاع شراء";
+    case "إضافة طلب شراء": return "إضافة فاتورة شراء";
     case "المنتجات": return terms.productsScreen;
     case "المخزون": return pageLabels.inventory;
     case "الورديات": return terms.shiftsScreen;
