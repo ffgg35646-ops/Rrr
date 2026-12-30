@@ -385,6 +385,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     salon: { title: "حجوزات العملاء والخدمات", description: "تنظيم مواعيد العملاء والحلاقين والخدمات ومدد التنفيذ والأسعار.", customerLabel: "العميل", resourceLabel: "الحلاق / مقدم الخدمة", serviceLabel: "الخدمة" },
     "real-estate": { title: "معاينات العملاء", description: "تنظيم معاينات العقارات والوحدات مع العملاء ومندوبي المبيعات.", customerLabel: "العميل", resourceLabel: "المندوب / المسوق", serviceLabel: "العقار / الوحدة" },
     restaurant: { title: "حجوزات المطعم", description: "تنظيم حجوزات الخدمات ومواعيد تنفيذها داخل المطعم.", customerLabel: "العميل", resourceLabel: "الشيف", serviceLabel: "الخدمة" },
+    "treasury-photography": { title: "حجوزات التصوير", description: "تنظيم مواعيد العملاء وخدمات التصوير والمصورين والباقات والتحصيل.", customerLabel: "العميل", resourceLabel: "المصور", serviceLabel: "خدمة التصوير" },
     custom: { title: "الحجوزات", description: "إدارة إعدادات الحجز والعملاء والموارد والخدمات والمواعيد والاشتراكات والتحصيل.", customerLabel: "العميل", resourceLabel: "المورد", serviceLabel: "الخدمة" }
   };
   const bookingProfile = (isTeacherBookingDomain ? bookingDomainProfile.teachers : bookingDomainProfile[activeBookingDomain]) || (activeBookingDomain === "cafe" ? bookingDomainProfile.restaurant : bookingDomainProfile.custom);
