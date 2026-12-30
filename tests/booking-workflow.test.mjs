@@ -309,7 +309,7 @@ test("teacher subscriptions and payments are accessed from each student row", ()
   assert.ok(screen.includes('getStudentRelatedRecords("module-08")'));
   assert.ok(screen.includes('setStudentRecordDetail(null); openBookingPayment(subscription,"module-11")'));
   assert.ok(screen.includes('studentPartyId = String(student.partyId || student.id || "")'));
-  assert.ok(screen.includes('replace(/\D/g, "")'));
+  assert.ok(screen.includes('replace(/\\D/g, "")'));
 });
 
 
