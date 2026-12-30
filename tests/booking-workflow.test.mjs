@@ -307,7 +307,38 @@ test("teacher subscriptions and payments are accessed from each student row", ()
   assert.ok(screen.includes('title={studentRecordDetail.section === "subscriptions" ? "اشتراكات الطالب" : "مدفوعات الطالب"}'));
   assert.ok(screen.includes('getStudentRelatedRecords("module-11")'));
   assert.ok(screen.includes('getStudentRelatedRecords("module-08")'));
-  assert.ok(screen.includes('openBookingPayment(subscription,"module-11")'));
+  assert.ok(screen.includes('setStudentRecordDetail(null); openBookingPayment(subscription,"module-11")'));
   assert.ok(screen.includes('studentPartyId = String(student.partyId || student.id || "")'));
   assert.ok(screen.includes('replace(/\\D/g, "")'));
+});
+
+
+test("teacher student registration amount is saved and invoiced from the student form", () => {
+  const screen = readFileSync(new URL("../components/business-systems-screen.tsx", import.meta.url), "utf8");
+  assert.ok(screen.includes('f("amount", "المبلغ", "number")'));
+  assert.ok(screen.includes('teacherStudentModule ? [f("amount", "المبلغ", "number")] : []'));
+  assert.ok(screen.includes("saveStudentRegistrationFee("));
+  assert.ok(screen.includes('notes: "رسوم تسجيل الطالب · " + String(student.name || "")'));
+  assert.ok(screen.includes('await onCommit("invoice.create", { invoice, autoCode: true })'));
+  assert.ok(screen.includes('await onCommit("invoice.cancel", {'));
+  assert.ok(screen.includes("studentFeeInvoiceId"));
+  assert.ok(screen.includes("studentDetailFeeInvoice"));
+  assert.ok(screen.includes('openBookingPayment(target,"student-fee")'));
+  assert.ok(screen.includes('kind: moduleKey === "module-11" ? "اشتراك" : moduleKey === "student-fee" ? "رسوم تسجيل"'));
+});
+
+test("one teachers package sale can create separate subscriptions for multiple existing students", () => {
+  const screen = readFileSync(new URL("../components/business-systems-screen.tsx", import.meta.url), "utf8");
+  assert.ok(screen.includes('const [subscriptionPartyIds, setSubscriptionPartyIds] = useState<string[]>([""])'));
+  assert.ok(screen.includes('+ إضافة طالب'));
+  assert.ok(screen.includes('clinicPatientParties.filter((student) => student.id === studentId || !subscriptionPartyIds.includes(student.id))'));
+  assert.ok(screen.includes('new Set(selectedStudentIds).size !== selectedStudentIds.length'));
+  assert.ok(screen.includes('const saleBatchId = subscriptionSaleBatchId || makeId()'));
+  assert.ok(screen.includes('saleBatchId, createdAt: new Date().toISOString()'));
+  assert.ok(screen.includes('students.map((student) => ({ partyId: student.id, customer: student.n, phone: student.phone || "" }))'));
+  assert.ok(screen.includes('await createSubscriptionInvoice(subscription, false, bookingExtraLines)'));
+  assert.ok(screen.includes('setSubscriptionPartyIds([""]); setSubscriptionSaleBatchId("")'));
+  const studentPicker = screen.split('activeDomainKey === "teachers" ? <div className="erp-field">')[1] || "";
+  assert.ok(screen.includes('activeBookingDomain === "teachers" ? <div className="erp-field">'));
+  assert.ok(screen.includes('title="إضافة عميل جديد"'));
 });
