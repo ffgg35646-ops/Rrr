@@ -200,7 +200,6 @@ export function calculateBookingOccupancy(input: BookingOccupancyInput): Booking
     const cursor = new Date(from);
     let guard = 0;
     while (cursor <= to && guard < 3661) {
-      const key = formatDate(cursor);
       if (!configuredDays.length || configuredDays.includes(dayNames[cursor.getDay()]) || configuredDays.includes(String(cursor.getDay()))) workingDays++;
       cursor.setDate(cursor.getDate() + 1);
       guard++;
