@@ -330,7 +330,7 @@ test("teacher student registration amount is saved and invoiced from the student
 test("booking package sale supports multiple existing accounts across booking domains", () => {
   const screen = readFileSync(new URL("../components/business-systems-screen.tsx", import.meta.url), "utf8");
   assert.ok(screen.includes('const [subscriptionPartyIds, setSubscriptionPartyIds] = useState<string[]>([""])'));
-  assert.ok(screen.includes("+ إضافة {bookingProfile.customerLabel}"));
+  assert.ok(screen.includes("+ إضافة خانة اختيار"));
   assert.ok(screen.includes("const bookingPackageCustomerParties = clinicPatientParties;"));
   assert.ok(screen.includes("const selectedCustomerIds = subscriptionPartyIds.map"));
   assert.ok(screen.includes("selectedCustomerIds.map((customerId) => bookingPackageCustomerParties.find"));
@@ -340,6 +340,6 @@ test("booking package sale supports multiple existing accounts across booking do
   assert.ok(screen.includes("await createSubscriptionInvoice(subscription, false, bookingExtraLines)"));
   assert.ok(screen.includes('setSubscriptionPartyIds([""]); setSubscriptionSaleBatchId("")'));
   const packageModal = screen.split('{subscriptionPackageTarget && <ErpModal title="بيع باقة وتفعيل الاشتراك"')[1]?.split("{recordFormOpen &&")[0] || "";
-  assert.ok(packageModal.includes("+ إضافة {bookingProfile.customerLabel}"));
+  assert.ok(packageModal.includes("+ إضافة خانة اختيار"));
   assert.equal(packageModal.includes("إضافة عميل جديد"), false);
 });
