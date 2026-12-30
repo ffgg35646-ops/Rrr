@@ -338,7 +338,7 @@ test("one teachers package sale can create separate subscriptions for multiple e
   assert.ok(screen.includes('students.map((student) => ({ partyId: student.id, customer: student.n, phone: student.phone || "" }))'));
   assert.ok(screen.includes('await createSubscriptionInvoice(subscription, false, bookingExtraLines)'));
   assert.ok(screen.includes('setSubscriptionPartyIds([""]); setSubscriptionSaleBatchId("")'));
-  const studentPicker = screen.split('activeDomainKey === "teachers" ? <div className="erp-field">')[1] || "";
-  assert.ok(screen.includes('activeBookingDomain === "teachers" ? <div className="erp-field">'));
-  assert.ok(screen.includes('title="إضافة عميل جديد"'));
+  const teacherPicker = screen.split('activeBookingDomain === "teachers" ? <div className="erp-field">')[1]?.split(' : <label className="erp-field">')[0] || "";
+  assert.ok(teacherPicker.includes("+ إضافة طالب"));
+  assert.equal(teacherPicker.includes("إضافة عميل جديد"), false);
 });
