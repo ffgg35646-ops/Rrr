@@ -50,7 +50,7 @@ test("booking navigation is available and clearly labeled for gyms and salons", 
   assert.ok(screen.includes('حجز جديد'));
 });
 
-test("clinic and teacher bookings use their existing customer and supplier master accounts", () => {
+test("all booking domains use their existing customer and supplier master accounts", () => {
   const screen = read("../components/business-systems-screen.tsx");
   assert.ok(screen.includes("const isPartyDirectoryBooking = isBookingSystem;"));
   assert.ok(screen.includes("const clinicPatientParties = isBookingSystem"));
@@ -153,7 +153,7 @@ test("teacher students can be added and edited with an initial amount", () => {
   assert.ok(screen.includes('const bookingCustomerDirectoryModule = isBookingSystem && activeModuleDef?.key === "module-03";'));
   assert.ok(screen.includes("const teacherStudentModule = bookingCustomerDirectoryModule && isTeacherBookingDomain;"));
   assert.ok(screen.includes('f("amount", "المبلغ المبدئي", "number")'));
-  assert.ok(screen.includes('!(isTeacherBookingDomain && activeModuleDef?.key === "module-03")'));
+  assert.ok(screen.includes('(isPartyDirectoryBooking && activeModuleDef?.key === "module-04")'));
   assert.ok(screen.includes('if (isBookingSystem && isTeacherBookingDomain && activeModuleDef?.key === "module-03") { initial.amount = "0"; initial.balance = "0"; }'));
   assert.ok(screen.includes("if (isTeacherBookingDomain) {"));
   assert.ok(screen.includes('isBookingSystem && isTeacherBookingDomain && activeModuleDef.key === "module-03" ? <select'));
