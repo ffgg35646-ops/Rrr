@@ -2832,9 +2832,9 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
                   {subscriptionPartyIds.length > 1 && <button type="button" className="erp-action danger" title="إزالة الحساب" onClick={() => setSubscriptionPartyIds((current) => current.filter((_,rowIndex) => rowIndex !== index))}>×</button>}
                 </div>;
               })}
-              <div><button type="button" className="erp-action secondary" disabled={subscriptionPartyIds.length >= 50} onClick={() => setSubscriptionPartyIds((current) => [...current,""])}>+ إضافة {bookingProfile.customerLabel}</button></div>
+              <div><button type="button" className="erp-action secondary" disabled={subscriptionPartyIds.length >= 50} onClick={() => setSubscriptionPartyIds((current) => [...current,""])}>+ إضافة خانة اختيار</button></div>
             </div>
-            <small className="erp-muted">اختر حسابات موجودة فقط. سيتم إنشاء اشتراك وفاتورة مستقلة لكل حساب.</small>
+            <small className="erp-muted">كل خانة تختار من قائمة العملاء والطلاب المسجلين بالفعل. زر + يضيف خانة اختيار فقط ولا ينشئ حسابًا جديدًا، وسيتم إنشاء اشتراك وفاتورة مستقلة لكل حساب محدد.</small>
           </div> : <><label className="erp-field"><span>اسم العميل</span><input value={subscriptionCustomer} onChange={(event) => setSubscriptionCustomer(event.target.value)} /></label>
           <label className="erp-field"><span>الهاتف</span><input value={subscriptionPhone} onChange={(event) => setSubscriptionPhone(event.target.value)} /></label></>}
           <label className="erp-field"><span>بداية الاشتراك (اختياري)</span><input type="date" value={subscriptionStartDate} onChange={(event) => setSubscriptionStartDate(event.target.value)} /><small className="erp-muted">اتركه فارغًا ليبدأ الاشتراك من لحظة حفظ البيع.</small></label>
