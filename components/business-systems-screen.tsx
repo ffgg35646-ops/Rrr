@@ -429,6 +429,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
   const [bookingPaymentAmount, setBookingPaymentAmount] = useState("");
   const [bookingPaymentMethod, setBookingPaymentMethod] = useState("نقدي");
   const [bookingPaymentTreasuryId, setBookingPaymentTreasuryId] = useState("");
+  const [studentRecordDetail, setStudentRecordDetail] = useState<{ student: RecordRow; section: "subscriptions" | "payments" } | null>(null);
   const [bookingCalendarDate, setBookingCalendarDate] = useState(today());
   const [bookingCalendarMode, setBookingCalendarMode] = useState<"day" | "week">("week");
   const [subscriptionPackageTarget, setSubscriptionPackageTarget] = useState<RecordRow | null>(null);
@@ -726,6 +727,23 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
       : isBookingSystem && activeModuleDef.key === "module-04" ? clinicDoctorDirectoryRows
       : Array.isArray(allData[dataSystemKey]?.[activeModuleDef.key]) ? allData[dataSystemKey][activeModuleDef.key] : EMPTY_ROWS
     : EMPTY_ROWS;
+  const getStudentRelatedRecords = (moduleKey: "module-08" | "module-11") => {
+    if (!studentRecordDetail) return [];
+    const student = studentRecordDetail.student;
+    const studentPartyId = String(student.partyId || student.id || "");
+    const studentName = String(student.name || "").trim();
+    const studentPhone = String(student.phone || "").replace(/\\D/g, "");
+    return (allData[dataSystemKey]?.[moduleKey] || []).filter((record) => {
+      const recordPartyId = String(record.partyId || "");
+      if (recordPartyId && studentPartyId) return recordPartyId === studentPartyId;
+      const sameBranch = !record.branchId || !student.branchId || String(record.branchId) === String(student.branchId);
+      const sameName = String(record.customer || "").trim() === studentName;
+      const recordPhone = String(record.phone || "").replace(/\\D/g, "");
+      return sameBranch && sameName && (!studentPhone || !recordPhone || recordPhone === studentPhone);
+    });
+  };
+  const studentDetailSubscriptions = studentRecordDetail?.section === "subscriptions" ? getStudentRelatedRecords("module-11") : [];
+  const studentDetailPayments = studentRecordDetail?.section === "payments" ? getStudentRelatedRecords("module-08") : [];
   const isRestaurantOrder = selected?.key === "restaurant" && ["module-04", "module-05"].includes(activeModuleDef?.key || "");
   const restaurantMenu = allData.restaurant?.["module-03"] || [];
   const availableRestaurantMenu = useMemo(() => restaurantMenu.filter((item) => String(item.available || "نعم") !== "لا"), [restaurantMenu]);
@@ -2592,7 +2610,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
       {isBookingSystem && activeModuleDef.key === "module-11" && !row.invoiceId && <button type="button" className="erp-action primary" disabled={busy} onClick={() => void createSubscriptionInvoice(row)}>إصدار فاتورة الاشتراك</button>}
       {isBookingSystem && activeModuleDef.key === "module-11" && Boolean(row.invoiceId) && <button type="button" className="erp-action primary" disabled={busy || ["نشط","مستهلك","ملغي"].includes(String(row.status || ""))} onClick={() => openBookingPayment(row,"module-11")}>تحصيل الاشتراك</button>}
       {isBookingSystem && activeModuleDef.key === "module-11" && !["ملغي","مستهلك"].includes(String(row.status || "")) && <button type="button" className="erp-action danger" disabled={busy} onClick={() => void cancelSubscription(row)}>إلغاء الاشتراك واسترداد</button>}
-      {selected.key === "shipping" && activeModuleDef.key === "module-02" && <button type="button" className="erp-action secondary" disabled={busy} onClick={() => openEdit(row)}>تفاصيل وسجل الحركة</button>}{getSpecializedWorkflowActions(selected.key, activeModuleDef.key, row).map((action) => <button key={action.label} type="button" className="erp-action primary" disabled={busy} onClick={() => void runWorkflowAction(row, action)}>{action.label}</button>)}{getSpecializedWorkflowNextStep(selected.key, activeModuleDef.key, row) && <button type="button" className="erp-action primary" disabled={busy} onClick={() => openNextWorkflowStep(row)}>{getSpecializedWorkflowNextStep(selected.key, activeModuleDef.key, row)?.label}</button>}{selected.key === "clothing-commerce" && activeModuleDef.key === "module-02" && <button type="button" className="erp-action primary" disabled={busy || snapshot.items.some((item) => String(item.code || "").trim() === String(row.code || "").trim())} onClick={() => void syncClothingProductToCatalog(row)}>{snapshot.items.some((item) => String(item.code || "").trim() === String(row.code || "").trim()) ? "موجود في المخزون الرئيسي" : "ربط الصنف بالمخزون والفواتير"}</button>}{selected.key === "driving-school" && activeModuleDef.key === "module-10" && <button type="button" className="erp-action primary" disabled={busy} onClick={() => setCertificateToPrint(row)}>عرض الشهادة</button>}{selected.key === "restaurant" && ["module-04","module-05"].includes(activeModuleDef.key) && <button type="button" className="erp-action primary" disabled={busy} onClick={() => setOrderToPrint(row)}>طباعة الإيصال</button>}{selected.key === "restaurant" && activeModuleDef.key === "module-06" && <button type="button" className="erp-action primary" disabled={busy} onClick={() => setKitchenToPrint(row)}>طباعة تذكرة</button>}{!bookingReadOnlyModule && <><button type="button" className="erp-action secondary" disabled={busy} onClick={() => openEdit(row)}>تعديل</button> <button type="button" className="erp-action danger" disabled={busy} onClick={() => void remove(row)}>حذف</button></>}</td></tr>; }) : <tr><td colSpan={7} className="erp-empty">لا توجد سجلات في هذا القسم حتى الآن.</td></tr>}</tbody></table></div>
+      {selected.key === "shipping" && activeModuleDef.key === "module-02" && <button type="button" className="erp-action secondary" disabled={busy} onClick={() => openEdit(row)}>تفاصيل وسجل الحركة</button>}{getSpecializedWorkflowActions(selected.key, activeModuleDef.key, row).map((action) => <button key={action.label} type="button" className="erp-action primary" disabled={busy} onClick={() => void runWorkflowAction(row, action)}>{action.label}</button>)}{getSpecializedWorkflowNextStep(selected.key, activeModuleDef.key, row) && <button type="button" className="erp-action primary" disabled={busy} onClick={() => openNextWorkflowStep(row)}>{getSpecializedWorkflowNextStep(selected.key, activeModuleDef.key, row)?.label}</button>}{selected.key === "clothing-commerce" && activeModuleDef.key === "module-02" && <button type="button" className="erp-action primary" disabled={busy || snapshot.items.some((item) => String(item.code || "").trim() === String(row.code || "").trim())} onClick={() => void syncClothingProductToCatalog(row)}>{snapshot.items.some((item) => String(item.code || "").trim() === String(row.code || "").trim()) ? "موجود في المخزون الرئيسي" : "ربط الصنف بالمخزون والفواتير"}</button>}{selected.key === "driving-school" && activeModuleDef.key === "module-10" && <button type="button" className="erp-action primary" disabled={busy} onClick={() => setCertificateToPrint(row)}>عرض الشهادة</button>}{selected.key === "restaurant" && ["module-04","module-05"].includes(activeModuleDef.key) && <button type="button" className="erp-action primary" disabled={busy} onClick={() => setOrderToPrint(row)}>طباعة الإيصال</button>}{selected.key === "restaurant" && activeModuleDef.key === "module-06" && <button type="button" className="erp-action primary" disabled={busy} onClick={() => setKitchenToPrint(row)}>طباعة تذكرة</button>}{isBookingSystem && activeBookingDomain === "teachers" && activeModuleDef.key === "module-03" ? <select className="erp-action secondary" aria-label={"إجراء الطالب " + String(row.name || "")} defaultValue="" onChange={(event) => { const action = event.currentTarget.value; event.currentTarget.value = ""; if (action === "edit") openEdit(row); else if (action === "delete") void remove(row); else if (action === "subscriptions") setStudentRecordDetail({ student: row, section: "subscriptions" }); else if (action === "payments") setStudentRecordDetail({ student: row, section: "payments" }); }}><option value="" disabled>إجراء</option><option value="edit">تعديل</option><option value="delete">حذف</option><option value="subscriptions">اشتراكات الطالب</option><option value="payments">مدفوعات</option></select> : !bookingReadOnlyModule && <><button type="button" className="erp-action secondary" disabled={busy} onClick={() => openEdit(row)}>تعديل</button> <button type="button" className="erp-action danger" disabled={busy} onClick={() => void remove(row)}>حذف</button></>}</td></tr>; }) : <tr><td colSpan={7} className="erp-empty">لا توجد سجلات في هذا القسم حتى الآن.</td></tr>}</tbody></table></div>
       {selected.key === "restaurant" && kitchenToPrint && <section className="biz-kitchen-print-panel">
         <style>{`@media print{@page{size:80mm auto;margin:4mm}body *{visibility:hidden!important}.biz-kitchen-ticket,.biz-kitchen-ticket *{visibility:visible!important}.biz-kitchen-ticket{position:absolute!important;inset:0 auto auto 0!important;width:72mm!important;padding:4mm!important;background:#fff!important;color:#111!important;box-shadow:none!important}}`}</style>
         <div className="erp-form-actions no-print"><button type="button" className="erp-action primary" onClick={() => void printDocument()}>طباعة تذكرة المطبخ 80 مم</button><button type="button" className="erp-action secondary" onClick={() => setKitchenToPrint(null)}>إغلاق</button></div>
@@ -2660,6 +2678,63 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
           <footer className="biz-certificate-footer"><div><b>جهة الإصدار</b><p>{String(certificateToPrint.issuedBy || "—")}</p></div><div><b>التوقيع والختم</b><p>________________________</p></div></footer>
         </article>
       </section>}
+      {studentRecordDetail && <ErpModal
+        title={studentRecordDetail.section === "subscriptions" ? "اشتراكات الطالب" : "مدفوعات الطالب"}
+        description={String(studentRecordDetail.student.name || "الطالب") + (studentRecordDetail.student.phone ? " · " + String(studentRecordDetail.student.phone) : "")}
+        onClose={() => setStudentRecordDetail(null)}
+        wide
+      >
+        {studentRecordDetail.section === "subscriptions" ? <>
+          <div className="erp-summary-grid">
+            <article className="erp-summary"><small>عدد الاشتراكات</small><strong>{studentDetailSubscriptions.length}</strong></article>
+            <article className="erp-summary"><small>الاشتراكات النشطة</small><strong>{studentDetailSubscriptions.filter((item) => ["نشط","مدفوع جزئيًا"].includes(String(item.status || ""))).length}</strong></article>
+            <article className="erp-summary"><small>إجمالي قيمة الاشتراكات</small><strong>{studentDetailSubscriptions.reduce((sum, item) => sum + Number(item.price || 0), 0).toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
+          </div>
+          <div className="erp-table-wrap"><table className="erp-table">
+            <thead><tr><th>رقم الاشتراك</th><th>الباقة</th><th>الخدمة</th><th>البداية</th><th>النهاية</th><th>الجلسات</th><th>القيمة</th><th>الحالة</th><th>الإجراءات</th></tr></thead>
+            <tbody>
+              {studentDetailSubscriptions.map((subscription) => <tr key={subscription.id}>
+                <td>{String(subscription.subscriptionNo || subscription.id)}</td>
+                <td>{String(subscription.package || subscription.name || "—")}</td>
+                <td>{String(subscription.service || "كل الخدمات")}</td>
+                <td>{String(subscription.startDate || "—")}</td>
+                <td>{String(subscription.endDate || "—")}</td>
+                <td>{Number(subscription.remainingSessions || 0)} / {Number(subscription.totalSessions || 0)}</td>
+                <td>{Number(subscription.price || 0).toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</td>
+                <td>{String(subscription.status || "—")}</td>
+                <td>
+                  {!subscription.invoiceId && <button type="button" className="erp-action primary" disabled={busy} onClick={() => void createSubscriptionInvoice(subscription)}>إصدار الفاتورة</button>}
+                  {Boolean(subscription.invoiceId) && <button type="button" className="erp-action secondary" disabled={busy || ["نشط","مستهلك","ملغي"].includes(String(subscription.status || ""))} onClick={() => openBookingPayment(subscription,"module-11")}>تحصيل الاشتراك</button>}
+                  {!["ملغي","مستهلك"].includes(String(subscription.status || "")) && <button type="button" className="erp-action danger" disabled={busy} onClick={() => void cancelSubscription(subscription)}>إلغاء الاشتراك</button>}
+                </td>
+              </tr>)}
+              {!studentDetailSubscriptions.length && <tr><td colSpan={9} className="erp-empty">لا توجد اشتراكات مسجلة لهذا الطالب.</td></tr>}
+            </tbody>
+          </table></div>
+          <p className="erp-muted">إضافة الاشتراكات وبيع الباقات متاح من صفحة الباقات التعليمية، وسيظهر الاشتراك هنا تلقائيًا تحت اسم الطالب.</p>
+        </> : <>
+          <div className="erp-summary-grid">
+            <article className="erp-summary"><small>عدد عمليات الدفع</small><strong>{studentDetailPayments.length}</strong></article>
+            <article className="erp-summary"><small>إجمالي المدفوعات</small><strong>{studentDetailPayments.reduce((sum, item) => sum + Number(item.amount || 0), 0).toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
+          </div>
+          <div className="erp-table-wrap"><table className="erp-table">
+            <thead><tr><th>تاريخ الدفع</th><th>رقم الحجز / الاشتراك</th><th>نوع الدفعة</th><th>المبلغ</th><th>طريقة الدفع</th><th>الحساب المستلم</th><th>مرجع السند</th></tr></thead>
+            <tbody>
+              {studentDetailPayments.map((payment) => <tr key={payment.id}>
+                <td>{String(payment.date || String(payment.createdAt || "").slice(0,10) || "—")}</td>
+                <td>{String(payment.bookingNo || "—")}</td>
+                <td>{String(payment.kind || "—")}</td>
+                <td>{Number(payment.amount || 0).toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</td>
+                <td>{String(payment.method || "—")}</td>
+                <td>{String(payment.account || "—")}</td>
+                <td>{String(payment.reference || "—")}</td>
+              </tr>)}
+              {!studentDetailPayments.length && <tr><td colSpan={7} className="erp-empty">لا توجد مدفوعات مسجلة لهذا الطالب.</td></tr>}
+            </tbody>
+          </table></div>
+        </>}
+      </ErpModal>}
+
       {bookingCustomerCreateOpen && <ErpModal title={"إضافة " + bookingProfile.customerLabel + " جديد"} description="سيُحفظ الحساب في قائمة العملاء المشتركة ويظهر في المبيعات وجميع صفحات الحجوزات." onClose={() => { if (!busy) setBookingCustomerCreateOpen(false); }}>
         <div className="erp-form-grid">
           <label className="erp-field"><span>اسم العميل / الفريق</span><input autoFocus value={bookingCustomerCreateName} onChange={(event) => setBookingCustomerCreateName(event.target.value)} /></label>
