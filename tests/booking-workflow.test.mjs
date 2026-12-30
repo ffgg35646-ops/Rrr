@@ -7,6 +7,7 @@ import {
   calculateBookingOccupancy,
   findBookingSlotIssue,
   normalizeBookingServiceName,
+  findBookingServiceByName,
   isBookingServiceAvailable
 } from "../lib/booking-workflow.ts";
 
@@ -26,6 +27,14 @@ test("booking service names match despite Arabic marks, invisible direction char
   assert.equal(normalizeBookingServiceName(" حِصَّة  عَرَبِيّ "), "حصة عربي");
   assert.equal(normalizeBookingServiceName("\u200fحصة\u200f   عربي"), "حصة عربي");
   assert.equal(normalizeBookingServiceName("حصةـ عربي"), "حصة عربي");
+});
+
+test("booking service lookup resolves the saved service consistently across booking actions", () => {
+  const service = { id: "arabic-lesson", name: "حصة عربي", price: 120, duration: 45, status: "متاحة" };
+  const rows = [service];
+  assert.equal(findBookingServiceByName(rows, " حِصَّة  عَرَبِيّ ")?.id, "arabic-lesson");
+  assert.equal(findBookingServiceByName(rows, "\\u200fحصة عربي\\u200f")?.price, 120);
+  assert.equal(findBookingServiceByName(rows, "خدمة أخرى"), undefined);
 });
 
 test("booking service availability accepts active labels and rejects explicitly disabled services", () => {
