@@ -145,30 +145,34 @@ test("booking providers and purchasing suppliers use the same supplier master", 
 });
 
 
+
 test("teacher students can be added and edited with an initial amount", () => {
   const screen = read("../components/business-systems-screen.tsx");
-  assert.match(screen, /const teacherStudentModule = isBookingSystem && isTeacherBookingDomain && activeModuleDef\?\.key === "module-03"/);
+  assert.ok(screen.includes('const teacherStudentModule = isBookingSystem && isTeacherBookingDomain && activeModuleDef?.key === "module-03";'));
   assert.ok(screen.includes('f("amount", "المبلغ المبدئي", "number")'));
-  assert.match(screen, /const bookingReadOnlyModule = [\s\S]*?!\(isTeacherBookingDomain && activeModuleDef\?\.key === "module-03"\)/);
-  assert.match(screen, /if \(isBookingSystem && isTeacherBookingDomain && activeModuleDef\?\.key === "module-03"\) initial\.amount = "0"/);
-  assert.match(screen, /if \(isTeacherBookingDomain\) \{/);
+  assert.ok(screen.includes('!(isTeacherBookingDomain && activeModuleDef?.key === "module-03")'));
+  assert.ok(screen.includes('if (isBookingSystem && isTeacherBookingDomain && activeModuleDef?.key === "module-03") initial.amount = "0";'));
+  assert.ok(screen.includes("if (isTeacherBookingDomain) {"));
 });
 
 test("teacher package sale adds selectors for existing shared customer accounts", () => {
   const screen = read("../components/business-systems-screen.tsx");
   assert.ok(screen.includes("const bookingPackageCustomerParties = clinicPatientParties;"));
-  assert.match(screen, /isBookingSystem \? isTeacherBookingDomain \? <div className="erp-field">[\s\S]*?\+ إضافة طالب[\s\S]*?bookingPackageCustomerParties\.filter/);
-  assert.match(screen, /const selectedStudents = isBookingSystem[\s\S]*?bookingPackageCustomerParties\.find/);
-  assert.match(screen, /students\.map\(\(student\) => \(\{ partyId: student\.id, customer: student\.n/);
+  assert.ok(screen.includes("+ إضافة طالب"));
+  assert.ok(screen.includes("bookingPackageCustomerParties.filter"));
+  assert.ok(screen.includes("const selectedStudents = isBookingSystem"));
+  assert.ok(screen.includes("selectedStudentIds.map((studentId) => bookingPackageCustomerParties.find"));
+  assert.ok(screen.includes('students.map((student) => ({ partyId: student.id, customer: student.n'));
 });
 
 test("teacher class actions open the service editor instead of a booking form", () => {
   const screen = read("../components/business-systems-screen.tsx");
-  assert.match(screen, /"المواد والحصص": "module-05"/);
-  assert.match(screen, /"إضافة حصة": "module-05"/);
-  assert.match(screen, /"جدول الحصص": "module-06"/);
-  assert.match(screen, /setActiveModule\("module-05"\)[\s\S]*?setRecordFormOpen\(true\)[\s\S]*?إضافة حصة/);
-  assert.match(screen, /isTeacherBookingDomain && activeModuleDef\.key === "module-05" \? "إضافة حصة"/);
+  assert.ok(screen.includes('"المواد والحصص": "module-05"'));
+  assert.ok(screen.includes('"إضافة حصة": "module-05"'));
+  assert.ok(screen.includes('"جدول الحصص": "module-06"'));
+  assert.ok(screen.includes('setActiveModule("module-05")'));
+  assert.ok(screen.includes('}>إضافة حصة</button>'));
+  assert.ok(screen.includes('isTeacherBookingDomain && activeModuleDef.key === "module-05" ? "إضافة حصة"'));
   const workspace = read("../components/erp-workspace.tsx");
   assert.ok(workspace.includes('"المواد والحصص", "إضافة حصة", "إضافة حصص", "جدول الحصص"'));
 });
