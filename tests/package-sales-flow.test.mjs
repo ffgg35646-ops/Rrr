@@ -77,6 +77,7 @@ test("package purchases enforce the customer's available credit before creating 
 });
 
 
+
 test("package sale shows balances for every booking domain and blocks the whole batch before saving", () => {
   assert.ok(screen.includes('const bookingCustomerDirectoryModule = isBookingSystem && activeModuleDef?.key === "module-03";'));
   assert.ok(screen.includes('f("balance", "الرصيد", "number")'));
