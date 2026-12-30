@@ -47,6 +47,14 @@ test("booking service availability accepts active labels and rejects explicitly 
   }
 });
 
+test("booking service lookup prefers an available duplicate with the same name", () => {
+  const rows = [
+    { id: "inactive", name: "حصة عربي", status: "موقوف", price: 90 },
+    { id: "active", name: "حصة عربي", status: "نشطة", price: 120 }
+  ];
+  assert.equal(findBookingServiceByName(rows, "حصة عربي")?.id, "active");
+});
+
 test("booking rows merge legacy records without duplicating IDs or booking numbers", () => {
   const current = [{ id: "new-1", bookingNo: "BK-100", date: "2026-12-29" }];
   const legacy = [
