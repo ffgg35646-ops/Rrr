@@ -23,6 +23,14 @@ test("booking slot accepts an available time inside resource hours", () => {
   assert.equal(findBookingSlotIssue(base), null);
 });
 
+test("booking workday settings accept JSON arrays saved by the weekday picker", () => {
+  const jsonDays = JSON.stringify(["الإثنين", "الأربعاء", "الخميس", "الجمعة"]);
+  const jsonResource = { ...resource, workingDays: jsonDays };
+  assert.equal(findBookingSlotIssue({ ...base, resource: jsonResource }), null);
+  assert.match(findBookingSlotIssue({ ...base, resource: { ...jsonResource, workingDays: JSON.stringify(["الثلاثاء"]) } }) || "", /لا يعمل/);
+  assert.equal(findBookingSlotIssue({ ...base, resource: { ...resource, workingDays: "1,3,4,5" } }), null);
+});
+
 test("booking slot rejects malformed dates, times and non-positive durations", () => {
   assert.match(findBookingSlotIssue({ ...base, date: "28-12-2026" }) || "", /تاريخ/);
   assert.match(findBookingSlotIssue({ ...base, date: "2026-02-31" }) || "", /تاريخ/);
