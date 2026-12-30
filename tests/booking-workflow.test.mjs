@@ -325,24 +325,15 @@ test("teacher subscriptions and payments are accessed from each student row", ()
 });
 
 
-test("editing a teacher student loads and saves the linked customer's actual balance", () => {
+test("teacher student has one editable amount that is saved as the customer's current balance", () => {
   const screen = readFileSync(new URL("../components/business-systems-screen.tsx", import.meta.url), "utf8");
-  assert.ok(screen.includes('values.balance = String(studentParty?.bal || 0)'));
-  assert.ok(screen.includes('bal: values.balance !== undefined && values.balance !== "" ? Number(values.balance) : Number(linkedParty?.bal || 0)'));
-});
-
-test("teacher student registration amount is saved and invoiced from the student form", () => {
-  const screen = readFileSync(new URL("../components/business-systems-screen.tsx", import.meta.url), "utf8");
-  assert.ok(screen.includes('f("amount", "المبلغ المبدئي", "number")'));
-  assert.ok(screen.includes('teacherStudentModule ? [f("amount", "المبلغ المبدئي", "number"), f("balance", "الرصيد", "number")] : []'));
-  assert.ok(screen.includes("saveStudentRegistrationFee("));
-  assert.ok(screen.includes('notes: "رسوم تسجيل الطالب · " + String(student.name || "")'));
-  assert.ok(screen.includes('await onCommit("invoice.create", { invoice, autoCode: true })'));
-  assert.ok(screen.includes('await onCommit("invoice.cancel", {'));
-  assert.ok(screen.includes("studentFeeInvoiceId"));
-  assert.ok(screen.includes("studentDetailFeeInvoice"));
-  assert.ok(screen.includes('openBookingPayment(target,"student-fee")'));
-  assert.ok(screen.includes('kind: moduleKey === "module-11" ? "اشتراك" : moduleKey === "student-fee" ? "رسوم تسجيل"'));
+  assert.ok(screen.includes('values.amount = String(studentParty?.bal || 0)'));
+  assert.ok(screen.includes('f("amount", "المبلغ", "number")'));
+  assert.ok(screen.includes("bal: amount,"));
+  assert.ok(screen.includes('baseRecord.amount = amount;'));
+  assert.equal(screen.includes('f("balance", "الرصيد", "number")'), false);
+  assert.equal(screen.includes("saveStudentRegistrationFee("), false);
+  assert.equal(screen.includes('notes: "رسوم تسجيل الطالب · " + String(student.name || "")'), false);
 });
 
 test("booking package sale supports multiple existing accounts across booking domains", () => {
