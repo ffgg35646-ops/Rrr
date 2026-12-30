@@ -179,3 +179,11 @@ test("teacher class actions open the service editor instead of a booking form", 
   const workspace = read("../components/erp-workspace.tsx");
   assert.ok(workspace.includes('"المواد والحصص", "إضافة حصة", "إضافة حصص", "جدول الحصص"'));
 });
+
+test("teacher student page aliases open the student directory, not the booking dashboard", () => {
+  const screen = read("../components/business-systems-screen.tsx");
+  assert.ok(screen.includes('"حجوزات الطلاب": "module-03"'));
+  assert.ok(screen.includes('"طلاب الحجوزات": "module-03"'));
+  const workspace = read("../components/erp-workspace.tsx");
+  assert.ok(workspace.includes('"حجوزات الطلاب", "طلاب الحجوزات"'));
+});
