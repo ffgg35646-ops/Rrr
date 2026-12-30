@@ -209,6 +209,16 @@ test("teacher package subscriptions remain drafts without a start date and show 
   assert.ok(screen.includes('if (startDate > today()) return "قائمة انتظار";'));
   assert.ok(screen.includes('status: getSubscriptionStatus(effectiveStartDate, endDate || "")'));
   assert.ok(screen.includes('<h3>سجل المشتركين</h3>'));
-  assert.ok(screen.includes('isPackageManagementModule && isTeacherBookingDomain'));
+  assert.ok(screen.includes('{isPackageManagementModule && <section className="erp-panel">'));
+  assert.equal(screen.includes('isPackageManagementModule && isTeacherBookingDomain && <section'), false);
+  assert.equal(screen.includes('f("subscriptionId","اشتراك العميل")'), false);
+});
+
+
+test("subscription register is shared by all booking domains and uses generic customer labels", () => {
+  const screen = read("../components/business-systems-screen.tsx");
+  assert.ok(screen.includes('{isPackageManagementModule && <section className="erp-panel">'));
+  assert.ok(screen.includes("<th>العميل</th><th>الباقة</th>"));
+  assert.ok(screen.includes('status: getSubscriptionStatus(effectiveStartDate, endDate || "")'));
   assert.equal(screen.includes('f("subscriptionId","اشتراك العميل")'), false);
 });
