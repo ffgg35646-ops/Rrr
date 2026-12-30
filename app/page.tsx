@@ -36,7 +36,7 @@ const PAGE_ICONS: Record<string, string> = {
   "نظام إدارة الصيدليات": "💊", "نظام إدارة الجيمات": "🏋️", "نظام إدارة العقارات": "🏠", "الحجوزات": "📅",
   "مواعيد الحجوزات": "🗓️", "عملاء الحجوزات": "👥", "مقدمو الخدمة": "🧑‍💼", "خدمات الحجوزات": "🧾",
   "باقات الحجوزات": "🎟️", "اشتراكات الحجوزات": "🔖", "مدفوعات الحجوزات": "💳",
-  "إلغاء واسترداد الحجوزات": "↩️", "تقارير الحجوزات": "📊", "إعدادات الحجز": "⚙️"
+  "تقارير الحجوزات": "📊", "إعدادات الحجز": "⚙️"
 };
 function pageIcon(label: string, group = ""): string {
   if (PAGE_ICONS[label]) return PAGE_ICONS[label];
@@ -157,7 +157,7 @@ function friendlyError(error: unknown, fallback: string) {
 
 const MENU: Record<string, string[]> = {
   "المبيعات": ["المبيعات", "مرتجع مبيعات", "عروض الأسعار", "العملاء", "إضافة عملية دفع عميل", "نقاط البيع"],
-  "الحجوزات": ["الحجوزات", "مواعيد الحجوزات", "عملاء الحجوزات", "مقدمو الخدمة", "خدمات الحجوزات", "باقات الحجوزات", "اشتراكات الحجوزات", "مدفوعات الحجوزات", "إلغاء واسترداد الحجوزات", "تقارير الحجوزات", "إعدادات الحجز"],
+  "الحجوزات": ["الحجوزات", "مواعيد الحجوزات", "عملاء الحجوزات", "مقدمو الخدمة", "خدمات الحجوزات", "باقات الحجوزات", "اشتراكات الحجوزات", "مدفوعات الحجوزات", "تقارير الحجوزات", "إعدادات الحجز"],
   "المشتريات": ["المشتريات", "مرتجع مشتريات", "إضافة طلب شراء", "الموردون", "مدفوعات الموردين"],
   "المخزون والمنتجات": ["المخزون", "المنتجات", "تحويلات بين الفروع", "مخزون أول المدة", "الجرد", "تسوية سريعة", "التوالف والهالك", "ملصقات الباركود"],
   "الخزينة والمالية": ["المالية والمحاسبة", "الورديات", "الخزينة", "البنوك", "المحافظ", "المصروفات والإيرادات", "الحسابات", "كشف حساب تفصيلي", "الرصيد الافتتاحي", "الشيكات", "تقارير البنوك", "المطابقة البنكية", "التحويلات المالية", "الشركاء"],
@@ -169,7 +169,7 @@ const MENU: Record<string, string[]> = {
 
 const BOOKING_NAVIGATION_PAGES = new Set([
   "الحجوزات", "مواعيد الحجوزات", "عملاء الحجوزات", "مقدمو الخدمة", "خدمات الحجوزات",
-  "باقات الحجوزات", "اشتراكات الحجوزات", "مدفوعات الحجوزات", "إلغاء واسترداد الحجوزات",
+  "باقات الحجوزات", "اشتراكات الحجوزات", "مدفوعات الحجوزات",
   "تقارير الحجوزات", "إعدادات الحجز"
 ]);
 
@@ -2390,7 +2390,7 @@ export default function HomePage() {
     "الخزينة والمالية":"الخزينة والبنوك","المالية والمحاسبة":"المحاسبة","الحسابات":"المحاسبة","الحسابات الختامية":"المحاسبة",
     "الخزينة":"الخزينة والبنوك","الشركاء":"الشركاء","البنوك":"الخزينة والبنوك","تقارير البنوك":"الخزينة والبنوك","المطابقة البنكية":"الخزينة والبنوك","الشيكات":"الخزينة والبنوك","المحافظ":"الخزينة والبنوك","التحويلات المالية":"الخزينة والبنوك","الرصيد الافتتاحي":"الخزينة والبنوك",
     "المصروفات والإيرادات":"المصروفات والإيرادات","كشف حساب تفصيلي":"العملاء","العملاء":"العملاء","الموردون":"المشتريات","العملاء والموردون":"العملاء","إضافة عميل":"العملاء","إضافة مورد":"المشتريات",
-    "الحجوزات":"إدارة الحجوزات","مواعيد الحجوزات":"إدارة الحجوزات","عملاء الحجوزات":"عملاء الحجوزات","مقدمو الخدمة":"موارد الحجوزات","خدمات الحجوزات":"خدمات الحجوزات","باقات الحجوزات":"باقات الحجوزات","اشتراكات الحجوزات":"اشتراكات الحجوزات","مدفوعات الحجوزات":"إدارة الحجوزات","إلغاء واسترداد الحجوزات":"إدارة الحجوزات","تقارير الحجوزات":"إدارة الحجوزات","إعدادات الحجز":"إعدادات الحجوزات",
+    "الحجوزات":"إدارة الحجوزات","مواعيد الحجوزات":"إدارة الحجوزات","عملاء الحجوزات":"عملاء الحجوزات","مقدمو الخدمة":"موارد الحجوزات","خدمات الحجوزات":"خدمات الحجوزات","باقات الحجوزات":"باقات الحجوزات","اشتراكات الحجوزات":"اشتراكات الحجوزات","مدفوعات الحجوزات":"إدارة الحجوزات","تقارير الحجوزات":"إدارة الحجوزات","إعدادات الحجز":"إعدادات الحجوزات",
     "مركز التقارير":"التقارير","تقارير المبيعات":"التقارير","تقارير المخزون":"التقارير","تقارير الحسابات":"التقارير","مركز الاستعلامات":"التقارير","التقارير المالية والموارد البشرية":"التقارير",
     "نظام إدارة الموارد البشرية (HRMS)":"الموارد البشرية",
     "لوحة HRMS":"الموارد البشرية","الموظفون":"الموارد البشرية","الحضور والانصراف":"الموارد البشرية","الإجازات":"الموارد البشرية",
@@ -2433,7 +2433,6 @@ export default function HomePage() {
     "باقات الحجوزات": ["الحجوزات"],
     "اشتراكات الحجوزات": ["الحجوزات"],
     "مدفوعات الحجوزات": ["الحجوزات"],
-    "إلغاء واسترداد الحجوزات": ["الحجوزات"],
     "تقارير الحجوزات": ["الحجوزات"],
     "إعدادات الحجز": ["الحجوزات"],
     "نقاط البيع": ["نظام الكاشير", "الكاشير"],
@@ -2457,7 +2456,9 @@ export default function HomePage() {
     ? pageLabelForActiveDomain(activePageNavigationEntry.id, activePageNavigationEntry.label, activePageNavigationEntry.targetPage)
     : activePage;
   const roleDefinition = pageRoleAccess ? snapshot.systemSettings.roles.find(role => role.name === pageRoleAccess.roleName) : undefined;
+  const isEmbeddedTeacherBookingPage = (page: string) => activeBusinessDomainKey === "teachers" && ["اشتراكات الحجوزات", "مدفوعات الحجوزات"].includes(page);
   const roleAllowsPage = (page: string) => {
+    if (isEmbeddedTeacherBookingPage(page)) return false;
     if (isPrivilegedPageUser) return true;
     if (page === "سجل العمليات" && !isPrivilegedPageUser) return false;
     const hrmsTab = HRMS_NAVIGATION_PAGE_TABS[page];
@@ -2523,12 +2524,13 @@ export default function HomePage() {
     const permissionModuleName = pagePermission[page];
     return Boolean(permissionModuleName && hasModulePermission(snapshot, pageRoleAccess, permissionModuleName, "view"));
   };
-  const domainAllowsPage = (page: string) => page === "ملاحظاتي" || isPrivilegedPageUser || domainPageIds.has("page:" + page) || (pageAliases[page] || []).some(alias => domainPageIds.has("page:" + alias)) || domainPages.some(entry => entry.targetPage === page);
+  const domainAllowsPage = (page: string) => !isEmbeddedTeacherBookingPage(page) && (page === "ملاحظاتي" || isPrivilegedPageUser || domainPageIds.has("page:" + page) || (pageAliases[page] || []).some(alias => domainPageIds.has("page:" + alias)) || domainPages.some(entry => entry.targetPage === page));
   const canViewActivePage = activePage === "الرئيسية" || (domainAllowsPage(activePage) && roleAllowsPage(activePage));
   const groupNames = [...new Set([...platformCatalog.groupOrder, ...Object.keys(MENU), ...domainPages.map(page => page.group), ...(domainPages.some(page => page.targetPage === "الحجوزات") ? ["الحجوزات"] : [])])].filter(group => group !== "الأنظمة المتخصصة");
   const navGroups = groupNames.map(group => ({
     group,
     items: domainPages.filter(page =>
+      !isEmbeddedTeacherBookingPage(page.targetPage) &&
       (page.group === group || (group === "الحجوزات" && page.targetPage === "الحجوزات")) &&
       (group !== "الأنظمة المتخصصة" || domainPageIds.has(page.id)) &&
       (group !== "الحجوزات" || domainPageIds.has(page.id)) &&

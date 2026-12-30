@@ -23,9 +23,7 @@ export type BookingScheduleDefinition = {
 export type BookingScheduleSettings = {
   workStart?: string;
   workEnd?: string;
-  holidays?: string;
   workingDays?: string;
-  slotBuffer?: number | string;
 };
 export type BookingSlotInput = {
   date: string;
@@ -37,6 +35,39 @@ export type BookingSlotInput = {
   bookings?: BookingScheduleRecord[];
   ignoreBookingId?: string;
 };
+export function normalizeBookingServiceName(value: unknown): string {
+  return String(value ?? "")
+    .normalize("NFKC")
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u206F]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+export function mergeBookingRecords<T extends { id?: unknown; bookingNo?: unknown }>(current: readonly T[], legacy: readonly T[]): T[] {
+  const ids = new Set(current.map((row) => String(row.id || "")).filter(Boolean));
+  const bookingNumbers = new Set(current.map((row) => String(row.bookingNo || "").trim()).filter(Boolean));
+  return [
+    ...current,
+    ...legacy.filter((row) => {
+      const id = String(row.id || "");
+      const bookingNo = String(row.bookingNo || "").trim();
+      if ((id && ids.has(id)) || (bookingNo && bookingNumbers.has(bookingNo))) return false;
+      if (id) ids.add(id);
+      if (bookingNo) bookingNumbers.add(bookingNo);
+      return true;
+    })
+  ];
+}
+export function findBookingServiceByName<T extends { name?: unknown; status?: unknown }>(rows: readonly T[], name: unknown): T | undefined {
+  const key = normalizeBookingServiceName(name);
+  if (!key) return undefined;
+  const matches = rows.filter((row) => normalizeBookingServiceName(row.name) === key);
+  return matches.find((row) => isBookingServiceAvailable(row.status)) || matches[0];
+}
+export function isBookingServiceAvailable(status: unknown): boolean {
+  const value = normalizeBookingServiceName(status || "متاحة");
+  return !["موقوف", "موقوفة", "غير متاح", "غير متاحة", "غير نشط", "غير نشطة", "ملغي", "ملغى", "معطل", "معطلة"].includes(value);
+}
 const dayNames = ["الأحد","الإثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
 function minutes(value: string): number | null {
   const match = value.match(/^(\d{2}):(\d{2})$/);
@@ -61,7 +92,7 @@ export function findBookingSlotIssue(input: BookingSlotInput): string | null {
   if (start === null) return "أدخل وقتًا صحيحًا للحجز.";
   if (!Number.isFinite(input.duration) || input.duration <= 0) return "مدة الحجز يجب أن تكون أكبر من صفر.";
   if (input.resource && String(input.resource.status || "نشط") !== "نشط") return "مقدم الخدمة المحدد موقوف.";
-  if (String(input.service.status || "متاحة") !== "متاحة") return "الخدمة موقوفة.";
+  if (!isBookingServiceAvailable(input.service.status)) return "الخدمة موقوفة.";
   const end = start + input.duration;
   const businessStart = minutes(String(settingsWorkStart(input.settings) || "00:00"));
   const businessEnd = minutes(String(settingsWorkEnd(input.settings) || "23:59"));
@@ -71,7 +102,6 @@ export function findBookingSlotIssue(input: BookingSlotInput): string | null {
   const resourceEnd = input.resource ? minutes(String(input.resource.workEnd || "23:59")) : businessEnd;
   if (resourceStart === null || resourceEnd === null || start < resourceStart || end > resourceEnd) return "الموعد خارج ساعات عمل مقدم الخدمة المحدد.";
   const settings = input.settings || {};
-  if (list(settings.holidays).includes(input.date)) return "هذا التاريخ محدد كإجازة أو يوم مغلق في إعدادات الحجز.";
   const weekday = dayNames[new Date(input.date + "T12:00:00").getDay()];
   const configuredDays = list(input.resource?.workingDays || settings.workingDays);
   if (configuredDays.length && !configuredDays.includes(weekday) && !configuredDays.includes(String(new Date(input.date + "T12:00:00").getDay()))) return "مقدم الخدمة المحدد لا يعمل في هذا اليوم.";
@@ -80,7 +110,6 @@ export function findBookingSlotIssue(input: BookingSlotInput): string | null {
     const [from, to] = period.split("-").map((part) => minutes(part.trim()));
     return from !== undefined && to !== undefined && from !== null && to !== null && start < to && end > from;
   })) return "الموعد يتعارض مع فترة راحة مقدم الخدمة المحدد.";
-  const buffer = Math.max(0, Number(settings.slotBuffer || 0));
   const overlaps = (input.bookings || []).filter((booking) => {
     const sameTarget = input.resource
       ? booking.resourcePartyId
@@ -91,8 +120,8 @@ export function findBookingSlotIssue(input: BookingSlotInput): string | null {
       ["ملغي","لم يحضر","مرفوض"].includes(String(booking.status || ""))) return false;
     const otherStart = minutes(String(booking.time || ""));
     if (otherStart === null) return false;
-    const otherEnd = otherStart + Math.max(1, Number(booking.duration || 30)) + buffer;
-    return start < otherEnd && otherStart < end + buffer;
+    const otherEnd = otherStart + Math.max(1, Number(booking.duration || 30));
+    return start < otherEnd && otherStart < end;
   });
   const serviceCapacity = Math.max(1, Number(input.service.capacity || 1));
   const resourceCapacity = input.resource ? Math.max(1, Number(input.resource.capacity || 1)) : serviceCapacity;
@@ -157,7 +186,6 @@ export function calculateBookingOccupancy(input: BookingOccupancyInput): Booking
   const to = new Date(input.toDate + "T12:00:00");
   if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || formatDate(from) !== input.fromDate || formatDate(to) !== input.toDate || from > to) return [];
   const dayNames = ["الأحد","الإثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
-  const holidays = list(input.settings?.holidays);
   return input.resources.map((resource) => {
     const start = minutes(String(resource.workStart || input.settings?.workStart || "00:00"));
     const end = minutes(String(resource.workEnd || input.settings?.workEnd || "23:59"));
@@ -172,8 +200,7 @@ export function calculateBookingOccupancy(input: BookingOccupancyInput): Booking
     const cursor = new Date(from);
     let guard = 0;
     while (cursor <= to && guard < 3661) {
-      const key = formatDate(cursor);
-      if (!holidays.includes(key) && (!configuredDays.length || configuredDays.includes(dayNames[cursor.getDay()]) || configuredDays.includes(String(cursor.getDay())))) workingDays++;
+      if (!configuredDays.length || configuredDays.includes(dayNames[cursor.getDay()]) || configuredDays.includes(String(cursor.getDay()))) workingDays++;
       cursor.setDate(cursor.getDate() + 1);
       guard++;
     }
@@ -183,7 +210,7 @@ export function calculateBookingOccupancy(input: BookingOccupancyInput): Booking
     const matched = input.bookings.filter((booking) => {
       const bookingDate = String(booking.date || "");
       if (booking.resource !== resource.name || bookingDate < input.fromDate || bookingDate > input.toDate ||
-          holidays.includes(bookingDate) || ["ملغي","لم يحضر","مرفوض"].includes(String(booking.status || ""))) return false;
+          ["ملغي","لم يحضر","مرفوض"].includes(String(booking.status || ""))) return false;
       const parsedDate = new Date(bookingDate + "T12:00:00");
       if (Number.isNaN(parsedDate.getTime()) || formatDate(parsedDate) !== bookingDate) return false;
       return !configuredDays.length || configuredDays.includes(dayNames[parsedDate.getDay()]) || configuredDays.includes(String(parsedDate.getDay()));

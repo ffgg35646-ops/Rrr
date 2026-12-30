@@ -5,7 +5,11 @@ import {
   buildBookingCalendarWeek,
   buildRecurringBookingDates,
   calculateBookingOccupancy,
-  findBookingSlotIssue
+  findBookingSlotIssue,
+  normalizeBookingServiceName,
+  findBookingServiceByName,
+  isBookingServiceAvailable,
+  mergeBookingRecords
 } from "../lib/booking-workflow.ts";
 
 const resource = {
@@ -16,8 +20,51 @@ const resource = {
 const service = { id: "service-1", name: "جلسة", status: "متاحة", capacity: 1 };
 const base = {
   date: "2026-12-28", time: "10:00", duration: 60, resource, service,
-  settings: { slotBuffer: 0, holidays: "" }, bookings: []
+  settings: {}, bookings: []
 };
+
+
+test("booking service names match despite Arabic marks, invisible direction characters and spacing", () => {
+  assert.equal(normalizeBookingServiceName(" حِصَّة  عَرَبِيّ "), "حصة عربي");
+  assert.equal(normalizeBookingServiceName("\u200fحصة\u200f   عربي"), "حصة عربي");
+  assert.equal(normalizeBookingServiceName("حصةـ عربي"), "حصة عربي");
+});
+
+test("booking service lookup resolves the saved service consistently across booking actions", () => {
+  const service = { id: "arabic-lesson", name: "حصة عربي", price: 120, duration: 45, status: "متاحة" };
+  const rows = [service];
+  assert.equal(findBookingServiceByName(rows, " حِصَّة  عَرَبِيّ ")?.id, "arabic-lesson");
+  assert.equal(findBookingServiceByName(rows, "\u200fحصة عربي\u200f")?.price, 120);
+  assert.equal(findBookingServiceByName(rows, "خدمة أخرى"), undefined);
+});
+
+test("booking service availability accepts active labels and rejects explicitly disabled services", () => {
+  for (const status of ["متاحة", "نشط", "نشطة", "متاح", "فعال", ""]) {
+    assert.equal(isBookingServiceAvailable(status), true, status);
+  }
+  for (const status of ["موقوف", "موقوفة", "غير متاحة", "غير نشطة", "معطل"]) {
+    assert.equal(isBookingServiceAvailable(status), false, status);
+  }
+});
+
+test("booking service lookup prefers an available duplicate with the same name", () => {
+  const rows = [
+    { id: "inactive", name: "حصة عربي", status: "موقوف", price: 90 },
+    { id: "active", name: "حصة عربي", status: "نشطة", price: 120 }
+  ];
+  assert.equal(findBookingServiceByName(rows, "حصة عربي")?.id, "active");
+});
+
+test("booking rows merge legacy records without duplicating IDs or booking numbers", () => {
+  const current = [{ id: "new-1", bookingNo: "BK-100", date: "2026-12-29" }];
+  const legacy = [
+    { id: "new-1", bookingNo: "BK-100", date: "2026-12-29" },
+    { id: "legacy-2", bookingNo: "BK-200", date: "2026-12-28" },
+    { id: "legacy-3", bookingNo: "BK-100", date: "2026-12-27" },
+    { id: "legacy-4", bookingNo: "BK-400", date: "2026-12-26" }
+  ];
+  assert.deepEqual(mergeBookingRecords(current, legacy).map((row) => row.id), ["new-1", "legacy-2", "legacy-4"]);
+});
 
 test("booking slot accepts an available time inside resource hours", () => {
   assert.equal(findBookingSlotIssue(base), null);
@@ -38,9 +85,9 @@ test("booking slot rejects malformed dates, times and non-positive durations", (
   assert.match(findBookingSlotIssue({ ...base, duration: 0 }) || "", /مدة/);
 });
 
-test("booking slot rejects resource breaks, holidays and non-working days", () => {
+test("booking slot rejects resource breaks and non-working days but ignores removed holiday settings", () => {
   assert.match(findBookingSlotIssue({ ...base, time: "12:15" }) || "", /راحة/);
-  assert.match(findBookingSlotIssue({ ...base, settings: { holidays: "2026-12-28" } }) || "", /إجازة/);
+  assert.equal(findBookingSlotIssue({ ...base, settings: { holidays: "2026-12-28" } }), null);
   assert.match(findBookingSlotIssue({ ...base, date: "2026-12-29" }) || "", /لا يعمل/);
 });
 
@@ -66,9 +113,9 @@ test("booking slot separates providers by linked supplier account even when name
   assert.match(findBookingSlotIssue({ ...base, resource: linkedDoctor, bookings: sameDoctor }) || "", /السعة/);
 });
 
-test("booking slot applies configured buffer time", () => {
+test("booking slot ignores the removed global buffer setting", () => {
   const existing = [{ id: "old", date: base.date, time: "09:00", duration: 60, resource: resource.name, status: "مؤكد" }];
-  assert.match(findBookingSlotIssue({ ...base, time: "10:05", settings: { slotBuffer: 10 }, bookings: existing }) || "", /السعة/);
+  assert.equal(findBookingSlotIssue({ ...base, time: "10:05", settings: { slotBuffer: 10 }, bookings: existing }), null);
 });
 
 
@@ -89,7 +136,7 @@ test("booking slot respects business-wide hours and service resource requirement
   assert.match(findBookingSlotIssue({ ...base, resource: { ...resource, kind: "طبيب" }, service: { ...service, resourceKind: "قاعة" } }) || "", /نوع مقدم الخدمة/);
 });
 
-test("resource occupancy excludes holidays, non-working days and cancelled bookings", () => {
+test("resource occupancy excludes non-working days and cancelled bookings without legacy holidays", () => {
   const result = calculateBookingOccupancy({
     resources: [{ name: "قاعة 1", capacity: 2, workStart: "09:00", workEnd: "17:00", workingDays: "الإثنين", breaks: "12:00-13:00" }],
     bookings: [
@@ -97,7 +144,7 @@ test("resource occupancy excludes holidays, non-working days and cancelled booki
       { id: "cancelled", date: "2026-12-28", time: "11:00", duration: 60, resource: "قاعة 1", status: "ملغي" },
       { id: "holiday", date: "2026-12-29", time: "10:00", duration: 60, resource: "قاعة 1", status: "مؤكد" }
     ],
-    settings: { holidays: "2026-12-29" }, fromDate: "2026-12-28", toDate: "2026-12-29"
+    settings: {}, fromDate: "2026-12-28", toDate: "2026-12-29"
   });
   assert.equal(result[0].bookingCount, 1);
   assert.equal(result[0].bookedMinutes, 60);
@@ -128,7 +175,10 @@ test("booking sidebar entries open dedicated pages instead of one crowded tab st
   assert.ok(screen.includes('"باقات الحجوزات": "module-07"'));
   assert.ok(screen.includes('"اشتراكات الحجوزات": "module-11"'));
   assert.ok(screen.includes('"مدفوعات الحجوزات": "module-08"'));
-  assert.ok(screen.includes('"إلغاء واسترداد الحجوزات": "module-09"'));
+  assert.equal(screen.includes('"إلغاء واسترداد الحجوزات": "module-09"'), false);
+  assert.equal(app.includes('"إلغاء واسترداد الحجوزات"'), false);
+  assert.ok(screen.includes('moduleKey: "module-09", record:'));
+  assert.ok(screen.includes('onClick={() => void cancelBooking(row)}'));
   assert.ok(screen.includes('"تقارير الحجوزات": "module-10"'));
   assert.ok(screen.includes('"إعدادات الحجز": "module-02"'));
   assert.ok(screen.includes('setActiveModule(selectedSystemKey ? (bookingNavigationModules[page] || shippingNavigationModules[page] || "module-01") : "")'));
@@ -189,6 +239,19 @@ test("booking service is optional while provider remains an optional predefined 
 });
 
 
+test("every booking-enabled domain shares its own service master with booking selection and save", () => {
+  const screen = readFileSync(new URL("../components/business-systems-screen.tsx", import.meta.url), "utf8");
+  for (const domain of ["clinic", "teachers", "law-office", "flight-booking", "driving-school", "playgrounds", "gym", "salon", "real-estate", "restaurant", "cafe", "custom"]) {
+    assert.ok(screen.includes(domain), `booking domain ${domain} must remain supported`);
+  }
+  assert.match(screen, /const bookingDomainDataKeys = \[\.\.\.new Set\(\[/);
+  assert.match(screen, /bookingDomainDataKeys\.flatMap\(\(domainKey\) => allData\[domainKey\]\?\.\["module-05"\]/);
+  assert.match(screen, /field\.key === "service" \? bookingServiceRows/);
+  assert.match(screen, /const savedService = findBookingServiceByName\(bookingServiceRows, form\.service\)/);
+  assert.match(screen, /const selectedService = findBookingServiceByName\(bookingServiceRowsForBranch\(values\.branchId \|\| selectedBookingBranchId\), values\.service\)/);
+  assert.match(screen, /const savedRecurringService = findBookingServiceByName\(bookingServiceRows, values\.service\)/);
+});
+
 test("booking workday chips and occupancy report printing are shared by every booking domain", () => {
   const screen = readFileSync(new URL("../components/business-systems-screen.tsx", import.meta.url), "utf8");
   assert.match(screen, /const isBookingSystem = selectedSystemKey === "custom-bookings" \|\| selectedSystemKey === "playgrounds"/);
@@ -196,4 +259,89 @@ test("booking workday chips and occupancy report printing are shared by every bo
   assert.match(screen, /booking-weekday-options/);
   assert.match(screen, /booking-report-print-area/);
   assert.match(screen, /booking-report-printing/);
+});
+
+test("booking settings keep only activity hours, working days and one free-text service policy", () => {
+  const screen = readFileSync(new URL("../components/business-systems-screen.tsx", import.meta.url), "utf8");
+  const settingsFields = screen.split("\n").find((line) => line.includes('f("businessType"'));
+  assert.ok(settingsFields);
+  for (const field of [
+    'f("businessType","نوع النشاط"',
+    'f("workStart","بداية العمل","time")',
+    'f("workEnd","نهاية العمل","time")',
+    'f("workingDays","أيام العمل")',
+    'f("servicePolicy","سياسة الخدمة","textarea")'
+  ]) assert.ok(settingsFields.includes(field), field);
+  for (const removed of [
+    "customerLabel", "serviceLabel", "holidays", "cancellationPolicy",
+    "cancellationHours", "refundPercent", "noShowRefundPercent", "slotBuffer"
+  ]) assert.equal(settingsFields.includes(removed), false, removed);
+  assert.equal(screen.includes("bookingSettings.depositPercent"), false);
+  assert.equal(screen.includes("bookingSettings.cancellationHours"), false);
+  assert.equal(screen.includes("bookingSettings.refundPercent"), false);
+  assert.equal(screen.includes("bookingSettings.noShowRefundPercent"), false);
+  assert.match(screen, /f\("depositPercent","نسبة العربون","number"\)/);
+});
+
+test("booking cancellation and refund history remain active while the dedicated page is hidden", () => {
+  const screen = readFileSync(new URL("../components/business-systems-screen.tsx", import.meta.url), "utf8");
+  const app = readFileSync(new URL("../app/page.tsx", import.meta.url), "utf8");
+  const menu = app.match(/"الحجوزات": \[([^\]]+)\]/)?.[1] || "";
+  assert.equal(menu.includes("إلغاء واسترداد الحجوزات"), false);
+  assert.equal(app.includes('"إلغاء واسترداد الحجوزات": ["الحجوزات"]'), false);
+  assert.equal(app.includes('"إلغاء واسترداد الحجوزات"'), false);
+  assert.match(screen, /onClick=\{\(\) => void cancelBooking\(row\)\}/);
+  assert.match(screen, /moduleKey: "module-09", record:/);
+  assert.match(screen, /bookingRefundRecords = allData\[dataSystemKey\]\?\.\["module-09"\]/);
+});
+
+
+test("teacher subscriptions and payments are accessed from each student row", () => {
+  const screen = readFileSync(new URL("../components/business-systems-screen.tsx", import.meta.url), "utf8");
+  const app = readFileSync(new URL("../app/page.tsx", import.meta.url), "utf8");
+  assert.ok(app.includes('const isEmbeddedTeacherBookingPage = (page: string) => activeBusinessDomainKey === "teachers"'));
+  assert.ok(app.includes('!isEmbeddedTeacherBookingPage(page.targetPage)'));
+  assert.ok(screen.includes('activeBookingDomain === "teachers" && activeModuleDef.key === "module-03"'));
+  assert.ok(screen.includes('<option value="subscriptions">اشتراكات الطالب</option>'));
+  assert.ok(screen.includes('<option value="payments">مدفوعات</option>'));
+  assert.ok(screen.includes('title={studentRecordDetail.section === "subscriptions" ? "اشتراكات الطالب" : "مدفوعات الطالب"}'));
+  assert.ok(screen.includes('getStudentRelatedRecords("module-11")'));
+  assert.ok(screen.includes('getStudentRelatedRecords("module-08")'));
+  assert.ok(screen.includes('setStudentRecordDetail(null); openBookingPayment(subscription,"module-11")'));
+  assert.ok(screen.includes('studentPartyId = String(student.partyId || student.id || "")'));
+  assert.ok(screen.includes('replace(/\\D/g, "")'));
+});
+
+
+test("teacher student registration amount is saved and invoiced from the student form", () => {
+  const screen = readFileSync(new URL("../components/business-systems-screen.tsx", import.meta.url), "utf8");
+  assert.ok(screen.includes('f("amount", "المبلغ", "number")'));
+  assert.ok(screen.includes('teacherStudentModule ? [f("amount", "المبلغ", "number")] : []'));
+  assert.ok(screen.includes("saveStudentRegistrationFee("));
+  assert.ok(screen.includes('notes: "رسوم تسجيل الطالب · " + String(student.name || "")'));
+  assert.ok(screen.includes('await onCommit("invoice.create", { invoice, autoCode: true })'));
+  assert.ok(screen.includes('await onCommit("invoice.cancel", {'));
+  assert.ok(screen.includes("studentFeeInvoiceId"));
+  assert.ok(screen.includes("studentDetailFeeInvoice"));
+  assert.ok(screen.includes('openBookingPayment(target,"student-fee")'));
+  assert.ok(screen.includes('kind: moduleKey === "module-11" ? "اشتراك" : moduleKey === "student-fee" ? "رسوم تسجيل"'));
+});
+
+test("one teachers package sale can create separate subscriptions for multiple existing students", () => {
+  const screen = readFileSync(new URL("../components/business-systems-screen.tsx", import.meta.url), "utf8");
+  assert.ok(screen.includes('const [subscriptionPartyIds, setSubscriptionPartyIds] = useState<string[]>([""])'));
+  assert.ok(screen.includes('+ إضافة طالب'));
+  assert.ok(screen.includes('const teacherStudentPartyIds = new Set((allData[dataSystemKey]?.["module-03"] || [])'));
+  assert.ok(screen.includes('bookingPackageCustomerParties = activeBookingDomain === "teachers"'));
+  assert.ok(screen.includes('bookingPackageCustomerParties.filter((student) => student.id === studentId || !subscriptionPartyIds.includes(student.id))'));
+  assert.ok(screen.includes('selectedStudentIds.map((studentId) => bookingPackageCustomerParties.find'));
+  assert.ok(screen.includes('new Set(selectedStudentIds).size !== selectedStudentIds.length'));
+  assert.ok(screen.includes('const saleBatchId = subscriptionSaleBatchId || makeId()'));
+  assert.ok(screen.includes('saleBatchId, createdAt: new Date().toISOString()'));
+  assert.ok(screen.includes('students.map((student) => ({ partyId: student.id, customer: student.n, phone: student.phone || "" }))'));
+  assert.ok(screen.includes('await createSubscriptionInvoice(subscription, false, bookingExtraLines)'));
+  assert.ok(screen.includes('setSubscriptionPartyIds([""]); setSubscriptionSaleBatchId("")'));
+  const teacherPicker = screen.split('activeBookingDomain === "teachers" ? <div className="erp-field">')[1]?.split(' : <label className="erp-field">')[0] || "";
+  assert.ok(teacherPicker.includes("+ إضافة طالب"));
+  assert.equal(teacherPicker.includes("إضافة عميل جديد"), false);
 });
