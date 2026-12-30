@@ -461,7 +461,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
   // while their dedicated booking workspace is stored under custom-bookings. Resolve the
   // service master from both sources so the dropdown and every save-time lookup share it.
   const bookingServiceRows = [...new Map([
-    ...bookingServiceRows,
+    ...(allData[dataSystemKey]?.["module-05"] || []),
     ...(activeBookingDomain !== dataSystemKey ? allData[activeBookingDomain]?.["module-05"] || [] : [])
   ].map((row) => [String(row.name || row.id || "").trim(), row] as const).filter(([name]) => Boolean(name))).values()];
   const activeModuleDef = selected?.modules.find((item) => item.key === activeModule);
