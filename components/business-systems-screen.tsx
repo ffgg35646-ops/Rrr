@@ -589,7 +589,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
   const bookingSupplierParties = isBookingSystem
     ? snapshot.parties.filter((party) => party.c === 0 && !party.off && isPartyAvailableInBranch(snapshot, party as Party, selectedBookingBranchId))
     : [];
-  const isPartyDirectoryBooking = isBookingSystem && (["clinic","teachers"].includes(activeBookingDomain) || isTeacherBookingDomain);
+  const isPartyDirectoryBooking = isBookingSystem;
   const clinicPatientParties = isBookingSystem
     ? snapshot.parties.filter((party) => party.c === 1 && !party.off && isPartyAvailableInBranch(snapshot, party as Party, selectedBookingBranchId))
     : [];
@@ -705,9 +705,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     String(row.id || "") === String(form.subscriptionId || "") ||
     String(row.subscriptionNo || "") === String(form.subscriptionId || "")
   );
-  const scopedActiveFields = isRealEstateViewing && activeModuleDef?.key === "module-06"
-    ? activeFields.filter((field) => !["price","discount","depositRequired","paid","total","invoiceTotal","remaining","paymentMethod"].includes(field.key))
-    : activeFields;
+  const scopedActiveFields = activeFields;
   const coreWorkflowLinks = isBookingSystem ? ({
     "module-03": [{ label: `فتح سجل العملاء لإضافة ${bookingProfile.customerLabel}`, page: "العملاء" }],
     "module-04": [{ label: `فتح سجل الموردين لإضافة ${bookingProfile.resourceLabel}`, page: "الموردون" }],
@@ -920,18 +918,16 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
   const shippingMerchantPaid = isShippingMerchant ? (allData.shipping?.["module-05"] || []).filter((entry) => entry.kind === "تسوية تاجر" && entry.status === "تم الصرف" && String(entry.merchant || "") === String(shippingMerchantAccount?.name || "")).reduce((sum,entry) => sum + Number(entry.netPayable || 0),0) : 0;
   const shippingMerchantBalance = shippingMerchantShipments.filter((entry) => ["تم التسليم","تسليم جزئي"].includes(String(entry.status || ""))).reduce((sum,entry) => sum + Number(entry.collectionAmount || 0) - Number(entry.shippingFee || 0),0) - shippingMerchantShipments.filter((entry) => entry.status === "مرتجع").reduce((sum,entry) => sum + Number(entry.returnFee || 0),0) - shippingMerchantPaid;
   const visibleFields = selected?.key === "shipping" ? activeModuleDef?.key === "module-02" ? activeFields.filter((field) => ["trackingNo","merchant","recipient","recipientPhone","region","collectionAmount","shippingFee","courier","status"].includes(field.key)) : activeModuleDef?.key === "module-03" ? activeFields.filter((field) => ["region","courier","trackingNo","shipmentCount","assignedAt","deliverySheetNo","status"].includes(field.key)) : activeModuleDef?.key === "module-05" ? activeFields.filter((field) => ["settlementNo","kind","courier","merchant","collectionTotal","requiredDeposit","deposited","shortage","netPayable","voucherNo","status"].includes(field.key)) : activeFields.slice(0, 8) : isBookingSystem ? activeModuleDef?.key === "module-06" ? activeFields.filter((field) => ["bookingNo","customer","service","resource","date","time","status","total","invoiceTotal","paid","remaining"].includes(field.key)) : activeModuleDef?.key === "module-03" ? activeFields.filter((field) => ["customerNo","name","phone","email","status"].includes(field.key)) : activeModuleDef?.key === "module-04" ? activeFields.filter((field) => ["resourceNo","name","kind","seller","capacity","status"].includes(field.key)) : activeModuleDef?.key === "module-05" ? activeFields.filter((field) => ["serviceCode","name","category","duration","price","capacity","status"].includes(field.key)) : activeModuleDef?.key === "module-07" ? activeFields.filter((field) => ["packageCode","name","service","sessions","price","validityDays","status"].includes(field.key)) : activeModuleDef?.key === "module-08" ? activeFields.filter((field) => ["bookingNo","customer","date","amount","kind","method","account","reference"].includes(field.key)) : activeModuleDef?.key === "module-09" ? activeFields.filter((field) => ["bookingNo","customer","date","reason","refundAmount","refundMethod","voucherNo","status"].includes(field.key)) : activeModuleDef?.key === "module-11" ? activeFields.filter((field) => ["subscriptionNo","customer","package","service","startDate","endDate","totalSessions","remainingSessions","status","price"].includes(field.key)) : activeFields.slice(0, 6) : activeFields.slice(0, 6);
-  const scopedVisibleFields = isRealEstateViewing && activeModuleDef?.key === "module-06"
-    ? visibleFields.filter((field) => !["price","discount","depositRequired","paid","total","invoiceTotal","remaining","paymentMethod"].includes(field.key))
-    : bookingCustomerDirectoryModule
-      ? [
-          ...visibleFields,
-          ...activeFields.filter((field) => teacherStudentModule && field.key === "amount"),
-          f("balance", "الرصيد", "number"),
-          f("availableCredit", "المتاح للشراء", "text")
-        ]
-      : isBookingSystem && activeModuleDef?.key === "module-11"
-        ? visibleFields.map((field) => field.key === "totalSessions" ? { ...field, label: "إجمالي " + packageUsageLabel } : field.key === "remainingSessions" ? { ...field, label: packageUsageLabel + " المتبقية" } : field)
-        : visibleFields;
+  const scopedVisibleFields = bookingCustomerDirectoryModule
+    ? [
+        ...visibleFields,
+        ...activeFields.filter((field) => teacherStudentModule && field.key === "amount"),
+        f("balance", "الرصيد", "number"),
+        f("availableCredit", "المتاح للشراء", "text")
+      ]
+    : isBookingSystem && activeModuleDef?.key === "module-11"
+      ? visibleFields.map((field) => field.key === "totalSessions" ? { ...field, label: "إجمالي " + packageUsageLabel } : field.key === "remainingSessions" ? { ...field, label: packageUsageLabel + " المتبقية" } : field)
+      : visibleFields;
   const bookingInvoices = snapshot.docs.filter((doc) => doc.name === "المبيعات" && doc.status !== "cancelled" && doc.sourceSystem === activityScopeKey && String(doc.notes || "").includes("حجز رقم"));
   const bookingReturns = snapshot.docs.filter((doc) => doc.name === "مرتجع مبيعات" && doc.status !== "cancelled" && bookingInvoices.some((invoice) => invoice.id === doc.refId));
   const bookingRefundVouchers = snapshot.vouchers.filter((voucher) => voucher.type === "رد لعميل" && !voucher.off && !voucher.cancelledAt && bookingInvoices.some((invoice) => String(voucher.note || "").includes(invoice.id)));
