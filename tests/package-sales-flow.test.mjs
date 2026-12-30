@@ -94,13 +94,13 @@ test("package sale shows balances for every booking domain and blocks the whole 
   assert.ok(screen.includes("غير مسموح بإضافة الباقة للحسابات التالية لعدم كفاية حد الائتمان المتاح"));
 });
 
-test("package sales use draft, waiting, active and expired states from the selected dates", () => {
-  assert.ok(screen.includes("const effectiveStartDate = subscriptionStartDate;"));
+test("package sales start immediately on save when no start date is selected", () => {
+  assert.ok(screen.includes("const effectiveStartDate = subscriptionStartDate || today();"));
   assert.ok(screen.includes('if (!startDate) return "مسودة";'));
   assert.ok(screen.includes('if (expiryDate && expiryDate < today()) return "منتهي";'));
   assert.ok(screen.includes('if (startDate > today()) return "قائمة انتظار";'));
   assert.ok(screen.includes('status: getSubscriptionStatus(effectiveStartDate, endDate || "")'));
-  assert.ok(screen.includes('activatedAt: effectiveStartDate ? effectiveStartDate + "T00:00:00" : ""'));
+  assert.ok(screen.includes('activatedAt: subscriptionStartDate ? effectiveStartDate + "T00:00:00" : savedAt'));
   assert.ok(screen.includes('setSubscriptionStartDate(""); setSubscriptionEndDate("");'));
   assert.ok(screen.includes("paidAmount: 0, date: today(),"));
 });

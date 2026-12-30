@@ -89,7 +89,7 @@ export const BOOKING_PAGE_TARGETS = [
 ] as const;
 
 export const BOOKING_ENABLED_SYSTEM_KEYS = [
-  "restaurant", "cafe", "clinic", "playgrounds", "teachers", "gym", "real-estate",
+  "restaurant", "cafe", "clinic", "playgrounds", "teachers", "gym", "real-estate", "treasury-photography",
   "law-office", "salon", "flight-booking", "driving-school"
 ] as const;
 
