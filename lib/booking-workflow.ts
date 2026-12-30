@@ -45,6 +45,21 @@ export function normalizeBookingServiceName(value: unknown): string {
     .replace(/\s+/g, " ")
     .trim();
 }
+export function mergeBookingRecords<T extends { id?: unknown; bookingNo?: unknown }>(current: readonly T[], legacy: readonly T[]): T[] {
+  const ids = new Set(current.map((row) => String(row.id || "")).filter(Boolean));
+  const bookingNumbers = new Set(current.map((row) => String(row.bookingNo || "").trim()).filter(Boolean));
+  return [
+    ...current,
+    ...legacy.filter((row) => {
+      const id = String(row.id || "");
+      const bookingNo = String(row.bookingNo || "").trim();
+      if ((id && ids.has(id)) || (bookingNo && bookingNumbers.has(bookingNo))) return false;
+      if (id) ids.add(id);
+      if (bookingNo) bookingNumbers.add(bookingNo);
+      return true;
+    })
+  ];
+}
 export function findBookingServiceByName<T extends { name?: unknown }>(rows: readonly T[], name: unknown): T | undefined {
   const key = normalizeBookingServiceName(name);
   return key ? rows.find((row) => normalizeBookingServiceName(row.name) === key) : undefined;
