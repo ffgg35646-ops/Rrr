@@ -440,6 +440,7 @@ export default function HomePage() {
   const [loginNotice, setLoginNotice] = useState("");
   const [localFirstSetupNeeded, setLocalFirstSetupNeeded] = useState(false);
   const [showLocalFirstSetup, setShowLocalFirstSetup] = useState(false);
+  const [showTrainingGuide, setShowTrainingGuide] = useState(false);
   const [localFirstUsername, setLocalFirstUsername] = useState("admin");
   const [localFirstPassword, setLocalFirstPassword] = useState("");
   const [localFirstConfirmPassword, setLocalFirstConfirmPassword] = useState("");
@@ -2261,7 +2262,26 @@ export default function HomePage() {
             <ul><li><i>▤</i> فواتير البيع والشراء والمرتجعات في ثواني</li><li><i>⬡</i> مخزونك كل فروعك لحظة بلحظة</li><li><i>▣</i> الخزينة وحسابات العملاء والموردين والتقارير</li></ul>
             <div className="system-login-divider" /><p className="system-login-new">جديد على السيستم؟</p>
             {isDesktopApp ? (localFirstSetupNeeded ? <button type="button" className="system-trial-link" onClick={() => setShowLocalFirstSetup(true)}><span>🚀</span><span><small>أول استخدام على هذا الكمبيوتر</small><b>جرّب مجانًا 7 أيام</b></span><i>‹</i></button> : null) : <a className="system-trial-link" href="/signup"><span>🚀</span><span><small>ما عندكش حساب؟</small><b>جرّب مجانًا 7 أيام</b></span><i>‹</i></a>}
-            <a className="system-training-link" href={isDesktopApp ? LICENSE_SERVER_BASE_URL + "/training" : "/training"} target={isDesktopApp ? "_blank" : undefined} rel={isDesktopApp ? "noreferrer" : undefined}>▶　إزاي تبدأ؟ شاهد الفيديو</a>
+            <button type="button" className="system-training-link" onClick={() => setShowTrainingGuide(true)} aria-haspopup="dialog">▶　إزاي تبدأ؟</button>
+            {showTrainingGuide && (
+              <div className="training-guide-overlay" role="presentation" onClick={() => setShowTrainingGuide(false)}>
+                <section className="training-guide-modal" role="dialog" aria-modal="true" aria-labelledby="training-guide-title" onClick={event => event.stopPropagation()}>
+                  <header className="training-guide-heading">
+                    <div className="training-guide-symbol">▶</div>
+                    <div><span>دليل البداية</span><h2 id="training-guide-title">الدخول إلى الشروحات</h2></div>
+                    <button type="button" className="training-guide-close" onClick={() => setShowTrainingGuide(false)} aria-label="إغلاق">×</button>
+                  </header>
+                  <p className="training-guide-lead">لمشاهدة الشروحات وتنزيلها على جهازك، اتبع الخطوات التالية:</p>
+                  <ol className="training-guide-steps">
+                    <li><b>افتح رابط الشروحات</b><span>اضغط على الزر بالأسفل لفتح مجلد الفيديوهات على Google Drive.</span></li>
+                    <li><b>افتح قائمة الفيديو</b><span>اضغط على الثلاث نقاط (⋮) بجانب الفيديو، ثم اختر «تنزيل».</span></li>
+                    <li><b>نزّل الفيديوهات الثلاثة</b><span>كرر نفس الخطوات مع كل فيديو حتى تكتمل الشروحات على جهازك.</span></li>
+                  </ol>
+                  <a className="training-guide-drive-button" href="https://drive.google.com/drive/folders/1xi0pdVfh4ZJuTxORB3Q4OcdIi--QXgfP?usp=sharing" target="_blank" rel="noopener noreferrer">↗　الدخول إلى الشروحات</a>
+                  <small className="training-guide-note">سيُفتح مجلد الشروحات على Google Drive في نافذة جديدة.</small>
+                </section>
+              </div>
+            )}
           </section>
           <form className="system-login-card" onSubmit={handleLogin}>
             <h2>تسجيل الدخول</h2><p>نظام إدارة الأعمال — النسخة الإلكترونية</p>

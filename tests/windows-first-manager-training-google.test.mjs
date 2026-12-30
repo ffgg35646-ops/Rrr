@@ -13,9 +13,16 @@ test("fresh Windows installs create their first administrator explicitly without
   assert.match(page, /setLocalFirstSetupNeeded\(false\)/);
 });
 
-test("Windows training link opens the hosted course page while web keeps the same local route", () => {
-  assert.match(page, /LICENSE_SERVER_BASE_URL \+ "\/training"/);
-  assert.match(page, /href=\{isDesktopApp \? LICENSE_SERVER_BASE_URL \+ "\/training" : "\/training"\}/);
+test("login training guide explains downloading all three Google Drive videos", () => {
+  assert.match(page, /className="system-training-link" onClick=\{\(\) => setShowTrainingGuide\(true\)\}/);
+  assert.match(page, /showTrainingGuide &&/);
+  assert.match(page, /role="dialog" aria-modal="true"/);
+  assert.match(page, /الدخول إلى الشروحات/);
+  assert.match(page, /الثلاث نقاط/);
+  assert.match(page, /اختر «تنزيل»/);
+  assert.match(page, /الفيديوهات الثلاثة/);
+  assert.match(page, /https:\/\/drive\.google\.com\/drive\/folders\/1xi0pdVfh4ZJuTxORB3Q4OcdIi--QXgfP\?usp=sharing/);
+  assert.match(page, /target="_blank" rel="noopener noreferrer"/);
 });
 
 test("Google sign-in is not present in the login page", () => {
