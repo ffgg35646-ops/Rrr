@@ -18,6 +18,16 @@ type Module = { key: string; label: string };
 type System = { key: string; name: string; english: string; description: string; modules: Module[]; fields: Field[]; note?: string };
 type RecordRow = Record<string, unknown> & { id: string };
 
+function parseBookingWorkingDays(value: unknown): string[] {
+  const raw = String(value || "").trim();
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (Array.isArray(parsed)) return parsed.map((day) => String(day).trim()).filter(Boolean);
+  } catch {}
+  return raw.split(/[،,\s\n]+/).map((day) => day.trim()).filter(Boolean);
+}
+
 const moduleNames = (labels: string[]): Module[] => labels.map((label, index) => ({
   key: "module-" + String(index + 1).padStart(2, "0"),
   label
@@ -1036,7 +1046,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
       const holidays = String(form.holidays || "").split(/[،,\s\n]+/).map((value) => value.trim()).filter(Boolean);
       if (holidays.some((date) => !/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(new Date(date + "T12:00:00").getTime()) || new Date(date + "T12:00:00").toLocaleDateString("en-CA") !== date)) { setMessage("اكتب الإجازات بتنسيق تاريخ صحيح YYYY-MM-DD."); return; }
       const allowedDays = ["الأحد","الإثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت","0","1","2","3","4","5","6"];
-      const configuredDays = String(form.workingDays || "").split(/[،,\s\n]+/).map((value) => value.trim()).filter(Boolean);
+      const configuredDays = parseBookingWorkingDays(form.workingDays);
       if (configuredDays.some((day) => !allowedDays.includes(day))) { setMessage("أيام العمل يجب أن تكون أسماء أيام الأسبوع أو أرقامًا من صفر إلى ستة."); return; }
     }
     if (isBookingSystem && activeModuleDef.key === "module-04") {
@@ -1048,7 +1058,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
       const parseTime = (value: string) => { const match = value.match(/^(\d{2}):(\d{2})$/); return match && Number(match[1]) <= 23 && Number(match[2]) <= 59 ? Number(match[1]) * 60 + Number(match[2]) : -1; };
       if (breaks.some((period) => { const match = period.match(/^(\d{2}:\d{2})\s*-\s*(\d{2}:\d{2})$/); return !match || parseTime(match[1]) < 0 || parseTime(match[2]) <= parseTime(match[1]) || parseTime(match[1]) < toMinutes(start) || parseTime(match[2]) > toMinutes(end); })) { setMessage(`اكتب فترات الراحة بصيغة HH:MM-HH:MM داخل ساعات عمل ${bookingSettings.resourceLabel}.`); return; }
       const allowedDays = ["الأحد","الإثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت","0","1","2","3","4","5","6"];
-      const configuredDays = String(form.workingDays || "").split(/[،,\s\n]+/).map((value) => value.trim()).filter(Boolean);
+      const configuredDays = parseBookingWorkingDays(form.workingDays);
       if (configuredDays.some((day) => !allowedDays.includes(day))) { setMessage(`أيام عمل ${bookingSettings.resourceLabel} يجب أن تكون أسماء أيام الأسبوع أو أرقامًا من صفر إلى ستة.`); return; }
     }
     if (isBookingSystem && activeModuleDef.key === "module-05") {
