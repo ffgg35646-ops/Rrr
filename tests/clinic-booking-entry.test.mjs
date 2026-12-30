@@ -119,7 +119,7 @@ test("package sales remain actionable for legacy available status values and sel
   assert.match(screen, /isPackageManagementModule && <button[\s\S]*?onClick=\{\(\) => openBookingPackageSale\(row\)\}/);
   assert.match(screen, /disabled=\{busy \|\| !isPackageAvailable\(row\)\}/);
   assert.match(screen, /packageChooserOpen && <ErpModal title="اختيار باقة للبيع"/);
-  assert.match(screen, /\+ إضافة \\{bookingProfile.customerLabel\\}/);
+  assert.ok(screen.includes("+ إضافة {bookingProfile.customerLabel}"));
   assert.match(screen, /bookingPackageCustomerParties = clinicPatientParties/);
   assert.equal(screen.includes('title="إضافة عميل جديد" onClick={() => { setBookingCustomerCreateTarget("subscription")'), false);
   assert.match(screen, /const branchId = selectedBookingBranchId \|\| String\(snapshot\.branches/);
