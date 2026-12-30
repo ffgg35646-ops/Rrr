@@ -660,6 +660,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
           ["نشط","مدفوع جزئيًا"].includes(String(row.status || "")) &&
           Number(row.remainingSessions || 0) > 0 &&
           (!row.startDate || String(row.startDate) <= String(form.date || today())) &&
+          (!row.activatedAt || !form.date || !form.time || new Date(String(form.date) + "T" + String(form.time) + ":00").getTime() >= new Date(String(row.activatedAt)).getTime()) &&
           (!row.endDate || String(row.endDate) >= String(form.date || today())) &&
           (!form.customer || String(row.customer || "") === String(form.customer)) &&
           (!row.service || !form.service || normalizeBookingServiceName(row.service) === normalizeBookingServiceName(form.service)))
@@ -2847,7 +2848,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
           {bookingExtraLines.map((line) => { const item = snapshot.items.find((entry) => entry.id === line.itemId); return <tr key={line.itemId}><td>{item?.n || "صنف غير متاح"}</td><td>{line.quantity}</td><td>{(line.quantity * Number(item?.price || 0)).toLocaleString("ar-EG")} {currencyLabel}</td><td><button type="button" className="erp-action danger" onClick={() => setBookingExtraLines((current) => current.filter((entry) => entry.itemId !== line.itemId))}>إزالة</button></td></tr>; })}
           {!bookingExtraLines.length && <tr><td colSpan={4} className="erp-empty">لا توجد إضافات.</td></tr>}
         </tbody></table></div>
-        <div className="erp-total-line"><span>الإجمالي بعد الخصم والإضافات لكل طالب</span><b>{(Number(subscriptionPackageTarget.price || 0)-Math.max(0,Number(subscriptionDiscount || 0))+bookingExtraLines.reduce((sum,line) => sum + line.quantity * Number(snapshot.items.find((item) => item.id === line.itemId)?.price || 0),0)).toLocaleString("ar-EG")} {currencyLabel}</b></div>
+        <div className="erp-total-line"><span>الإجمالي بعد الخصم والإضافات لكل حساب</span><b>{(Number(subscriptionPackageTarget.price || 0)-Math.max(0,Number(subscriptionDiscount || 0))+bookingExtraLines.reduce((sum,line) => sum + line.quantity * Number(snapshot.items.find((item) => item.id === line.itemId)?.price || 0),0)).toLocaleString("ar-EG")} {currencyLabel}</b></div>
         {isBookingSystem && <div className="erp-total-line"><span>إجمالي قيمة الحسابات المحددة</span><b>{((Number(subscriptionPackageTarget.price || 0)-Math.max(0,Number(subscriptionDiscount || 0))+bookingExtraLines.reduce((sum,line) => sum + line.quantity * Number(snapshot.items.find((item) => item.id === line.itemId)?.price || 0),0))*subscriptionPartyIds.filter(Boolean).length).toLocaleString("ar-EG")} {currencyLabel}</b></div>}
         <div className="erp-form-actions"><button type="button" className="erp-action secondary" disabled={busy} onClick={() => setSubscriptionPackageTarget(null)}>إلغاء</button><button type="button" className="erp-action primary" disabled={busy} onClick={() => void sellBookingPackage()}>إنشاء الاشتراك والفاتورة</button></div>
       </ErpModal>}
