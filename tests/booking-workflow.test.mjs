@@ -20,7 +20,7 @@ const resource = {
 const service = { id: "service-1", name: "جلسة", status: "متاحة", capacity: 1 };
 const base = {
   date: "2026-12-28", time: "10:00", duration: 60, resource, service,
-  settings: { slotBuffer: 0, holidays: "" }, bookings: []
+  settings: {}, bookings: []
 };
 
 
@@ -85,9 +85,9 @@ test("booking slot rejects malformed dates, times and non-positive durations", (
   assert.match(findBookingSlotIssue({ ...base, duration: 0 }) || "", /مدة/);
 });
 
-test("booking slot rejects resource breaks, holidays and non-working days", () => {
+test("booking slot rejects resource breaks and non-working days but ignores removed holiday settings", () => {
   assert.match(findBookingSlotIssue({ ...base, time: "12:15" }) || "", /راحة/);
-  assert.match(findBookingSlotIssue({ ...base, settings: { holidays: "2026-12-28" } }) || "", /إجازة/);
+  assert.equal(findBookingSlotIssue({ ...base, settings: { holidays: "2026-12-28" } }), null);
   assert.match(findBookingSlotIssue({ ...base, date: "2026-12-29" }) || "", /لا يعمل/);
 });
 
@@ -113,9 +113,9 @@ test("booking slot separates providers by linked supplier account even when name
   assert.match(findBookingSlotIssue({ ...base, resource: linkedDoctor, bookings: sameDoctor }) || "", /السعة/);
 });
 
-test("booking slot applies configured buffer time", () => {
+test("booking slot ignores the removed global buffer setting", () => {
   const existing = [{ id: "old", date: base.date, time: "09:00", duration: 60, resource: resource.name, status: "مؤكد" }];
-  assert.match(findBookingSlotIssue({ ...base, time: "10:05", settings: { slotBuffer: 10 }, bookings: existing }) || "", /السعة/);
+  assert.equal(findBookingSlotIssue({ ...base, time: "10:05", settings: { slotBuffer: 10 }, bookings: existing }), null);
 });
 
 
@@ -136,7 +136,7 @@ test("booking slot respects business-wide hours and service resource requirement
   assert.match(findBookingSlotIssue({ ...base, resource: { ...resource, kind: "طبيب" }, service: { ...service, resourceKind: "قاعة" } }) || "", /نوع مقدم الخدمة/);
 });
 
-test("resource occupancy excludes holidays, non-working days and cancelled bookings", () => {
+test("resource occupancy excludes non-working days and cancelled bookings without legacy holidays", () => {
   const result = calculateBookingOccupancy({
     resources: [{ name: "قاعة 1", capacity: 2, workStart: "09:00", workEnd: "17:00", workingDays: "الإثنين", breaks: "12:00-13:00" }],
     bookings: [
@@ -144,7 +144,7 @@ test("resource occupancy excludes holidays, non-working days and cancelled booki
       { id: "cancelled", date: "2026-12-28", time: "11:00", duration: 60, resource: "قاعة 1", status: "ملغي" },
       { id: "holiday", date: "2026-12-29", time: "10:00", duration: 60, resource: "قاعة 1", status: "مؤكد" }
     ],
-    settings: { holidays: "2026-12-29" }, fromDate: "2026-12-28", toDate: "2026-12-29"
+    settings: {}, fromDate: "2026-12-28", toDate: "2026-12-29"
   });
   assert.equal(result[0].bookingCount, 1);
   assert.equal(result[0].bookedMinutes, 60);
@@ -256,4 +256,26 @@ test("booking workday chips and occupancy report printing are shared by every bo
   assert.match(screen, /booking-weekday-options/);
   assert.match(screen, /booking-report-print-area/);
   assert.match(screen, /booking-report-printing/);
+});
+
+test("booking settings keep only activity hours, working days and one free-text service policy", () => {
+  const screen = readFileSync(new URL("../components/business-systems-screen.tsx", import.meta.url), "utf8");
+  const settingsFields = screen.split("\n").find((line) => line.includes('f("businessType"'));
+  assert.ok(settingsFields);
+  for (const field of [
+    'f("businessType","نوع النشاط"',
+    'f("workStart","بداية العمل","time")',
+    'f("workEnd","نهاية العمل","time")',
+    'f("workingDays","أيام العمل")',
+    'f("servicePolicy","سياسة الخدمة","textarea")'
+  ]) assert.ok(settingsFields.includes(field), field);
+  for (const removed of [
+    "customerLabel", "serviceLabel", "holidays", "cancellationPolicy",
+    "cancellationHours", "refundPercent", "noShowRefundPercent", "slotBuffer"
+  ]) assert.equal(settingsFields.includes(removed), false, removed);
+  assert.equal(screen.includes("bookingSettings.depositPercent"), false);
+  assert.equal(screen.includes("bookingSettings.cancellationHours"), false);
+  assert.equal(screen.includes("bookingSettings.refundPercent"), false);
+  assert.equal(screen.includes("bookingSettings.noShowRefundPercent"), false);
+  assert.match(screen, /f\("depositPercent","نسبة العربون","number"\)/);
 });
