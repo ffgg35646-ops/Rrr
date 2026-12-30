@@ -337,7 +337,8 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     "الحجوزات": "module-01",
     "مواعيد الحجوزات": "module-06",
     "عملاء الحجوزات": "module-03",
-    "حجوزات الطلاب": "module-03",
+    "حجوزات الحصص والطلاب": "module-06",
+    "حجوزات الطلاب": "module-06",
     "طلاب الحجوزات": "module-03",
     "مقدمو الخدمة": "module-04",
     "خدمات الحجوزات": "module-05",
@@ -352,6 +353,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     "حجوزات المرضى": "custom-bookings",
     "حجوزات الأعضاء": "custom-bookings",
     "حجوزات العملاء": "custom-bookings",
+    "حجوزات الحصص والطلاب": "custom-bookings",
     "حجوزات الطلاب": "custom-bookings",
     "حجوزات الملاعب": "playgrounds",
     "مواعيد الموكلين": "custom-bookings",
@@ -2276,6 +2278,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
 
   return <div className="erp-workspace">
     <section className="erp-panel"><div className="erp-page-title"><div><span>{selected.english}</span><h1>{isBookingSystem && bookingNavigationModules[page] && activeModuleDef ? bookingModuleLabel(activeModuleDef.key, activeModuleDef.label) : bookingPageTitle}</h1></div></div><p className="erp-muted">{bookingPageDescription}</p>{selected.note && <p className="erp-message">{selected.note}</p>}</section>
+    {isBookingSystem && isTeacherBookingDomain && page === "حجوزات الحصص والطلاب" && <section className="erp-panel"><h2>إدارة الحصص والطلاب</h2><div className="erp-tabs"><button type="button" className={"erp-tab " + (activeModule === "module-06" ? "active" : "")} onClick={() => { setActiveModule("module-06"); setEditing(null); setForm({}); setRecordFormOpen(false); setQuery(""); setMessage(""); }}>حجوزات الحصص ({bookingRows.length})</button><button type="button" className={"erp-tab " + (activeModule === "module-03" ? "active" : "")} onClick={() => { setActiveModule("module-03"); setEditing(null); setForm({}); setRecordFormOpen(false); setQuery(""); setMessage(""); }}>الطلاب ({clinicPatientDirectoryRows.length})</button></div></section>}
     {!isBookingSystem && <section className="erp-panel"><h2>أقسام النظام</h2><div className="erp-tabs">{(isRealEstateViewing ? shippingAllowedModules.filter((item) => ["module-01","module-02","module-03","module-04","module-05","module-06"].includes(item.key)) : shippingAllowedModules).map((item) => <button type="button" key={item.key} className={"erp-tab " + (activeModule === item.key ? "active" : "")} onClick={() => { setActiveModule(item.key); setEditing(null); setForm({}); setOrderLines([]); setDraftItemCode(""); setCertificateToPrint(null); setOrderToPrint(null); setKitchenToPrint(null); setQuery(""); setMessage(""); }}>{item.label} <small>({(allData[dataSystemKey]?.[item.key] || []).length})</small></button>)}</div></section>}
     {isBookingSystem && activeModuleDef?.key === "module-01" && <section className="erp-panel">
       <div className="erp-page-title"><div><h2>{bookingProfile.title}</h2><p className="erp-muted">{bookingProfile.description} ابدأ بتسجيل بيانات الأطراف والخدمات، ثم أنشئ الموعد من هنا. تسجيل موعد مستقل وربطه بالعميل والخدمة ومقدم الخدمة.</p></div>
