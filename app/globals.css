@@ -4414,8 +4414,8 @@ button.primary, button.secondary, .sync-button {
 
 
 /* Booking report and weekday controls */
-.booking-weekday-options{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;width:100%;grid-column:1/-1}
-.booking-weekday-option{display:flex;align-items:center;justify-content:flex-start;gap:8px;min-width:0;min-height:40px;padding:8px 10px;border:1px solid var(--erp-border,#d0d5dd);border-radius:9px;background:var(--erp-card-bg,#fff);color:var(--erp-text,inherit);font:inherit;font-size:13px;cursor:pointer;white-space:normal;text-align:right}
+.booking-weekday-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%;grid-column:1/-1}
+.booking-weekday-option{display:flex;align-items:center;justify-content:flex-start;gap:8px;min-width:0;min-height:40px;padding:8px 10px;border:1px solid var(--erp-border,#d0d5dd);border-radius:9px;background:var(--erp-card-bg,#fff);color:var(--erp-text,inherit);font:inherit;font-size:13px;cursor:pointer;white-space:nowrap;text-align:right}
 .booking-weekday-option span{display:inline-flex;align-items:center;justify-content:center;flex:0 0 20px;width:20px;height:20px;border-radius:50%;background:var(--erp-muted-bg,#eef0f4);font-size:11px}
 .booking-weekday-option.selected{border-color:var(--erp-primary,#38BDF8);background:var(--erp-primary-soft,#e0f2fe);color:var(--erp-primary,#0284c7);font-weight:700}
 .booking-subscription-hint{display:block;margin-top:6px;color:var(--erp-muted,#667085);font-size:12px;line-height:1.6;white-space:normal}
