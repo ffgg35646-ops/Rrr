@@ -2777,7 +2777,27 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .system-trial-link small{color:#b8c5d5;font-size:10px}
 .system-trial-link b{font-size:16px}
 .system-trial-link>i{color:#f1bd4b;font-size:24px}
-.system-training-link{justify-content:center;min-height:47px;margin-top:9px;border-color:#4b7b90;color:#7cd1f5;font-weight:800}
+.system-training-link{justify-content:center;min-height:47px;margin-top:9px;border-color:#4b7b90;color:#7cd1f5;font:inherit;font-weight:800;width:100%;cursor:pointer}
+.system-training-link:hover{background:#1b4050;border-color:#7cd1f5}
+.training-guide-overlay{position:fixed;inset:0;z-index:1200;display:grid;place-items:center;padding:18px;background:rgba(3,15,22,.76);backdrop-filter:blur(7px)}
+.training-guide-modal{width:min(520px,100%);max-height:min(90vh,760px);overflow:auto;padding:25px;border:1px solid #365b6b;border-radius:22px;background:radial-gradient(circle at 100% 0,#1d4352 0,transparent 42%),#0d2631;color:#edf7fb;box-shadow:0 26px 90px #0008;animation:training-guide-enter .2s ease-out}
+.training-guide-heading{display:flex;align-items:center;gap:13px}
+.training-guide-symbol{width:46px;height:46px;display:grid;place-items:center;flex:none;border:1px solid #4b8298;border-radius:15px;background:#173e4e;color:#8bdcff;font-size:19px}
+.training-guide-heading>div:nth-child(2){flex:1}
+.training-guide-heading span{color:#83d5f5;font-size:11px;font-weight:800}
+.training-guide-heading h2{margin:3px 0 0;color:#fff;font-size:21px}
+.training-guide-close{width:34px;height:34px;border:1px solid #49616c;border-radius:10px;background:#173541;color:#eaf5f8;font-size:23px;cursor:pointer}
+.training-guide-lead{margin:20px 0 16px;color:#c2d4dc;font-size:13px;line-height:1.8}
+.training-guide-steps{display:grid;gap:12px;margin:0 0 20px;padding:0;list-style:none;counter-reset:training-step}
+.training-guide-steps li{position:relative;display:grid;gap:4px;padding:12px 48px 12px 12px;border:1px solid #2e4b59;border-radius:13px;background:#132f3b;counter-increment:training-step}
+.training-guide-steps li:before{content:counter(training-step);position:absolute;right:12px;top:13px;width:25px;height:25px;display:grid;place-items:center;border-radius:8px;background:#214d60;color:#9be0fb;font-size:12px;font-weight:800}
+.training-guide-steps b{color:#f4f9fb;font-size:13px}
+.training-guide-steps span{color:#aec4ce;font-size:12px;line-height:1.8}
+.training-guide-drive-button{min-height:50px;display:flex;align-items:center;justify-content:center;gap:8px;padding:10px 16px;border:1px solid #70c8ed;border-radius:13px;background:linear-gradient(110deg,#147da9,#229dca);color:#fff;text-decoration:none;font-size:15px;font-weight:900;box-shadow:0 8px 24px #0879a933;transition:transform .15s,filter .15s}
+.training-guide-drive-button:hover{filter:brightness(1.08);transform:translateY(-1px)}
+.training-guide-note{display:block;margin-top:11px;color:#8faebc;text-align:center;font-size:10px}
+@keyframes training-guide-enter{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+@media(max-width:520px){.training-guide-modal{padding:19px;border-radius:18px}.training-guide-heading h2{font-size:18px}.training-guide-overlay{padding:12px}}
 @media(max-width:760px){.system-login-page{padding:0 16px 24px}.system-login-layout{grid-template-columns:1fr;gap:22px;padding:22px 0}.system-login-intro{grid-row:1;justify-self:stretch}.system-login-card{grid-row:2;padding:22px 17px}.system-login-intro ul{max-width:500px;margin:auto}.system-login-intro>p{font-size:12px}.system-login-intro h1{font-size:28px}.system-login-hero-logo{width:54px;height:54px}}
 @media(min-width:761px){.domain-choice-grid{grid-template-columns:repeat(4,minmax(0,1fr))!important}}
 @media(max-width:760px){.domain-choice-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
