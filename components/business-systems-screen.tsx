@@ -605,7 +605,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     const branchRows = isBookingSystem && ["module-06","module-07"].includes(activeModuleDef.key) && !clinicCustomerReference
       ? referencedRows.filter((row) => !row.branchId || String(row.branchId) === selectedBranch)
       : referencedRows;
-    const selectedBookingService = (allData[dataSystemKey]?.["module-05"] || []).find((row) => String(row.name || "") === String(form.service || ""));
+    const selectedBookingService = (allData[dataSystemKey]?.["module-05"] || []).find((row) => String(row.name || "").trim() === String(form.service || "").trim());
     const eligibleRows = isBookingSystem && activeModuleDef.key === "module-06" && field.key === "subscriptionId"
       ? branchRows.filter((row) =>
           ["نشط","مدفوع جزئيًا"].includes(String(row.status || "")) &&
@@ -1074,7 +1074,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
       if (!Number.isFinite(Number(form.hours)) || Number(form.hours) <= 0) { setMessage("أدخل عدد ساعات تدريب أكبر من صفر."); return; }
     }
     if (isBookingSystem && activeModuleDef.key === "module-06") {
-      const savedService = (allData[dataSystemKey]?.["module-05"] || []).find((item) => String(item.name || "") === String(form.service || ""));
+      const savedService = (allData[dataSystemKey]?.["module-05"] || []).find((item) => String(item.name || "").trim() === String(form.service || "").trim());
       if (String(form.service || "").trim() && !savedService) { setMessage("الخدمة المحددة غير موجودة؛ اختر خدمة مسجلة أو اتركها بدون تحديد."); return; }
       const service = savedService || { name: "", duration: Number(form.duration || 30), price: Number(form.price || 0), status: "متاحة", capacity: 1 };
       const resource = findBookingResource(form.resourcePartyId || form.resource, String(form.branchId || selectedBookingBranchId));
@@ -1130,7 +1130,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
       values.branchId = branchId;
       if (isBookingSystem && activeModuleDef.key === "module-06") {
         const total = Math.max(0, Number(values.price || 0) - Number(values.discount || 0));
-        const selectedService = (allData[dataSystemKey]?.["module-05"] || []).find((item) => String(item.name || "") === String(values.service || ""));
+        const selectedService = (allData[dataSystemKey]?.["module-05"] || []).find((item) => String(item.name || "").trim() === String(values.service || "").trim());
         if (String(selectedService?.depositRequired || "لا") === "نعم" && Number(values.depositRequired || 0) === 0) {
           const percent = Math.max(0, Math.min(100, Number(selectedService?.depositPercent || bookingSettings.depositPercent || 0)));
           values.depositRequired = Math.round(total * percent) / 100;
@@ -1303,7 +1303,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
             bookingNo: index === 0 ? String(values.bookingNo || "") : String(values.bookingNo || "") + "-" + String(index + 1),
             repeatGroupId: String(baseRecord.id), repeatIndex: index + 1 };
           if (index > 0) {
-            const savedRecurringService = (allData[dataSystemKey]?.["module-05"] || []).find((item) => String(item.name || "") === String(values.service || ""));
+            const savedRecurringService = (allData[dataSystemKey]?.["module-05"] || []).find((item) => String(item.name || "").trim() === String(values.service || "").trim());
             if (String(values.service || "").trim() && !savedRecurringService) throw new Error("الخدمة المحددة للمواعيد المتكررة غير موجودة.");
             const recurringService = savedRecurringService || { name: "", duration: Number(values.duration || 30), status: "متاحة", capacity: 1 };
             const recurringResource = findBookingResource(values.resourcePartyId || values.resource, String(values.branchId || selectedBookingBranchId));
@@ -1399,7 +1399,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     return itemId;
   };
   const issueBookingInvoice = async (row: RecordRow, packageMode = false, extraLines: Array<{ itemId: string; quantity: number }> = []) => {
-    const selectedBookingService = packageMode ? undefined : (allData[dataSystemKey]?.["module-05"] || []).find((item) => String(item.name || "") === String(row.service || ""));
+    const selectedBookingService = packageMode ? undefined : (allData[dataSystemKey]?.["module-05"] || []).find((item) => String(item.name || "").trim() === String(row.service || "").trim());
     const configuredPrice = Number(row.price || selectedBookingService?.price || 0);
     const discount = Math.max(0, Number(row.discount || 0));
     const amount = Math.max(0, configuredPrice - discount);
@@ -1541,7 +1541,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
       setMessage("الفاتورة موجودة بالفعل؛ تم فتح نفس المستند دون إنشاء فاتورة مكررة.");
       return;
     }
-    const service = (allData[dataSystemKey]?.["module-05"] || []).find((item) => String(item.name || "") === String(row.service || ""));
+    const service = (allData[dataSystemKey]?.["module-05"] || []).find((item) => String(item.name || "").trim() === String(row.service || "").trim());
     const savedPrice = Number(row.price || 0);
     const configuredPrice = Number(service?.price || 0);
     setBookingInvoicePrice(String(savedPrice > 0 ? savedPrice : configuredPrice > 0 ? configuredPrice : ""));
