@@ -157,7 +157,7 @@ function friendlyError(error: unknown, fallback: string) {
 
 const MENU: Record<string, string[]> = {
   "المبيعات": ["المبيعات", "مرتجع مبيعات", "عروض الأسعار", "العملاء", "إضافة عملية دفع عميل", "نقاط البيع"],
-  "الحجوزات": ["الحجوزات", "مواعيد الحجوزات", "عملاء الحجوزات", "مقدمو الخدمة", "خدمات الحجوزات", "باقات الحجوزات", "اشتراكات الحجوزات", "مدفوعات الحجوزات", "تقارير الحجوزات", "إعدادات الحجز"],
+  "الحجوزات": ["الحجوزات", "حجوزات الحصص والطلاب", "مواعيد الحجوزات", "عملاء الحجوزات", "مقدمو الخدمة", "خدمات الحجوزات", "باقات الحجوزات", "اشتراكات الحجوزات", "مدفوعات الحجوزات", "تقارير الحجوزات", "إعدادات الحجز"],
   "المشتريات": ["المشتريات", "مرتجع مشتريات", "إضافة طلب شراء", "الموردون", "مدفوعات الموردين"],
   "المخزون والمنتجات": ["المخزون", "المنتجات", "تحويلات بين الفروع", "مخزون أول المدة", "الجرد", "تسوية سريعة", "التوالف والهالك", "ملصقات الباركود"],
   "الخزينة والمالية": ["المالية والمحاسبة", "الورديات", "الخزينة", "البنوك", "المحافظ", "المصروفات والإيرادات", "الحسابات", "كشف حساب تفصيلي", "الرصيد الافتتاحي", "الشيكات", "تقارير البنوك", "المطابقة البنكية", "التحويلات المالية", "الشركاء"],
@@ -168,7 +168,7 @@ const MENU: Record<string, string[]> = {
 };
 
 const BOOKING_NAVIGATION_PAGES = new Set([
-  "الحجوزات", "مواعيد الحجوزات", "عملاء الحجوزات", "مقدمو الخدمة", "خدمات الحجوزات",
+  "الحجوزات", "حجوزات الحصص والطلاب", "مواعيد الحجوزات", "عملاء الحجوزات", "مقدمو الخدمة", "خدمات الحجوزات",
   "باقات الحجوزات", "اشتراكات الحجوزات", "مدفوعات الحجوزات",
   "تقارير الحجوزات", "إعدادات الحجز"
 ]);
@@ -2426,6 +2426,7 @@ export default function HomePage() {
     "العملاء": ["إضافة عميل", "العملاء والموردون"],
     "الموردون": ["إضافة مورد", "العملاء والموردون", "الموردين", "المشتريات"],
     "إضافة مورد": ["الموردون", "الموردين", "المشتريات"],
+    "حجوزات الحصص والطلاب": ["الحجوزات", "مواعيد الحجوزات", "عملاء الحجوزات", "حجوزات الطلاب", "طلاب الحجوزات"],
     "مواعيد الحجوزات": ["الحجوزات"],
     "عملاء الحجوزات": ["الحجوزات"],
     "حجوزات الطلاب": ["الحجوزات"],
@@ -2453,7 +2454,8 @@ export default function HomePage() {
     "page:نقاط البيع"
   ]);
   const hiddenDuplicateEntryPages = new Set(["إضافة فاتورة", "إضافة فاتورة بيع", "إضافة فاتورة شراء", "إضافة مورد"]);
-  const domainPages = platformCatalog.pages.filter(page => page.enabled && !hiddenDuplicateEntryPages.has(page.targetPage) && (page.targetPage === "ملاحظاتي" || isPrivilegedPageUser || domainPageIds.has(page.id)));
+  const hiddenTeacherBookingPages = activeBusinessDomainKey === "teachers" ? new Set(["مواعيد الحجوزات", "عملاء الحجوزات", "حجوزات الطلاب", "طلاب الحجوزات"]) : new Set<string>();
+  const domainPages = platformCatalog.pages.filter(page => page.enabled && !hiddenDuplicateEntryPages.has(page.targetPage) && !hiddenTeacherBookingPages.has(page.targetPage) && (page.targetPage === "ملاحظاتي" || isPrivilegedPageUser || domainPageIds.has(page.id)));
   const activePageNavigationEntry = domainPages.find(entry => entry.targetPage === activePage);
   const activePageLabel = activePageNavigationEntry
     ? pageLabelForActiveDomain(activePageNavigationEntry.id, activePageNavigationEntry.label, activePageNavigationEntry.targetPage)
