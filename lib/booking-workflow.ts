@@ -47,7 +47,13 @@ function minutes(value: string): number | null {
 function settingsWorkStart(settings?: BookingScheduleSettings): string { return String(settings?.workStart || "00:00"); }
 function settingsWorkEnd(settings?: BookingScheduleSettings): string { return String(settings?.workEnd || "23:59"); }
 function list(value: unknown): string[] {
-  return String(value || "").split(/[،,\s\n]+/).map((part) => part.trim()).filter(Boolean);
+  const raw = String(value || "").trim();
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (Array.isArray(parsed)) return parsed.map((part) => String(part).trim()).filter(Boolean);
+  } catch {}
+  return raw.split(/[،,\s\n]+/).map((part) => part.trim()).filter(Boolean);
 }
 export function findBookingSlotIssue(input: BookingSlotInput): string | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date) || Number.isNaN(new Date(input.date + "T12:00:00").getTime()) || formatDate(new Date(input.date + "T12:00:00")) !== input.date) return "تاريخ الحجز غير صحيح.";
