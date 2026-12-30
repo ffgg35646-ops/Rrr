@@ -247,9 +247,9 @@ test("every booking-enabled domain shares its own service master with booking se
   assert.match(screen, /const bookingDomainDataKeys = \[\.\.\.new Set\(\[/);
   assert.match(screen, /bookingDomainDataKeys\.flatMap\(\(domainKey\) => allData\[domainKey\]\?\.\["module-05"\]/);
   assert.match(screen, /field\.key === "service" \? bookingServiceRows/);
-  assert.match(screen, /const savedService = bookingServiceRows\.find/);
-  assert.match(screen, /const selectedService = bookingServiceRows\.find/);
-  assert.match(screen, /const savedRecurringService = bookingServiceRows\.find/);
+  assert.match(screen, /const savedService = findBookingServiceByName\(bookingServiceRows, form\.service\)/);
+  assert.match(screen, /const selectedService = findBookingServiceByName\(bookingServiceRowsForBranch\(values\.branchId \|\| selectedBookingBranchId\), values\.service\)/);
+  assert.match(screen, /const savedRecurringService = findBookingServiceByName\(bookingServiceRows, values\.service\)/);
 });
 
 test("booking workday chips and occupancy report printing are shared by every booking domain", () => {
