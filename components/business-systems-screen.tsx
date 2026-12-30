@@ -589,7 +589,8 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
         status: party.off ? "موقوف" : "نشط", partyId: party.id, branchId: party.branchId || selectedBookingBranchId,
         amount: Number((party as unknown as Record<string, unknown>).amount || 0),
         studentFeeInvoiceId: String((party as unknown as Record<string, unknown>).studentFeeInvoiceId || ""),
-        studentFeeInvoiceCode: String((party as unknown as Record<string, unknown>).studentFeeInvoiceCode || "")
+        studentFeeInvoiceCode: String((party as unknown as Record<string, unknown>).studentFeeInvoiceCode || ""),
+        studentFeePaid: Number((party as unknown as Record<string, unknown>).studentFeePaid || 0)
       }))
     : [];
   const clinicDoctorDirectoryRows: RecordRow[] = isBookingSystem
@@ -754,6 +755,9 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
   };
   const studentDetailSubscriptions = studentRecordDetail?.section === "subscriptions" ? getStudentRelatedRecords("module-11") : [];
   const studentDetailPayments = studentRecordDetail?.section === "payments" ? getStudentRelatedRecords("module-08") : [];
+  const studentDetailFeeInvoice = studentRecordDetail?.section === "payments"
+    ? snapshot.docs.find((doc) => doc.id === String(studentRecordDetail.student.studentFeeInvoiceId || "") && doc.name === "المبيعات" && doc.status !== "cancelled")
+    : undefined;
   const isRestaurantOrder = selected?.key === "restaurant" && ["module-04", "module-05"].includes(activeModuleDef?.key || "");
   const restaurantMenu = allData.restaurant?.["module-03"] || [];
   const availableRestaurantMenu = useMemo(() => restaurantMenu.filter((item) => String(item.available || "نعم") !== "لا"), [restaurantMenu]);
@@ -1596,7 +1600,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
   const findBookingInvoice = (row: RecordRow) => {
     const isAvailableSale = (doc: ShopSnapshot["docs"][number]) => doc.name === "المبيعات" &&
       doc.status !== "cancelled" && !doc.deletedAt && !doc.cancelledAt;
-    const directlyLinked = snapshot.docs.find((doc) => doc.id === String(row.invoiceId || "") && isAvailableSale(doc));
+    const directlyLinked = snapshot.docs.find((doc) => doc.id === String(row.invoiceId || row.studentFeeInvoiceId || "") && isAvailableSale(doc));
     if (directlyLinked) return directlyLinked;
     return snapshot.docs.find((doc) => isAvailableSale(doc) && doc.sourceSystem === activityScopeKey && (
       String(doc.bookingId || "") === String(row.id || "") ||
@@ -1605,8 +1609,8 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
   };
   const openBookingPayment = (row: RecordRow, moduleKey = "module-06") => {
     const invoice = findBookingInvoice(row);
-    if (!invoice) { setMessage("لم يتم العثور على فاتورة نشطة مرتبطة بالحجز. أصدر الفاتورة أولًا ثم سجّل التحصيل."); return; }
-    if (String(row.invoiceId || "") !== invoice.id) {
+    if (!invoice) { setMessage(moduleKey === "student-fee" ? "فاتورة رسوم الطالب غير موجودة أو ملغاة." : "لم يتم العثور على فاتورة نشطة مرتبطة بالحجز. أصدر الفاتورة أولًا ثم سجّل التحصيل."); return; }
+    if (String(row.invoiceId || row.studentFeeInvoiceId || "") !== invoice.id && moduleKey !== "student-fee") {
       void onCommit("business.record.save", { systemKey: dataSystemKey, moduleKey: "module-06", record: {
         ...row, invoiceId: invoice.id, invoiceCode: invoice.code, partyId: invoice.partyId,
         invoiceTotal: invoice.total, paid: bookingPaidAmount(invoice), remaining: Math.max(0, Number(invoice.total || 0) - bookingPaidAmount(invoice))
@@ -1638,12 +1642,12 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
         id: voucherId, type: "قبض من عميل", partyId: invoice.partyId, branchId: invoice.branchId,
         parts: [0,0,0].map((value,index) => index === account ? amount : value),
         paymentLines: [{ account, amount, treasuryId: treasury.id, treasuryName: treasury.name }],
-        note: (moduleKey === "module-11" ? "تحصيل اشتراك " : "عربون/تحصيل حجز ") + String(row.bookingNo || row.subscriptionNo || row.id),
+        note: (moduleKey === "module-11" ? "تحصيل اشتراك " : moduleKey === "student-fee" ? "تحصيل رسوم تسجيل الطالب " : "عربون/تحصيل حجز ") + String(row.bookingNo || row.subscriptionNo || row.studentFeeInvoiceCode || row.id),
         date: today(), allocations: [{ invoiceId: invoice.id, amount }]
       } });
       await onCommit("business.record.save", { systemKey: dataSystemKey, moduleKey: "module-08", record: {
-        id: makeId(), branchId: String(invoice.branchId || bookingBranchId(row)), bookingNo: String(row.bookingNo || row.subscriptionNo || ""), customer: String(row.customer || ""),
-        date: today(), amount, kind: moduleKey === "module-11" ? "اشتراك" : bookingPaidAmount(invoice) === 0 ? "عربون" : "دفعة",
+        id: makeId(), branchId: String(invoice.branchId || bookingBranchId(row)), bookingNo: String(row.bookingNo || row.subscriptionNo || row.studentFeeInvoiceCode || ""), customer: String(row.customer || row.name || ""),
+        date: today(), amount, kind: moduleKey === "module-11" ? "اشتراك" : moduleKey === "student-fee" ? "رسوم تسجيل" : bookingPaidAmount(invoice) === 0 ? "عربون" : "دفعة",
         method: bookingPaymentMethod,
         account: treasury.name, reference: voucherId, invoiceId: invoice.id, partyId: invoice.partyId,
         createdAt: new Date().toISOString()
@@ -1654,6 +1658,15 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
           ...row, branchId: String(invoice.branchId || bookingBranchId(row)), paid, remaining: Math.max(0, Number(invoice.total || 0) - paid),
           status: String(row.status || "") === "مبدئي" && paid + 0.009 >= Number(row.depositRequired || 0) ? "مؤكد" : row.status, updatedAt: new Date().toISOString()
         } });
+      } else if (moduleKey === "student-fee") {
+        const paid = bookingPaidAmount(invoice) + amount;
+        const studentParty = snapshot.parties.find((party) => party.id === String(invoice.partyId || row.partyId || row.id));
+        if (studentParty) await onCommit("party.save", { party: {
+          ...studentParty,
+          studentFeePaid: paid,
+          studentFeeInvoiceId: invoice.id,
+          studentFeeInvoiceCode: invoice.code
+        } });
       } else {
         const paid = bookingPaidAmount(invoice) + amount;
         await onCommit("business.record.save", { systemKey: dataSystemKey, moduleKey, record: {
@@ -1663,7 +1676,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
         } });
       }
       setBookingPaymentTarget(null); setBookingPaymentAmount(""); setBookingPaymentTreasuryId("");
-      setMessage("تم تسجيل التحصيل في سند قبض الخزينة وربطه بفاتورة الحجز وتحديث رصيد العميل.");
+      setMessage(moduleKey === "student-fee" ? "تم تسجيل تحصيل رسوم الطالب وربطه بالفاتورة وسند القبض." : "تم تسجيل التحصيل في سند قبض الخزينة وربطه بفاتورة الحجز وتحديث رصيد العميل.");
     } catch (error) { setMessage(getUserFacingError(error, "تعذر تسجيل تحصيل الحجز.")); }
     finally { setBusy(false); }
   };
@@ -2675,7 +2688,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
           <button type="button" className="erp-action secondary" onClick={() => setBookingInvoicePreview(null)}>إغلاق</button>
         </div>
       </ErpModal>}
-      {bookingPaymentTarget && <ErpModal title="تسجيل عربون / دفعة حجز" description="سيتم إنشاء سند قبض فعلي وتوزيعه على فاتورة الحجز وتحديث حساب العميل والخزينة." onClose={() => { if (!busy) setBookingPaymentTarget(null); }} wide>
+      {bookingPaymentTarget && <ErpModal title={bookingPaymentTarget.moduleKey === "student-fee" ? "تحصيل رسوم الطالب" : "تسجيل عربون / دفعة حجز"} description={bookingPaymentTarget.moduleKey === "student-fee" ? "سيتم إنشاء سند قبض لرسوم الطالب وربطه بالفاتورة والخزينة." : "سيتم إنشاء سند قبض فعلي وتوزيعه على فاتورة الحجز وتحديث حساب العميل والخزينة."} onClose={() => { if (!busy) setBookingPaymentTarget(null); }} wide>
         <div className="erp-form-grid">
           <label className="erp-field"><span>المبلغ</span><input type="number" min="0.01" step="0.01" value={bookingPaymentAmount} onChange={(event) => setBookingPaymentAmount(event.target.value)} /></label>
           <label className="erp-field"><span>طريقة الدفع</span><select value={bookingPaymentMethod} onChange={(event) => { setBookingPaymentMethod(event.target.value); setBookingPaymentTreasuryId(""); }}><option value="نقدي">نقدي</option><option value="بطاقة">بطاقة</option><option value="تحويل">تحويل</option><option value="محفظة">محفظة</option></select></label>
