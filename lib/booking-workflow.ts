@@ -37,6 +37,18 @@ export type BookingSlotInput = {
   bookings?: BookingScheduleRecord[];
   ignoreBookingId?: string;
 };
+export function normalizeBookingServiceName(value: unknown): string {
+  return String(value ?? "")
+    .normalize("NFKC")
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u206F]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+export function isBookingServiceAvailable(status: unknown): boolean {
+  const value = normalizeBookingServiceName(status || "متاحة");
+  return !["موقوف", "موقوفة", "غير متاح", "غير متاحة", "غير نشط", "غير نشطة", "ملغي", "ملغى", "معطل", "معطلة"].includes(value);
+}
 const dayNames = ["الأحد","الإثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
 function minutes(value: string): number | null {
   const match = value.match(/^(\d{2}):(\d{2})$/);
@@ -61,7 +73,7 @@ export function findBookingSlotIssue(input: BookingSlotInput): string | null {
   if (start === null) return "أدخل وقتًا صحيحًا للحجز.";
   if (!Number.isFinite(input.duration) || input.duration <= 0) return "مدة الحجز يجب أن تكون أكبر من صفر.";
   if (input.resource && String(input.resource.status || "نشط") !== "نشط") return "مقدم الخدمة المحدد موقوف.";
-  if (String(input.service.status || "متاحة") !== "متاحة") return "الخدمة موقوفة.";
+  if (!isBookingServiceAvailable(input.service.status)) return "الخدمة موقوفة.";
   const end = start + input.duration;
   const businessStart = minutes(String(settingsWorkStart(input.settings) || "00:00"));
   const businessEnd = minutes(String(settingsWorkEnd(input.settings) || "23:59"));
