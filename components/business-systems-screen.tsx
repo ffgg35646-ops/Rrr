@@ -6,7 +6,7 @@ import { printDocument, saveDocumentPdf } from "@/lib/desktop-print";
 import { createInvoicePdf } from "@/lib/invoice-pdf";
 import { formatMoney, isPartyAvailableInBranch, type Party, type ShopSnapshot } from "@/lib/shop-data";
 import { buildBusinessSystemReport } from "@/lib/business-system-reports";
-import { buildBookingCalendarWeek, buildRecurringBookingDates, calculateBookingOccupancy, findBookingSlotIssue, type BookingOccupancyResource, type BookingScheduleDefinition, type BookingScheduleRecord, type BookingScheduleSettings } from "@/lib/booking-workflow";
+import { buildBookingCalendarWeek, buildRecurringBookingDates, calculateBookingOccupancy, findBookingSlotIssue, normalizeBookingServiceName, isBookingServiceAvailable, type BookingOccupancyResource, type BookingScheduleDefinition, type BookingScheduleRecord, type BookingScheduleSettings } from "@/lib/booking-workflow";
 import { getSpecializedWorkflowActions, getSpecializedWorkflowNextStep, type WorkflowAction } from "@/lib/business-workflow-actions";
 import { getPackageEntitlementCount, getPackageValidityDays, isPackageAvailable } from "@/lib/package-sales";
 import { getBusinessDomainSourceKey } from "@/lib/business-domain";
@@ -469,7 +469,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
   const bookingServiceRows = [...new Map([
     ...(allData[dataSystemKey]?.["module-05"] || []),
     ...bookingDomainDataKeys.flatMap((domainKey) => allData[domainKey]?.["module-05"] || [])
-  ].map((row) => [String(row.name || row.id || "").trim(), row] as const).filter(([name]) => Boolean(name))).values()];
+  ].map((row) => [normalizeBookingServiceName(row.name || row.id), row] as const).filter(([name]) => Boolean(name))).values()];
   const activeModuleDef = selected?.modules.find((item) => item.key === activeModule);
   const isPackageManagementModule = isBookingSystem && activeModuleDef?.key === "module-07" && /باقة|باقات/.test(bookingModuleLabel("module-07", activeModuleDef.label));
   const moduleIndex = selected && activeModuleDef ? selected.modules.findIndex((item) => item.key === activeModuleDef.key) : -1;
@@ -618,7 +618,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     const branchRows = isBookingSystem && ["module-06","module-07"].includes(activeModuleDef.key) && !clinicCustomerReference
       ? referencedRows.filter((row) => !row.branchId || String(row.branchId) === selectedBranch)
       : referencedRows;
-    const selectedBookingService = bookingServiceRows.find((row) => String(row.name || "").trim() === String(form.service || "").trim());
+    const selectedBookingService = bookingServiceRows.find((row) => normalizeBookingServiceName(row.name) === normalizeBookingServiceName(form.service));
     const eligibleRows = isBookingSystem && activeModuleDef.key === "module-06" && field.key === "subscriptionId"
       ? branchRows.filter((row) =>
           ["نشط","مدفوع جزئيًا"].includes(String(row.status || "")) &&
@@ -629,7 +629,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
       : isBookingSystem && activeModuleDef.key === "module-06" && field.key === "customer"
         ? branchRows.filter((row) => String(row.status || "نشط") !== "موقوف")
         : isBookingSystem && activeModuleDef.key === "module-06" && field.key === "service"
-          ? branchRows.filter((row) => String(row.status || "متاحة") === "متاحة")
+          ? branchRows.filter((row) => isBookingServiceAvailable(row.status))
           : isBookingSystem && activeModuleDef.key === "module-06" && field.key === "resource"
             ? branchRows.filter((row) => String(row.status || "نشط") === "نشط" && (!selectedBookingService?.resourceKind || ["أي","أي مورد","الكل","عام"].includes(String(selectedBookingService.resourceKind)) || !row.kind || String(row.kind) === String(selectedBookingService.resourceKind)))
             : branchRows;
@@ -1087,7 +1087,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
       if (!Number.isFinite(Number(form.hours)) || Number(form.hours) <= 0) { setMessage("أدخل عدد ساعات تدريب أكبر من صفر."); return; }
     }
     if (isBookingSystem && activeModuleDef.key === "module-06") {
-      const savedService = bookingServiceRows.find((item) => String(item.name || "").trim() === String(form.service || "").trim());
+      const savedService = bookingServiceRows.find((item) => normalizeBookingServiceName(item.name) === normalizeBookingServiceName(form.service));
       if (String(form.service || "").trim() && !savedService) { setMessage("الخدمة المحددة غير موجودة؛ اختر خدمة مسجلة أو اتركها بدون تحديد."); return; }
       const service = savedService || { name: "", duration: Number(form.duration || 30), price: Number(form.price || 0), status: "متاحة", capacity: 1 };
       const resource = findBookingResource(form.resourcePartyId || form.resource, String(form.branchId || selectedBookingBranchId));
@@ -1115,7 +1115,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
       const requestedDeposit = Number(form.depositRequired || 0);
       const bookingNetTotal = Math.max(0, Number(form.price || service.price || 0) - Number(form.discount || 0));
       if (requestedDeposit < 0 || requestedDeposit > bookingNetTotal) { setMessage("قيمة العربون يجب ألا تتجاوز إجمالي الحجز بعد الخصم."); return; }
-      if (String(service.status || "متاحة") !== "متاحة" || (resource && String(resource.status || "نشط") !== "نشط")) { setMessage("الخدمة أو مقدم الخدمة المحدد موقوف."); return; }
+      if (!isBookingServiceAvailable(service.status) || (resource && String(resource.status || "نشط") !== "نشط")) { setMessage("الخدمة أو مقدم الخدمة المحدد موقوف."); return; }
       if (Number(form.paid || 0) > 0 && (!editing || Number(form.paid || 0) !== Number(editing.paid || 0))) { setMessage("لا تدخل المدفوع يدويًا. أصدر فاتورة الحجز ثم سجّل العربون من قسم المدفوعات حتى يظهر في الخزينة والحسابات."); return; }
       if (editing?.invoiceId && (String(form.service || "") !== String(editing.service || "") || Number(form.price || 0) !== Number(editing.price || 0) || Number(form.discount || 0) !== Number(editing.discount || 0) || Number(form.depositRequired || 0) !== Number(editing.depositRequired || 0))) { setMessage("تم إصدار فاتورة لهذا الحجز؛ لا يمكن تغيير الخدمة أو السعر أو الخصم أو العربون بعد الفوترة. استخدم إجراءات الفاتورة المالية للتصحيح."); return; }
       if (String(form.status || "") === "مؤكد" && Number(form.paid || 0) + 0.009 < Number(form.depositRequired || 0)) { setMessage("لا يمكن تأكيد الحجز قبل تحصيل العربون المطلوب."); return; }
@@ -1143,7 +1143,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
       values.branchId = branchId;
       if (isBookingSystem && activeModuleDef.key === "module-06") {
         const total = Math.max(0, Number(values.price || 0) - Number(values.discount || 0));
-        const selectedService = bookingServiceRows.find((item) => String(item.name || "").trim() === String(values.service || "").trim());
+        const selectedService = bookingServiceRows.find((item) => normalizeBookingServiceName(item.name) === normalizeBookingServiceName(values.service));
         if (String(selectedService?.depositRequired || "لا") === "نعم" && Number(values.depositRequired || 0) === 0) {
           const percent = Math.max(0, Math.min(100, Number(selectedService?.depositPercent || bookingSettings.depositPercent || 0)));
           values.depositRequired = Math.round(total * percent) / 100;
@@ -1316,7 +1316,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
             bookingNo: index === 0 ? String(values.bookingNo || "") : String(values.bookingNo || "") + "-" + String(index + 1),
             repeatGroupId: String(baseRecord.id), repeatIndex: index + 1 };
           if (index > 0) {
-            const savedRecurringService = bookingServiceRows.find((item) => String(item.name || "").trim() === String(values.service || "").trim());
+            const savedRecurringService = bookingServiceRows.find((item) => normalizeBookingServiceName(item.name) === normalizeBookingServiceName(values.service));
             if (String(values.service || "").trim() && !savedRecurringService) throw new Error("الخدمة المحددة للمواعيد المتكررة غير موجودة.");
             const recurringService = savedRecurringService || { name: "", duration: Number(values.duration || 30), status: "متاحة", capacity: 1 };
             const recurringResource = findBookingResource(values.resourcePartyId || values.resource, String(values.branchId || selectedBookingBranchId));
