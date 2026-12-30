@@ -199,10 +199,10 @@ test("teacher student form captures opening balance on the same add-student form
   const screen = read("../components/business-systems-screen.tsx");
   assert.ok(screen.includes('f("balance", "الرصيد", "number")'));
   assert.ok(screen.includes('initial.balance = "0"'));
-  assert.ok(screen.includes('bal: linkedParty ? Number(linkedParty.bal || 0) : Number(values.balance || 0)'));
+  assert.ok(screen.includes('bal: values.balance !== undefined && values.balance !== "" ? Number(values.balance) : Number(linkedParty?.bal || 0)'));
 });
 
-test("teacher package subscriptions remain drafts without a start date and show a subscriber register", () => {
+test("teacher package subscriptions start on save without a selected date and show a subscriber register", () => {
   const screen = read("../components/business-systems-screen.tsx");
   assert.ok(screen.includes('if (!startDate) return "مسودة";'));
   assert.ok(screen.includes('if (expiryDate && expiryDate < today()) return "منتهي";'));
