@@ -218,7 +218,7 @@ function defaultSystemPageLabels(systemKey: string): Record<string, string> {
   if (systemKey === "cafe") return { "page:نظام إدارة المطاعم": "نظام إدارة الكافيه" };
   if (systemKey === "real-estate") return { "page:الحجوزات": "معاينات العملاء" };
   if (systemKey === "clinic") return { "page:الحجوزات": "حجوزات المرضى" };
-  if (systemKey === "teachers") return { "page:الحجوزات": "حجوزات الطلاب" };
+  if (systemKey === "teachers") return { "page:الحجوزات": "حجوزات الحصص والطلاب" };
   if (systemKey === "law-office") return { "page:الحجوزات": "مواعيد الموكلين" };
   if (systemKey === "flight-booking") return { "page:الحجوزات": "حجوزات السفر" };
   if (systemKey === "driving-school") return { "page:الحجوزات": "دروس القيادة" };
