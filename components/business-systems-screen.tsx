@@ -593,6 +593,11 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
         studentFeePaid: Number((party as unknown as Record<string, unknown>).studentFeePaid || 0)
       }))
     : [];
+  const teacherStudentPartyIds = new Set((allData[dataSystemKey]?.["module-03"] || [])
+    .map((record) => String(record.partyId || record.id || "")).filter(Boolean));
+  const bookingPackageCustomerParties = activeBookingDomain === "teachers"
+    ? clinicPatientParties.filter((party) => teacherStudentPartyIds.has(party.id))
+    : clinicPatientParties;
   const clinicDoctorDirectoryRows: RecordRow[] = isBookingSystem
     ? snapshot.parties.filter((party) => party.c === 0 && isPartyAvailableInBranch(snapshot, party as Party, selectedBookingBranchId)).map((party) => {
         const configured: Partial<RecordRow> = (allData[dataSystemKey]?.["module-04"] || []).find((row) =>
@@ -2014,7 +2019,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     try {
       const branchId = selectedBookingBranchId || String(snapshot.branches.find((branch) => branch.primary && !branch.off)?.id || snapshot.branches.find((branch) => !branch.off)?.id || "");
       const selectedStudents = isBookingSystem
-        ? selectedStudentIds.map((studentId) => clinicPatientParties.find((party) => party.id === studentId && isPartyAvailableInBranch(snapshot, party as Party, branchId)))
+        ? selectedStudentIds.map((studentId) => bookingPackageCustomerParties.find((party) => party.id === studentId && isPartyAvailableInBranch(snapshot, party as Party, branchId)))
         : [];
       if (isBookingSystem && selectedStudents.some((student) => !student)) throw new Error("اختر الطلاب المسجلين والنشطين في الفرع المحدد فقط.");
       const students = isBookingSystem
@@ -2717,7 +2722,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
               {subscriptionPartyIds.map((studentId,index) => <div key={index} style={{display:"flex",gap:6,alignItems:"center"}}>
                 <select required style={{flex:1,minWidth:0}} value={studentId} onChange={(event) => setSubscriptionPartyIds((current) => current.map((value,rowIndex) => rowIndex === index ? event.target.value : value))}>
                   <option value="">اختر الطالب {index + 1}</option>
-                  {clinicPatientParties.filter((student) => student.id === studentId || !subscriptionPartyIds.includes(student.id)).map((student) => <option key={student.id} value={student.id}>{student.n}{student.phone ? " · " + student.phone : ""}</option>)}
+                  {bookingPackageCustomerParties.filter((student) => student.id === studentId || !subscriptionPartyIds.includes(student.id)).map((student) => <option key={student.id} value={student.id}>{student.n}{student.phone ? " · " + student.phone : ""}</option>)}
                 </select>
                 {subscriptionPartyIds.length > 1 && <button type="button" className="erp-action danger" title="إزالة الطالب" onClick={() => setSubscriptionPartyIds((current) => current.filter((_,rowIndex) => rowIndex !== index))}>×</button>}
               </div>)}
