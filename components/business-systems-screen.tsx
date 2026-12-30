@@ -337,6 +337,8 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     "الحجوزات": "module-01",
     "مواعيد الحجوزات": "module-06",
     "عملاء الحجوزات": "module-03",
+    "حجوزات الطلاب": "module-03",
+    "طلاب الحجوزات": "module-03",
     "مقدمو الخدمة": "module-04",
     "خدمات الحجوزات": "module-05",
     "المواد والحصص": "module-05",
