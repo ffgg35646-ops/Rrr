@@ -5127,6 +5127,10 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (existingRecord?.status === "مسدد بالكامل") throw new Error("السلفة مسددة بالكامل ولا يمكن تعديلها.");
       }
       if (kind === "shifts") {
+        const assignedEmployeeIds = Array.isArray(record.assignedEmployeeIds) ? Array.from(new Set(record.assignedEmployeeIds.map(String))) : [];
+        const activeEmployees = state.hrms.employees.filter(employee => employee.status !== "موقوف");
+        if (assignedEmployeeIds.some(id => !activeEmployees.some(employee => employee.id === id))) throw new Error("اختر موظفين نشطين ومسجلين فقط لهذه الوردية.");
+        record.assignedEmployeeIds = assignedEmployeeIds;
         const days = normalizeHRMSShiftDays(record.days);
         const validTime = (value: unknown) => { const parts = String(value || "").split(":"); const hour = Number(parts[0]), minute = Number(parts[1]); return parts.length === 2 && parts[0].length === 2 && parts[1].length === 2 && Number.isInteger(hour) && hour >= 0 && hour <= 23 && Number.isInteger(minute) && minute >= 0 && minute <= 59; };
         const graceMinutes = Number(record.graceMinutes ?? 0);
@@ -5227,6 +5231,16 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       }
       if (existing >= 0) rows[existing] = { ...rows[existing], ...record };
       else rows.unshift(record);
+      if (kind === "shifts") {
+        const assignedIds = new Set((Array.isArray(record.assignedEmployeeIds) ? record.assignedEmployeeIds : []).map(String));
+        const shiftId = String(record.id);
+        const shiftName = String(record.name || "");
+        state.hrms.employees.forEach(employee => {
+          const wasAssignedHere = String(employee.shiftId || "") === shiftId || String(employee.shiftId || "") === shiftName;
+          if (assignedIds.has(employee.id)) employee.shiftId = shiftId;
+          else if (wasAssignedHere) delete employee.shiftId;
+        });
+      }
       break;
     }
     case "hrms.payroll.payment": {
