@@ -181,7 +181,7 @@ test("booking sidebar entries open dedicated pages instead of one crowded tab st
   assert.ok(screen.includes('onClick={() => void cancelBooking(row)}'));
   assert.ok(screen.includes('"تقارير الحجوزات": "module-10"'));
   assert.ok(screen.includes('"إعدادات الحجز": "module-02"'));
-  assert.ok(screen.includes('setActiveModule(selectedSystemKey ? (isTeacherBookingDomain && page === "الحجوزات" ? "module-06" : bookingNavigationModules[page] || shippingNavigationModules[page] || "module-01") : "")'));
+  assert.ok(screen.includes('setActiveModule(selectedSystemKey ? (isBookingSystem && page === "الحجوزات" ? "module-06" : bookingNavigationModules[page] || shippingNavigationModules[page] || "module-01") : "")'));
   assert.ok(screen.includes('{!isBookingSystem && <section className="erp-panel"><h2>أقسام النظام</h2>'));
   assert.ok(screen.includes('{isBookingSystem && activeModuleDef?.key === "module-01" && <section className="erp-panel">'));
   assert.ok(screen.includes('<button type="button" className="erp-action primary" onClick={() => {'));
@@ -311,8 +311,8 @@ test("booking cancellation and refund history remain active while the dedicated 
 test("teacher subscriptions and payments are accessed from each student row", () => {
   const screen = readFileSync(new URL("../components/business-systems-screen.tsx", import.meta.url), "utf8");
   const app = readFileSync(new URL("../app/page.tsx", import.meta.url), "utf8");
-  assert.ok(app.includes('const isEmbeddedTeacherBookingPage = (page: string) => activeBusinessDomainKey === "teachers"'));
-  assert.ok(app.includes('!isEmbeddedTeacherBookingPage(page.targetPage)'));
+  assert.ok(app.includes('const isEmbeddedBookingPage = (page: string) => isBuiltInBookingDomain'));
+  assert.ok(app.includes('!isEmbeddedBookingPage(page.targetPage)'));
   assert.ok(screen.includes('isTeacherBookingDomain && activeModuleDef.key === "module-03"'));
   assert.ok(screen.includes('<option value="subscriptions">اشتراكات الطالب</option>'));
   assert.ok(screen.includes('<option value="payments">مدفوعات</option>'));

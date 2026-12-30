@@ -17,7 +17,7 @@ import SystemLogo from "@/components/system-logo";
 import LicenseGate, { type LicenseStatus } from "@/components/license-gate";
 import LicenseHomeCard from "@/components/license-home-card";
 import { apiUrl, licenseApiUrl, LICENSE_SERVER_BASE_URL } from "@/lib/license-server";
-import { DEFAULT_PLATFORM_CATALOG, normalisePlatformCatalog, pagesForDomain, PAGE_GROUPS, type PlatformCatalog } from "@/lib/platform-catalog";
+import { DEFAULT_PLATFORM_CATALOG, normalisePlatformCatalog, pagesForDomain, PAGE_GROUPS, BOOKING_ENABLED_SYSTEM_KEYS, type PlatformCatalog } from "@/lib/platform-catalog";
 import { getBusinessNavigationLabel, getBusinessTerminology, getBusinessTerminologyOverrides } from "@/lib/business-terminology";
 
 const PAGE_ICONS: Record<string, string> = {
@@ -2454,16 +2454,17 @@ export default function HomePage() {
     "page:نقاط البيع"
   ]);
   const hiddenDuplicateEntryPages = new Set(["إضافة فاتورة", "إضافة فاتورة بيع", "إضافة فاتورة شراء", "إضافة مورد"]);
-  const hiddenTeacherBookingPages = activeBusinessDomainKey === "teachers" ? new Set(["مواعيد الحجوزات", "عملاء الحجوزات", "حجوزات الطلاب", "طلاب الحجوزات"]) : new Set<string>();
-  const domainPages = platformCatalog.pages.filter(page => page.enabled && !hiddenDuplicateEntryPages.has(page.targetPage) && !hiddenTeacherBookingPages.has(page.targetPage) && (page.targetPage === "ملاحظاتي" || isPrivilegedPageUser || domainPageIds.has(page.id)));
+  const isBuiltInBookingDomain = BOOKING_ENABLED_SYSTEM_KEYS.some((key) => key === activeBusinessDomainKey);
+  const hiddenDuplicateBookingPages = isBuiltInBookingDomain ? new Set(["مواعيد الحجوزات", "عملاء الحجوزات", "حجوزات الطلاب", "طلاب الحجوزات"]) : new Set<string>();
+  const domainPages = platformCatalog.pages.filter(page => page.enabled && !hiddenDuplicateEntryPages.has(page.targetPage) && !hiddenDuplicateBookingPages.has(page.targetPage) && (page.targetPage === "ملاحظاتي" || isPrivilegedPageUser || domainPageIds.has(page.id)));
   const activePageNavigationEntry = domainPages.find(entry => entry.targetPage === activePage);
   const activePageLabel = activePageNavigationEntry
     ? pageLabelForActiveDomain(activePageNavigationEntry.id, activePageNavigationEntry.label, activePageNavigationEntry.targetPage)
     : activePage;
   const roleDefinition = pageRoleAccess ? snapshot.systemSettings.roles.find(role => role.name === pageRoleAccess.roleName) : undefined;
-  const isEmbeddedTeacherBookingPage = (page: string) => activeBusinessDomainKey === "teachers" && ["اشتراكات الحجوزات", "مدفوعات الحجوزات"].includes(page);
+  const isEmbeddedBookingPage = (page: string) => isBuiltInBookingDomain && ["اشتراكات الحجوزات", "مدفوعات الحجوزات"].includes(page);
   const roleAllowsPage = (page: string) => {
-    if (isEmbeddedTeacherBookingPage(page)) return false;
+    if (isEmbeddedBookingPage(page)) return false;
     if (isPrivilegedPageUser) return true;
     if (page === "سجل العمليات" && !isPrivilegedPageUser) return false;
     const hrmsTab = HRMS_NAVIGATION_PAGE_TABS[page];
@@ -2529,13 +2530,13 @@ export default function HomePage() {
     const permissionModuleName = pagePermission[page];
     return Boolean(permissionModuleName && hasModulePermission(snapshot, pageRoleAccess, permissionModuleName, "view"));
   };
-  const domainAllowsPage = (page: string) => !isEmbeddedTeacherBookingPage(page) && (page === "ملاحظاتي" || isPrivilegedPageUser || domainPageIds.has("page:" + page) || (pageAliases[page] || []).some(alias => domainPageIds.has("page:" + alias)) || domainPages.some(entry => entry.targetPage === page));
+  const domainAllowsPage = (page: string) => !isEmbeddedBookingPage(page) && (page === "ملاحظاتي" || isPrivilegedPageUser || domainPageIds.has("page:" + page) || (pageAliases[page] || []).some(alias => domainPageIds.has("page:" + alias)) || domainPages.some(entry => entry.targetPage === page));
   const canViewActivePage = activePage === "الرئيسية" || (domainAllowsPage(activePage) && roleAllowsPage(activePage));
   const groupNames = [...new Set([...platformCatalog.groupOrder, ...Object.keys(MENU), ...domainPages.map(page => page.group), ...(domainPages.some(page => page.targetPage === "الحجوزات") ? ["الحجوزات"] : [])])].filter(group => group !== "الأنظمة المتخصصة");
   const navGroups = groupNames.map(group => ({
     group,
     items: domainPages.filter(page =>
-      !isEmbeddedTeacherBookingPage(page.targetPage) &&
+      !isEmbeddedBookingPage(page.targetPage) &&
       (page.group === group || (group === "الحجوزات" && page.targetPage === "الحجوزات")) &&
       (group !== "الأنظمة المتخصصة" || domainPageIds.has(page.id)) &&
       (group !== "الحجوزات" || domainPageIds.has(page.id)) &&
