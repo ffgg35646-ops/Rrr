@@ -8,7 +8,7 @@ import { formatMoney, getPartyBranchBalance, isPartyAvailableInBranch, type Part
 import { buildBusinessSystemReport } from "@/lib/business-system-reports";
 import { buildBookingCalendarWeek, buildRecurringBookingDates, calculateBookingOccupancy, findBookingSlotIssue, normalizeBookingServiceName, findBookingServiceByName, isBookingServiceAvailable, mergeBookingRecords, type BookingOccupancyResource, type BookingScheduleDefinition, type BookingScheduleRecord, type BookingScheduleSettings } from "@/lib/booking-workflow";
 import { getSpecializedWorkflowActions, getSpecializedWorkflowNextStep, type WorkflowAction } from "@/lib/business-workflow-actions";
-import { getPackageAvailableCredit, getPackageEntitlementCount, getPackageValidityDays, hasSufficientPackageCredit, isPackageAvailable } from "@/lib/package-sales";
+import { getPackageAvailableCredit, getPackageEntitlementCount, getPackagePrepaidBalance, getPackageValidityDays, hasSufficientPackageCredit, isPackageAvailable } from "@/lib/package-sales";
 import { getBusinessDomainSourceKey } from "@/lib/business-domain";
 import CommerceOperationsScreen from "@/components/clothing-commerce-screen";
 import ErpModal from "@/components/erp-modal";
@@ -602,8 +602,8 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
         return {
           id: party.id, customerNo: party.code || "", name: party.n, phone: party.phone, email: party.email || "",
           status: party.off ? "موقوف" : "نشط", partyId: party.id, branchId: party.branchId || selectedBookingBranchId,
-          balance,
-          availableCredit: getPackageAvailableCredit(balance, party.creditLimit) ?? "بلا حد ائتماني",
+          balance: getPackagePrepaidBalance(balance),
+          availableCredit: getPackageAvailableCredit(balance, party.creditLimit),
           amount: Number((party as unknown as Record<string, unknown>).amount || 0),
           studentFeeInvoiceId: String((party as unknown as Record<string, unknown>).studentFeeInvoiceId || ""),
           studentFeeInvoiceCode: String((party as unknown as Record<string, unknown>).studentFeeInvoiceCode || ""),
@@ -2814,18 +2814,20 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
               {subscriptionPartyIds.map((customerId,index) => {
                 const selectedParty = bookingPackageCustomerParties.find((party) => party.id === customerId);
                 const currentBalance = selectedParty ? getPartyBranchBalance(snapshot, selectedParty as Party, selectedBookingBranchId) : 0;
-                const availableCredit = selectedParty ? getPackageAvailableCredit(currentBalance, selectedParty.creditLimit) : null;
+                const prepaidBalance = getPackagePrepaidBalance(currentBalance);
+                const availableCredit = selectedParty ? getPackageAvailableCredit(currentBalance, selectedParty.creditLimit) : 0;
                 return <div key={index} style={{display:"grid",gridTemplateColumns:"minmax(0,1fr) auto",gap:6,alignItems:"center"}}>
                   <div>
                     <select required style={{width:"100%",minWidth:0}} value={customerId} onChange={(event) => setSubscriptionPartyIds((current) => current.map((value,rowIndex) => rowIndex === index ? event.target.value : value))}>
                       <option value="">اختر {bookingProfile.customerLabel} {index + 1}</option>
                       {bookingPackageCustomerParties.filter((party) => party.id === customerId || !subscriptionPartyIds.includes(party.id)).map((party) => {
                         const balance = getPartyBranchBalance(snapshot, party as Party, selectedBookingBranchId);
+                        const prepaid = getPackagePrepaidBalance(balance);
                         const available = getPackageAvailableCredit(balance, party.creditLimit);
-                        return <option key={party.id} value={party.id}>{party.n}{party.phone ? " · " + party.phone : ""} · الرصيد {formatMoney(balance)} · المتاح {available === null ? "بلا حد" : formatMoney(available)}</option>;
+                        return <option key={party.id} value={party.id}>{party.n}{party.phone ? " · " + party.phone : ""} · الرصيد {formatMoney(prepaid)} · المتاح {formatMoney(available)}</option>;
                       })}
                     </select>
-                    {selectedParty && <small className="erp-muted">الرصيد الحالي: {formatMoney(currentBalance)} · المتاح للشراء: {availableCredit === null ? "بلا حد ائتماني" : formatMoney(availableCredit)}</small>}
+                    {selectedParty && <small className="erp-muted">الرصيد المدفوع: {formatMoney(prepaidBalance)} · المتاح للشراء: {formatMoney(availableCredit)}</small>}
                   </div>
                   {subscriptionPartyIds.length > 1 && <button type="button" className="erp-action danger" title="إزالة الحساب" onClick={() => setSubscriptionPartyIds((current) => current.filter((_,rowIndex) => rowIndex !== index))}>×</button>}
                 </div>;
