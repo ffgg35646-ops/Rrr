@@ -294,3 +294,20 @@ test("booking cancellation and refund history remain active while the dedicated 
   assert.match(screen, /moduleKey: "module-09", record:/);
   assert.match(screen, /bookingRefundRecords = allData\[dataSystemKey\]\?\.\["module-09"\]/);
 });
+
+
+test("teacher subscriptions and payments are accessed from each student row", () => {
+  const screen = readFileSync(new URL("../components/business-systems-screen.tsx", import.meta.url), "utf8");
+  const app = readFileSync(new URL("../app/page.tsx", import.meta.url), "utf8");
+  assert.ok(app.includes('const isEmbeddedTeacherBookingPage = (page: string) => activeBusinessDomainKey === "teachers"'));
+  assert.ok(app.includes('!isEmbeddedTeacherBookingPage(page.targetPage)'));
+  assert.ok(screen.includes('activeBookingDomain === "teachers" && activeModuleDef.key === "module-03"'));
+  assert.ok(screen.includes('<option value="subscriptions">اشتراكات الطالب</option>'));
+  assert.ok(screen.includes('<option value="payments">مدفوعات</option>'));
+  assert.ok(screen.includes('title={studentRecordDetail.section === "subscriptions" ? "اشتراكات الطالب" : "مدفوعات الطالب"}'));
+  assert.ok(screen.includes('getStudentRelatedRecords("module-11")'));
+  assert.ok(screen.includes('getStudentRelatedRecords("module-08")'));
+  assert.ok(screen.includes('openBookingPayment(subscription,"module-11")'));
+  assert.ok(screen.includes('studentPartyId = String(student.partyId || student.id || "")'));
+  assert.ok(screen.includes('replace(/\\D/g, "")'));
+});
