@@ -64,7 +64,7 @@ test("clinic and teacher bookings use their existing customer and supplier maste
   assert.ok(screen.includes("const clinicPatient = usesClinicPatient ? snapshot.parties.find"));
   assert.ok(screen.includes("baseRecord.partyId = clinicPatient.id"));
   assert.ok(screen.includes("party.id === name || party.n === name"));
-  assert.ok(screen.includes("const clinicSubscriptionPatient = isBookingSystem ? clinicPatientParties.find"));
+  assert.ok(screen.includes("const selectedStudents = isBookingSystem")); assert.ok(screen.includes("selectedStudentIds.map((studentId) => bookingPackageCustomerParties.find"));
   assert.ok(screen.includes("const bookingInvoiceCustomer = snapshot.parties.find"));
   assert.ok(screen.includes("const persistedInvoiceCustomer = snapshot.parties.find((party) => party.id === partyId && party.c === 1 && !party.off)"));
   assert.ok(screen.includes("const partyId = bookingInvoiceCustomer?.id || await bookingParty"));
