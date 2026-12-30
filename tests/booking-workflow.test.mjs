@@ -316,7 +316,7 @@ test("teacher subscriptions and payments are accessed from each student row", ()
 test("teacher student registration amount is saved and invoiced from the student form", () => {
   const screen = readFileSync(new URL("../components/business-systems-screen.tsx", import.meta.url), "utf8");
   assert.ok(screen.includes('f("amount", "المبلغ المبدئي", "number")'));
-  assert.ok(screen.includes('teacherStudentModule ? [f("amount", "المبلغ المبدئي", "number")] : []'));
+  assert.ok(screen.includes('teacherStudentModule ? [f("amount", "المبلغ المبدئي", "number"), f("balance", "الرصيد", "number")] : []'));
   assert.ok(screen.includes("saveStudentRegistrationFee("));
   assert.ok(screen.includes('notes: "رسوم تسجيل الطالب · " + String(student.name || "")'));
   assert.ok(screen.includes('await onCommit("invoice.create", { invoice, autoCode: true })'));
