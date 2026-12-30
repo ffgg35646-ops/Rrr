@@ -342,9 +342,6 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     "مقدمو الخدمة": "module-04",
     "خدمات الحجوزات": "module-05",
     "المواد والحصص": "module-05",
-    "إضافة حصة": "module-05",
-    "إضافة حصص": "module-05",
-    "جدول الحصص": "module-06",
     "باقات الحجوزات": "module-07",
     "اشتراكات الحجوزات": "module-11",
     "مدفوعات الحجوزات": "module-08",
@@ -369,7 +366,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
   ].filter(Boolean).join(" ").toLocaleLowerCase();
   const isTeacherBookingDomain = activeBookingDomain === "teachers" ||
     /teacher|مدرس|تعليم|دروس/.test(bookingDomainHint) ||
-    ["حجوزات الطلاب","نظام إدارة المدرسين","المواد والحصص","إضافة حصة","إضافة حصص","جدول الحصص"].includes(page);
+    ["حجوزات الطلاب","نظام إدارة المدرسين","المواد والحصص"].includes(page);
   const bookingNavigationSystemKey = activeBookingDomain === "playgrounds" ? "playgrounds" : "custom-bookings";
   const selected = (page === "الحجوزات" && activeBookingDomain === "playgrounds" ? systems.find((system) => system.key === "playgrounds") : undefined)
     || systems.find((system) => system.name === page)
@@ -394,7 +391,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
   const bookingModuleLabels: Record<string, Record<string, string>> = {
     clinic: { "module-03": "المرضى", "module-04": "الأطباء والتخصصات", "module-05": "الكشوف والخدمات الطبية", "module-06": "مواعيد المرضى", "module-07": "الباقات العلاجية", "module-08": "مدفوعات المرضى", "module-09": "إلغاء واسترداد المواعيد", "module-10": "تقارير العيادة", "module-11": "اشتراكات المرضى" },
     restaurant: { "module-03": "العملاء", "module-04": "الشيفات ومقدمو الخدمة", "module-05": "الخدمات", "module-06": "حجوزات المطعم", "module-07": "باقات الحجوزات", "module-08": "مدفوعات الحجوزات", "module-09": "إلغاء واسترداد الحجوزات", "module-10": "تقارير الحجوزات", "module-11": "اشتراكات العملاء" },
-    teachers: { "module-03": "الطلاب", "module-04": "المدرسون", "module-05": "المواد والحصص", "module-06": "جدول الحصص", "module-07": "الباقات التعليمية", "module-08": "مدفوعات الطلاب", "module-09": "إلغاء واسترداد الحصص", "module-10": "تقارير التعليم", "module-11": "اشتراكات الطلاب" },
+    teachers: { "module-03": "الطلاب", "module-04": "المدرسون", "module-05": "المواد والحصص", "module-07": "الباقات التعليمية", "module-08": "مدفوعات الطلاب", "module-09": "إلغاء واسترداد الحصص", "module-10": "تقارير التعليم", "module-11": "اشتراكات الطلاب" },
     "law-office": { "module-03": "الموكلون", "module-04": "المحامون", "module-05": "الاستشارات والخدمات القانونية", "module-06": "مواعيد الموكلين والجلسات", "module-07": "باقات الاستشارات", "module-08": "الأتعاب والدفعات", "module-09": "إلغاء واسترداد المواعيد", "module-10": "تقارير المكتب", "module-11": "اتفاقيات الأتعاب" },
     "flight-booking": { "module-03": "المسافرون", "module-04": "شركات الطيران والناقلون", "module-05": "الرحلات وخدمات السفر", "module-06": "حجوزات الرحلات", "module-07": "عروض السفر", "module-08": "مدفوعات الحجوزات", "module-09": "إلغاء واسترداد التذاكر", "module-10": "تقارير السفر", "module-11": "برامج العملاء" },
     "driving-school": { "module-03": "المتدربون", "module-04": "المدربون والمركبات", "module-05": "الدروس والاختبارات", "module-06": "جدول دروس القيادة", "module-07": "باقات التدريب", "module-08": "رسوم التدريب", "module-09": "إلغاء واسترداد الدروس", "module-10": "تقارير التدريب", "module-11": "اشتراكات المتدربين" },
@@ -635,7 +632,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
   const teacherStudentModule = bookingCustomerDirectoryModule && isTeacherBookingDomain;
   const activeFields = selected && activeModuleDef ? [
     ...baseActiveFields,
-    ...(teacherStudentModule ? [f("amount", "المبلغ المبدئي", "number")] : [])
+    ...(teacherStudentModule ? [f("amount", "المبلغ المبدئي", "number"), f("balance", "الرصيد", "number")] : [])
   ].map((field) => {
     const reference = dynamicFieldRefs[selected.key]?.[activeModuleDef.key]?.[field.key];
     if (!reference) {
@@ -1060,7 +1057,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     if (selected?.key === "salon" && activeModuleDef?.key === "module-03") initial.status = "محجوز";
     if (selected?.key === "custom-bookings" && activeModuleDef?.key === "module-06") { initial.status = "مبدئي"; initial.bookingNo = "BK-" + String(Date.now()).slice(-8); initial.discount = "0"; initial.paid = "0"; initial.depositRequired = "0"; }
     if (selected?.key === "custom-bookings" && activeModuleDef?.key === "module-03") initial.status = "نشط";
-    if (isBookingSystem && isTeacherBookingDomain && activeModuleDef?.key === "module-03") initial.amount = "0";
+    if (isBookingSystem && isTeacherBookingDomain && activeModuleDef?.key === "module-03") { initial.amount = "0"; initial.balance = "0"; }
     if (selected?.key === "custom-bookings" && activeModuleDef?.key === "module-04") { initial.capacity = "1"; initial.status = "نشط"; }
     if (selected?.key === "custom-bookings" && activeModuleDef?.key === "module-05") { initial.duration = "30"; initial.capacity = "1"; initial.status = "متاحة"; }
     if (isPackageManagementModule) { initial.status = "متاحة"; initial.packageCode = "PKG-" + String(Date.now()).slice(-8); }
@@ -1362,7 +1359,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
             n: String(values.name || linkedParty?.n || "").trim(),
             phone: String(values.phone || ""),
             c: 1,
-            bal: Number(linkedParty?.bal || 0),
+            bal: linkedParty ? Number(linkedParty.bal || 0) : Number(values.balance || 0),
             branchId,
             amount,
             createdAt: linkedParty?.createdAt || new Date().toISOString()
