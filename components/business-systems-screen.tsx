@@ -457,12 +457,18 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
   const allData = snapshot.businessSystems && typeof snapshot.businessSystems === "object"
     ? snapshot.businessSystems as Record<string, Record<string, RecordRow[]>>
     : {};
-  // Booking forms can be opened from a domain-specific activity (for example, teachers)
-  // while their dedicated booking workspace is stored under custom-bookings. Resolve the
-  // service master from both sources so the dropdown and every save-time lookup share it.
+  // Every booking-enabled domain owns its own service master (teachers, clinic, salon,
+  // gym, law office, travel, driving school, playgrounds, real estate, restaurant/cafe, etc.).
+  // Booking records live in the shared booking workspace, so resolve services from both
+  // the workspace and the active domain's own module-05; never hard-code one domain.
+  const bookingDomainDataKeys = [...new Set([
+    activeBookingDomain,
+    ...(activeBookingDomain === "cafe" ? ["restaurant"] : []),
+    ...(activeBookingDomain === "restaurant" ? ["cafe"] : [])
+  ])];
   const bookingServiceRows = [...new Map([
     ...(allData[dataSystemKey]?.["module-05"] || []),
-    ...(activeBookingDomain !== dataSystemKey ? allData[activeBookingDomain]?.["module-05"] || [] : [])
+    ...bookingDomainDataKeys.flatMap((domainKey) => allData[domainKey]?.["module-05"] || [])
   ].map((row) => [String(row.name || row.id || "").trim(), row] as const).filter(([name]) => Boolean(name))).values()];
   const activeModuleDef = selected?.modules.find((item) => item.key === activeModule);
   const isPackageManagementModule = isBookingSystem && activeModuleDef?.key === "module-07" && /باقة|باقات/.test(bookingModuleLabel("module-07", activeModuleDef.label));
