@@ -2890,6 +2890,19 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
           </table></div>
           <p className="erp-muted">إضافة الاشتراكات وبيع الباقات متاح من صفحة الباقات التعليمية، وسيظهر الاشتراك هنا تلقائيًا تحت اسم الطالب.</p>
         </> : <>
+          {studentDetailFeeInvoice && <section className="erp-panel">
+            <h3>رسوم تسجيل الطالب</h3>
+            <div className="erp-summary-grid">
+              <article className="erp-summary"><small>إجمالي الرسوم</small><strong>{Number(studentDetailFeeInvoice.total || 0).toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
+              <article className="erp-summary"><small>المدفوع</small><strong>{bookingPaidAmount(studentDetailFeeInvoice).toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
+              <article className="erp-summary"><small>المتبقي</small><strong>{Math.max(0,Number(studentDetailFeeInvoice.total || 0)-bookingPaidAmount(studentDetailFeeInvoice)).toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
+            </div>
+            {Number(studentDetailFeeInvoice.total || 0)-bookingPaidAmount(studentDetailFeeInvoice) > 0.009 && <button type="button" className="erp-action primary" disabled={busy} onClick={() => {
+              const target = { ...studentRecordDetail.student, invoiceId: studentDetailFeeInvoice.id, studentFeeInvoiceId: studentDetailFeeInvoice.id };
+              setStudentRecordDetail(null);
+              openBookingPayment(target,"student-fee");
+            }}>تحصيل رسوم الطالب</button>}
+          </section>}
           <div className="erp-summary-grid">
             <article className="erp-summary"><small>عدد عمليات الدفع</small><strong>{studentDetailPayments.length}</strong></article>
             <article className="erp-summary"><small>إجمالي المدفوعات</small><strong>{studentDetailPayments.reduce((sum, item) => sum + Number(item.amount || 0), 0).toLocaleString("ar-EG",{maximumFractionDigits:2})} {currencyLabel}</strong></article>
