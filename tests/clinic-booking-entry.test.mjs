@@ -226,16 +226,20 @@ test("subscription register is shared by all booking domains and uses generic cu
 });
 
 
-test("teacher bookings and students are presented as two views inside one navigation page", () => {
+test("all booking domains use the teacher reference layout and hide duplicate booking pages", () => {
   const catalog = read("../lib/platform-catalog.ts");
   const app = read("../app/page.tsx");
   const screen = read("../components/business-systems-screen.tsx");
   assert.match(catalog, /if \(systemKey === "teachers"\) return \{ "page:الحجوزات": "حجوزات الحصص والطلاب" \}/);
-  assert.match(app, /hiddenTeacherBookingPages = activeBusinessDomainKey === "teachers" \? new Set\(\["مواعيد الحجوزات", "عملاء الحجوزات", "حجوزات الطلاب", "طلاب الحجوزات"\]\)/);
-  assert.match(screen, /isTeacherBookingDomain && page === "الحجوزات" \? "module-06"/);
-  assert.match(screen, /isBookingSystem && isTeacherBookingDomain && page === "الحجوزات"/);
-  assert.match(screen, /حجوزات الحصص \(\{bookingRows\.length\}\)/);
-  assert.match(screen, /الطلاب \(\{clinicPatientDirectoryRows\.length\}\)/);
+  assert.match(app, /BOOKING_ENABLED_SYSTEM_KEYS\.some\(\(key\) => key === activeBusinessDomainKey\)/);
+  assert.match(app, /hiddenDuplicateBookingPages = isBuiltInBookingDomain \? new Set\(\["مواعيد الحجوزات", "عملاء الحجوزات", "حجوزات الطلاب", "طلاب الحجوزات"\]\)/);
+  assert.match(app, /isEmbeddedBookingPage = \(page: string\) => isBuiltInBookingDomain && \["اشتراكات الحجوزات", "مدفوعات الحجوزات"\]/);
+  assert.match(screen, /isBookingSystem && page === "الحجوزات" \? "module-06"/);
+  assert.match(screen, /isBookingSystem && page === "الحجوزات" && <section/);
+  assert.match(screen, /\{bookingProfile\.title\} \(\{bookingRows\.length\}\)/);
+  assert.match(screen, /\{bookingCustomerTabLabel\} \(\{clinicPatientDirectoryRows\.length\}\)/);
+  assert.match(screen, /bookingCustomerDirectoryLabel: Record<string, string>/);
+  assert.match(screen, /moduleFields\.playgrounds = moduleFields\["custom-bookings"\]\.map/);
   assert.match(screen, /"module-06": "حجوزات الحصص والطلاب"/);
   assert.match(screen, /"module-03": "الطلاب"/);
 });
