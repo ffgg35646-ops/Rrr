@@ -1081,7 +1081,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
     setOrderLines([]); setDraftItemCode(""); setDraftItemQuantity("1");
     setForm(initial); setMessage(""); setRecordFormOpen(true);
   };
-  const openEdit = (row: RecordRow) => { setEditing(row); setCertificateToPrint(null); setOrderToPrint(null); setKitchenToPrint(null); if (isRestaurantOrder) { const saved = Array.isArray(row.lines) ? row.lines as Array<{itemCode:string;itemName:string;quantity:number;unitPrice:number}> : []; setOrderLines(saved.length ? saved : [{itemCode:String(row.itemCode || ""),itemName:String(row.itemName || ""),quantity:Number(row.quantity || 1),unitPrice:Number(row.unitPrice || 0)}]); } else setOrderLines([]); setDraftItemCode(""); setDraftItemQuantity("1"); const values = Object.fromEntries(Object.entries(row).map(([key, value]) => [key, String(value ?? "")])); values.branchId = String(row.branchId || snapshot.branches.find((branch) => !branch.off)?.id || ""); if (isBookingSystem && ["module-06","module-08","module-09","module-11"].includes(activeModuleDef?.key || "")) { const rowBranchId = String(row.branchId || values.branchId || selectedBookingBranchId); const patient = snapshot.parties.find((party) => party.id === String(row.partyId || "") && party.c === 1 && !party.off && isPartyAvailableInBranch(snapshot, party as Party, rowBranchId)) || snapshot.parties.find((party) => party.c === 1 && !party.off && isPartyAvailableInBranch(snapshot, party as Party, rowBranchId) && party.n === String(row.customer || "") && (!row.phone || party.phone === String(row.phone))); values.partyId = patient?.id || ""; values.customer = patient?.n || String(row.customer || ""); values.phone = patient?.phone || String(row.phone || ""); } if (isPartyDirectoryBooking && activeModuleDef?.key === "module-06") { const rowBranchId = String(row.branchId || values.branchId || selectedBookingBranchId); const doctor = snapshot.parties.find((party) => party.id === String(row.resourcePartyId || "") && party.c === 0 && !party.off && isPartyAvailableInBranch(snapshot, party as Party, rowBranchId)) || snapshot.parties.find((party) => party.c === 0 && !party.off && isPartyAvailableInBranch(snapshot, party as Party, rowBranchId) && party.n === String(row.resource || "")); values.resourcePartyId = doctor?.id || ""; values.resource = doctor?.n || String(row.resource || ""); } setForm(values); setMessage(""); setRecordFormOpen(true); };
+  const openEdit = (row: RecordRow) => { setEditing(row); setCertificateToPrint(null); setOrderToPrint(null); setKitchenToPrint(null); if (isRestaurantOrder) { const saved = Array.isArray(row.lines) ? row.lines as Array<{itemCode:string;itemName:string;quantity:number;unitPrice:number}> : []; setOrderLines(saved.length ? saved : [{itemCode:String(row.itemCode || ""),itemName:String(row.itemName || ""),quantity:Number(row.quantity || 1),unitPrice:Number(row.unitPrice || 0)}]); } else setOrderLines([]); setDraftItemCode(""); setDraftItemQuantity("1"); const values = Object.fromEntries(Object.entries(row).map(([key, value]) => [key, String(value ?? "")])); values.branchId = String(row.branchId || snapshot.branches.find((branch) => !branch.off)?.id || ""); if (isBookingSystem && isTeacherBookingDomain && activeModuleDef?.key === "module-03") { const studentParty = snapshot.parties.find((party) => party.id === String(row.partyId || "") && party.c === 1 && !party.off); values.balance = String(studentParty?.bal || 0); } if (isBookingSystem && ["module-06","module-08","module-09","module-11"].includes(activeModuleDef?.key || "")) { const rowBranchId = String(row.branchId || values.branchId || selectedBookingBranchId); const patient = snapshot.parties.find((party) => party.id === String(row.partyId || "") && party.c === 1 && !party.off && isPartyAvailableInBranch(snapshot, party as Party, rowBranchId)) || snapshot.parties.find((party) => party.c === 1 && !party.off && isPartyAvailableInBranch(snapshot, party as Party, rowBranchId) && party.n === String(row.customer || "") && (!row.phone || party.phone === String(row.phone))); values.partyId = patient?.id || ""; values.customer = patient?.n || String(row.customer || ""); values.phone = patient?.phone || String(row.phone || ""); } if (isPartyDirectoryBooking && activeModuleDef?.key === "module-06") { const rowBranchId = String(row.branchId || values.branchId || selectedBookingBranchId); const doctor = snapshot.parties.find((party) => party.id === String(row.resourcePartyId || "") && party.c === 0 && !party.off && isPartyAvailableInBranch(snapshot, party as Party, rowBranchId)) || snapshot.parties.find((party) => party.c === 0 && !party.off && isPartyAvailableInBranch(snapshot, party as Party, rowBranchId) && party.n === String(row.resource || "")); values.resourcePartyId = doctor?.id || ""; values.resource = doctor?.n || String(row.resource || ""); } setForm(values); setMessage(""); setRecordFormOpen(true); };
   const addRestaurantOrderLine = () => {
     const menuItem = availableRestaurantMenu.find((item) => String(item.itemCode || "") === draftItemCode);
     const quantity = Number(draftItemQuantity);
@@ -1359,7 +1359,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
             n: String(values.name || linkedParty?.n || "").trim(),
             phone: String(values.phone || ""),
             c: 1,
-            bal: linkedParty ? Number(linkedParty.bal || 0) : Number(values.balance || 0),
+            bal: values.balance !== undefined && values.balance !== "" ? Number(values.balance) : Number(linkedParty?.bal || 0),
             branchId,
             amount,
             createdAt: linkedParty?.createdAt || new Date().toISOString()
@@ -2094,7 +2094,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
       }
       let endDate = subscriptionEndDate;
       const savedAt = new Date().toISOString();
-      const effectiveStartDate = subscriptionStartDate;
+      const effectiveStartDate = subscriptionStartDate || today();
       const packageValidityDays = getPackageValidityDays(packageRow);
       if (!endDate && effectiveStartDate && packageValidityDays > 0) {
         const expiry = new Date(effectiveStartDate + "T12:00:00");
@@ -2122,7 +2122,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
           status: getSubscriptionStatus(String(existing.startDate || effectiveStartDate || ""), String(existing.endDate || endDate || "")),
           startDate: String(existing.startDate || effectiveStartDate || ""),
           endDate: String(existing.endDate || endDate || ""),
-          activatedAt: String(existing.activatedAt || (effectiveStartDate ? effectiveStartDate + "T00:00:00" : "")),
+          activatedAt: String(existing.activatedAt || (subscriptionStartDate ? effectiveStartDate + "T00:00:00" : savedAt)),
           updatedAt: savedAt
         } : ({
           id: makeId(),
@@ -2136,7 +2136,7 @@ export default function BusinessSystemsScreen({ page, businessDomainKey = "", sn
           partyId: target.partyId || await bookingParty(target.customer, target.phone, branchId),
           price, discount, totalSessions: sessions, remainingSessions: sessions,
           startDate: effectiveStartDate, endDate, status: getSubscriptionStatus(effectiveStartDate, endDate || ""),
-          activatedAt: effectiveStartDate ? effectiveStartDate + "T00:00:00" : "",
+          activatedAt: subscriptionStartDate ? effectiveStartDate + "T00:00:00" : savedAt,
           saleBatchId, createdAt: savedAt
         } as RecordRow);
         if (!existing || String(existing.status || "") !== String(subscription.status || "")) {
