@@ -189,6 +189,15 @@ test("booking service is optional while provider remains an optional predefined 
 });
 
 
+test("teacher-domain service records are shared by the booking dropdown and save validation", () => {
+  const screen = readFileSync(new URL("../components/business-systems-screen.tsx", import.meta.url), "utf8");
+  assert.match(screen, /const bookingServiceRows = \[\.\.\.new Map\(\[/);
+  assert.match(screen, /activeBookingDomain !== dataSystemKey \? allData\[activeBookingDomain\]\?\.\["module-05"\]/);
+  assert.match(screen, /field\.key === "service" \? bookingServiceRows/);
+  assert.match(screen, /const savedService = bookingServiceRows\.find/);
+  assert.match(screen, /const selectedService = bookingServiceRows\.find/);
+});
+
 test("booking workday chips and occupancy report printing are shared by every booking domain", () => {
   const screen = readFileSync(new URL("../components/business-systems-screen.tsx", import.meta.url), "utf8");
   assert.match(screen, /const isBookingSystem = selectedSystemKey === "custom-bookings" \|\| selectedSystemKey === "playgrounds"/);
