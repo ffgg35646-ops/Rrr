@@ -137,7 +137,7 @@ export default function DataImportScreen({ snapshot, onCommit }: Props) {
             const duplicate = snapshot.items.find((item) =>
               (suppliedCode && norm(item.code) === norm(suppliedCode)) ||
               (barcode && norm(item.bar || "") === norm(barcode)) ||
-              norm(item.n) === norm(name)
+              (!suppliedCode && !barcode && norm(item.n) === norm(name))
             );
             const key = "item:" + norm(duplicate?.id || code);
             if (seen.has(key)) throw new Error("المنتج مكرر داخل الملف نفسه.");
@@ -156,6 +156,7 @@ export default function DataImportScreen({ snapshot, onCommit }: Props) {
               ...(costText ? { cost } : {}),
               ...(priceText ? { price } : {}),
               ...(minText ? { min } : {}),
+              ...(readCell(record, ["minimumSalePrice", "أقل سعر للبيع"]) ? { minimumSalePrice: numeric(readCell(record, ["minimumSalePrice", "أقل سعر للبيع"]), "أقل سعر للبيع", line) } : {}),
               ...(stockText ? { stock: { ...(base.stock || {}), [branchId]: stock } } : {}),
               ...(description ? { description } : {}),
               ...(typeText ? { kind: importedKind } : {}),
