@@ -1577,7 +1577,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
 
   if (operation.type === "data.import") {
     const entries = Array.isArray(payload.entries) ? payload.entries as Array<{ type?: string; payload?: Record<string, unknown> }> : [];
-    if (!entries.length || entries.length > 500) throw new Error("ملف الاستيراد يجب أن يحتوي على 1 إلى 500 سجل.");
+    if (!entries.length || entries.length > 5000) throw new Error("ملف الاستيراد يجب أن يحتوي على 1 إلى 5000 سجل.");
     // Work on an isolated deep copy so a rejected row cannot leave earlier rows partially applied.
     let importedState = normaliseSnapshot(JSON.parse(JSON.stringify(state)) as ShopSnapshot);
     entries.forEach((entry, index) => {
