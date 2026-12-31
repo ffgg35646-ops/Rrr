@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import * as XLSX from "xlsx";
 import { getItemStock, type ShopSnapshot } from "@/lib/shop-data";
 
 type Props = {
@@ -75,18 +76,30 @@ export default function DataImportScreen({ snapshot, onCommit }: Props) {
     setErrors([]);
     setMessage("");
     if (!file) return;
-    if (file.size > 5 * 1024 * 1024) { setErrors(["حجم ملف CSV يجب ألا يتجاوز 5 ميجابايت."]); return; }
-    if (!file.name.toLowerCase().endsWith(".csv") && file.type !== "text/csv") {
-      setErrors(["الاستيراد يدعم ملفات CSV فقط حاليًا. احفظ ملف Excel بصيغة CSV ثم اختره."]);
+    if (file.size > 20 * 1024 * 1024) { setErrors(["حجم الملف يجب ألا يتجاوز 20 ميجابايت."]); return; }
+    const extension = file.name.toLowerCase().split(".").pop();
+    if (!["csv", "xls", "xlsx", "xlsm"].includes(extension || "")) {
+      setErrors(["صيغة الملف غير مدعومة. اختر CSV أو Excel بصيغة XLS أو XLSX."]);
       return;
     }
     try {
-      const csvText = typeof file.text === "function"
-        ? await file.text()
-        : await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||""));reader.onerror=()=>reject(new Error("تعذر قراءة ملف CSV من الجهاز."));reader.readAsText(file,"UTF-8");});
-      const rows = parseCsv(csvText);
+      let rows: string[][];
+      if (extension === "csv") {
+        const csvText = typeof file.text === "function"
+          ? await file.text()
+          : await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||""));reader.onerror=()=>reject(new Error("تعذر قراءة ملف CSV من الجهاز."));reader.readAsText(file,"UTF-8");});
+        rows = parseCsv(csvText);
+      } else {
+        const buffer = await file.arrayBuffer();
+        const workbook = XLSX.read(buffer, { type: "array", cellDates: true });
+        const firstSheet = workbook.SheetNames[0];
+        if (!firstSheet) throw new Error("ملف Excel لا يحتوي على أوراق عمل.");
+        rows = XLSX.utils.sheet_to_json<unknown[]>(workbook.Sheets[firstSheet], {
+          header: 1, raw: false, defval: "", blankrows: false
+        }).map((cells) => cells.map((cell) => String(cell ?? "").trim()));
+      }
       if (rows.length < 2) throw new Error("الملف فارغ أو لا يحتوي على صفوف بيانات.");
-      if (rows.length - 1 > 500) throw new Error("الاستيراد يدعم 500 سجل كحد أقصى في الدفعة الواحدة.");
+      if (rows.length - 1 > 5000) throw new Error("الاستيراد يدعم حتى 5000 سجل في الدفعة الواحدة.");
       const headers = rows[0].map(headerKey);
       if (headers.some((header) => !header)) throw new Error("يوجد عمود بدون اسم في صف العناوين.");
       if (new Set(headers).size !== headers.length) throw new Error("يوجد اسم عمود مكرر بعد توحيد أسماء العناوين.");
@@ -104,27 +117,27 @@ export default function DataImportScreen({ snapshot, onCommit }: Props) {
           if (kind === "items") {
             const suppliedCode = readCell(record, ["code", "كود", "كود الصنف", "sku"]);
             const name = readCell(record, ["name", "اسم", "اسم الصنف", "الصنف", "المنتج", "اسم المنتج"]);
-            const barcode = readCell(record, ["barcode", "bar", "باركود", "الباركود"]);
+            const barcode = readCell(record, ["barcode", "bar", "باركود", "الباركود", "باركود الصنف"]);
             if (!name) throw new Error("اسم المنتج مطلوب.");
             const code = suppliedCode || ("IMP-" + id().replace(/-/g, "").slice(0, 10).toUpperCase());
             const costText = readCell(record, ["cost", "التكلفة", "سعر التكلفة", "سعر الشراء"]);
             const priceText = readCell(record, ["price", "السعر", "سعر البيع"]);
             const minText = readCell(record, ["min", "الحد الأدنى", "حد الطلب"]);
-            const stockText = readCell(record, ["stock", "quantity", "الكمية", "الرصيد"]);
+            const stockText = readCell(record, ["stock", "quantity", "الكمية", "الرصيد", "الكمية المتاحة", "كمية أول المدة"]);
             const cost = costText ? numeric(costText, "التكلفة", line) : 0;
             const price = priceText ? numeric(priceText, "السعر", line) : 0;
             const min = minText ? numeric(minText, "الحد الأدنى", line) : 0;
             const stock = stockText ? numeric(stockText, "الرصيد", line) : 0;
-            const category = readCell(record, ["category", "التصنيف", "الفئة"]);
-            const unit = readCell(record, ["unit", "الوحدة"]);
-            const description = readCell(record, ["description", "الوصف", "البيان", "التفاصيل"]);
+            const category = readCell(record, ["category", "التصنيف", "الفئة", "اسم التصنيف"]);
+            const unit = readCell(record, ["unit", "الوحدة", "اسم الوحدة"]);
+            const description = readCell(record, ["description", "الوصف", "البيان", "التفاصيل", "ملاحظات الصنف"]);
             const typeText = readCell(record, ["type", "kind", "النوع", "نوع المنتج"]).toLowerCase();
             const importedKind = ["service", "خدمة"].includes(typeText) ? "service" : ["composite", "منتج مجمع", "مركب"].includes(typeText) ? "composite" : "stock";
             const norm = (value: string) => value.toLowerCase().replace(/[أإآ]/g, "ا").replace(/[ى]/g, "ي").replace(/[\sـ_-]+/g, "").trim();
             const duplicate = snapshot.items.find((item) =>
               (suppliedCode && norm(item.code) === norm(suppliedCode)) ||
               (barcode && norm(item.bar || "") === norm(barcode)) ||
-              norm(item.n) === norm(name)
+              (!suppliedCode && !barcode && norm(item.n) === norm(name))
             );
             const key = "item:" + norm(duplicate?.id || code);
             if (seen.has(key)) throw new Error("المنتج مكرر داخل الملف نفسه.");
@@ -143,6 +156,7 @@ export default function DataImportScreen({ snapshot, onCommit }: Props) {
               ...(costText ? { cost } : {}),
               ...(priceText ? { price } : {}),
               ...(minText ? { min } : {}),
+              ...(readCell(record, ["minimumSalePrice", "أقل سعر للبيع"]) ? { minimumSalePrice: numeric(readCell(record, ["minimumSalePrice", "أقل سعر للبيع"]), "أقل سعر للبيع", line) } : {}),
               ...(stockText ? { stock: { ...(base.stock || {}), [branchId]: stock } } : {}),
               ...(description ? { description } : {}),
               ...(typeText ? { kind: importedKind } : {}),
@@ -233,7 +247,7 @@ export default function DataImportScreen({ snapshot, onCommit }: Props) {
 
   return <div style={{ display: "grid", gap: 16, color: "#2b203a" }}>
     <header style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,flexWrap:"wrap",padding:17,border:"1px solid #e8e1f1",borderRadius:13,background:"linear-gradient(110deg,#f7f3fc,#fff)"}}>
-      <div><span style={{fontSize:11,fontWeight:800,color:"#7958a6"}}>إدارة البيانات</span><h2 style={{margin:"3px 0",fontSize:22}}>استيراد وتصدير البيانات</h2><p style={{margin:0,color:"#786e86",fontSize:13}}>انقل الأصناف والعملاء والموردين بملفات CSV، مع مراجعة السجلات قبل الاستيراد.</p></div>
+      <div><span style={{fontSize:11,fontWeight:800,color:"#7958a6"}}>إدارة البيانات</span><h2 style={{margin:"3px 0",fontSize:22}}>استيراد وتصدير البيانات</h2><p style={{margin:0,color:"#786e86",fontSize:13}}>انقل الأصناف والعملاء والموردين بملفات CSV وExcel، مع مراجعة السجلات قبل الاستيراد.</p></div>
       <div style={{display:"flex",gap:7,flexWrap:"wrap"}}>
         <button type="button" onClick={()=>{setTab("import");setMessage("");}} style={{padding:"9px 15px",borderRadius:9,border:tab==="import"?"1px solid #5b3698":"1px solid #e5dfed",background:tab==="import"?"#5b3698":"#fff",color:tab==="import"?"#fff":"#5d526e",fontWeight:700,cursor:"pointer"}}>استيراد البيانات</button>
         <button type="button" onClick={()=>{setTab("export");setMessage("");}} style={{padding:"9px 15px",borderRadius:9,border:tab==="export"?"1px solid #5b3698":"1px solid #e5dfed",background:tab==="export"?"#5b3698":"#fff",color:tab==="export"?"#fff":"#5d526e",fontWeight:700,cursor:"pointer"}}>تصدير البيانات</button>
@@ -254,7 +268,7 @@ export default function DataImportScreen({ snapshot, onCommit }: Props) {
       </div>
       {tab==="import"?<>
         <label style={{display:"grid",gap:6,fontSize:12,fontWeight:700,color:"#544762"}}>ملف CSV
-          <input type="file" accept=".csv" onChange={(event)=>void chooseFile(event.target.files?.[0])} style={{padding:9,border:"1px solid #ddd5e8",borderRadius:9,background:"#fff"}}/>
+          <input type="file" accept=".csv,.xls,.xlsx,.xlsm" onChange={(event)=>void chooseFile(event.target.files?.[0])} style={{padding:9,border:"1px solid #ddd5e8",borderRadius:9,background:"#fff"}}/>
         </label>
         <div style={{background:"#f5f1fa",border:"1px solid #e9e1f2",borderRadius:9,padding:12,lineHeight:1.8,fontSize:12}}>
           <b>الأعمدة المدعومة:</b><div dir="ltr" style={{textAlign:"left",color:"#684d8a",marginTop:4}}>{kind==="items"?"code, name, barcode, category, unit, cost, price, min, stock":"name, phone, email, code, balance"}</div>
