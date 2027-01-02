@@ -2832,8 +2832,6 @@ export default function HomePage() {
                     {results.length ? results.map((item, index) => <button type="button" role="option" aria-selected="false" key={item.page + item.title + index} onClick={() => { setActivePage(item.page); setExpandedMenu(""); setGlobalSearchQuery(""); }} style={{ display: "flex", flexDirection: "column", alignItems: "stretch", width: "100%", textAlign: "start", padding: "10px 14px", border: 0, borderBottom: "1px solid var(--rrr-theme-border, #edf0f4)", background: "transparent", color: "inherit", cursor: "pointer", font: "inherit" }}><strong>{item.title}</strong><small style={{ opacity: .7 }}>{item.kind} · {item.detail}</small></button>) : <div style={{ padding: 14, opacity: .7 }}>لا توجد نتائج مطابقة.</div>}
                   </div>; })()}
                 </section>
-                  </div>
-                </section>
                 {(auth.user.businessStoreName || snapshot.businessStoreName) && (
                   <section className="business-identity-home-card" data-domain-key={auth.user.businessDomainKey || "custom"} aria-label="اسم المنشأة">
                     <span className="business-domain-home-icon"><BusinessDomainIcon domainKey={auth.user.businessDomainKey || "custom"} name={activeBusinessDomainName || auth.user.businessDomainName || ""} size={40} /></span>
