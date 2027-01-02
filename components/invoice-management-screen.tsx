@@ -1316,7 +1316,7 @@ export default function InvoiceManagementScreen(props: Props) {
         <button type="button" className={listMode === "drafts" ? "active" : ""} onClick={() => { setListMode("drafts"); setPage(1); }}>المسودات <span>{drafts.length}</span></button>
       </div>
       {listMode === "invoices" && <div className="rrr-invoice-filters">
-        <Field label="رقم الفاتورة أو اسم الطرف"><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="ابحث برقم الفاتورة أو الاسم أو الهاتف" /></Field>
+        <Field label="رقم الفاتورة أو اسم الطرف أو المنتج"><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="ابحث برقم الفاتورة أو الاسم أو الهاتف أو المنتج" /></Field>
         <Field label="حالة الدفع"><select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(1); }}><option value="">كل الحالات</option><option value="مدفوعة">مدفوعة</option><option value="مدفوعة جزئيًا">مدفوعة جزئيًا</option><option value="آجلة">آجلة</option><option value="ملغاة">ملغاة</option></select></Field>
         {invoiceCustomFields.length > 0 && <Field label="التصفية بحقل إضافي"><select value={customFieldFilterId} onChange={(event) => { setCustomFieldFilterId(event.target.value); setCustomFieldFilterValue(""); setPage(1); }}><option value="">كل الحقول الإضافية</option>{invoiceCustomFields.map((field) => <option key={field.id} value={field.id}>{field.group ? field.group + " · " : ""}{field.name}</option>)}</select></Field>}
         {customFieldFilterId && (() => {
