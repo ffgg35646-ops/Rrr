@@ -182,6 +182,55 @@ type LoginResponse = {
   verificationRequired?: boolean;
 };
 
+
+function buildGlobalSearchResults(snapshot: ShopSnapshot, query: string, pages: string[]) {
+  const term = query.trim().toLocaleLowerCase();
+  if (!term) return [] as Array<{ title: string; detail: string; page: string; kind: string }>;
+  const results: Array<{ title: string; detail: string; page: string; kind: string }> = [];
+  const add = (title: string, detail: string, page: string, kind: string) => {
+    const text = (title + " " + detail).toLocaleLowerCase();
+    if (text.includes(term) && results.length < 100 && !results.some((item) => item.page === page && item.title === title && item.detail === detail)) results.push({ title, detail, page, kind });
+  };
+  for (const page of pages) add(page, "صفحة في النظام", page, "صفحة");
+  const collectionPages: Record<string, string> = {
+    items: "المنتجات", categories: "المنتجات", docs: "المبيعات", invoiceDrafts: "المبيعات", quotes: "عروض الأسعار",
+    parties: "العملاء", users: "المستخدمين", sellers: "البائعين", branches: "الفروع", businessPartners: "الشركاء",
+    expenses: "المصروفات والإيرادات", transactions: "الخزينة", financeAccounts: "الحسابات", treasuries: "الخزينة",
+    stockLog: "المخزون", moves: "المخزون", counts: "الجرد", stockRequests: "المخزون", purchaseOrders: "المشتريات",
+    projects: "المشاريع والمهام", projectTasks: "المشاريع والمهام", notes: "ملاحظاتي", checks: "الشيكات", vouchers: "الحسابات",
+    journalEntries: "الحسابات", ledger: "كشف حساب تفصيلي", approvals: "الموافقات", cashierShifts: "الورديات",
+    deliveryOrders: "المبيعات", crmLeads: "العملاء", capitalMovements: "الشركاء", partnerMovements: "الشركاء",
+    bookings: "الحجوزات", bookingServices: "خدمات الحجوزات", bookingPackages: "باقات الحجوزات", bookingSubscriptions: "اشتراكات الحجوزات"
+  };
+  const preferred = ["name", "title", "fullName", "username", "customerName", "supplierName", "productName", "n", "number", "code", "invoiceNumber", "phone", "email", "description", "note", "address"];
+  for (const [key, value] of Object.entries(snapshot as unknown as Record<string, unknown>)) {
+    if (!Array.isArray(value)) continue;
+    const page = collectionPages[key];
+    if (!page) continue;
+    for (const raw of value.slice(0, 5000)) {
+      if (!raw || typeof raw !== "object") continue;
+      const record = raw as Record<string, unknown>;
+      const strings: string[] = [];
+      const seen = new Set<unknown>();
+      const visit = (node: unknown, depth: number) => {
+        if (depth > 4 || node == null || seen.has(node)) return;
+        if (typeof node === "string" || typeof node === "number") { const v = String(node).trim(); if (v && v.length < 180) strings.push(v); return; }
+        if (typeof node !== "object") return;
+        seen.add(node);
+        if (Array.isArray(node)) { for (const child of node.slice(0, 30)) visit(child, depth + 1); return; }
+        for (const child of Object.values(node as Record<string, unknown>)) visit(child, depth + 1);
+      };
+      visit(record, 0);
+      if (!strings.some((value) => value.toLocaleLowerCase().includes(term))) continue;
+      const title = preferred.map((field) => record[field]).find((value) => typeof value === "string" || typeof value === "number");
+      const displayTitle = title == null ? strings[0] || "سجل" : String(title);
+      const detail = strings.filter((value) => value !== displayTitle).slice(0, 3).join(" · ") || page;
+      add(displayTitle, detail, page, page);
+    }
+  }
+  return results.slice(0, 60);
+}
+
 function makeId() {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
   return "op-" + Date.now() + "-" + Math.random().toString(16).slice(2);
@@ -451,6 +500,7 @@ export default function HomePage() {
   const [localSetupError, setLocalSetupError] = useState("");
   const [loginBusy, setLoginBusy] = useState(false);
   const [activePage, setActivePage] = useState("الرئيسية");
+  const [globalSearchQuery, setGlobalSearchQuery] = useState("");
   const [showBookingsSummary, setShowBookingsSummary] = useState(false);
   useEffect(() => {
     const legacyPageRedirects: Record<string, string> = {
@@ -2739,6 +2789,14 @@ export default function HomePage() {
                   <div>
                     <h1>صباح الخير، <span>{auth.user.username}</span> <i>✦</i></h1>
                     <small>نتمنى لك يومًا مليئًا بالإنجاز والنجاح.</small>
+                  </div>
+                </section>
+                <section className="global-home-search" style={{ margin: "0 0 22px", position: "relative" }}>
+                  <input aria-label="بحث شامل في النظام" value={globalSearchQuery} onChange={(event) => setGlobalSearchQuery(event.target.value)} placeholder="ابحث عن أي شيء في النظام..." autoComplete="off" style={{ width: "100%", minHeight: 48, border: "1px solid var(--rrr-theme-border, #d8e0e8)", borderRadius: 12, padding: "0 16px", background: "var(--rrr-theme-surface, #fff)", color: "var(--rrr-theme-text, #202938)", font: "inherit", outlineOffset: 2 }} />
+                  {globalSearchQuery.trim() && (() => { const results = buildGlobalSearchResults(snapshot, globalSearchQuery, Array.from(new Set(["الرئيسية", ...Object.values(MENU).flat(), ...platformCatalog.pages.filter((entry) => entry.enabled).map((entry) => entry.targetPage)]))); return <div role="listbox" aria-label="نتائج البحث" style={{ position: "absolute", zIndex: 80, top: "calc(100% + 6px)", insetInline: 0, maxHeight: 420, overflowY: "auto", background: "var(--rrr-theme-surface, #fff)", border: "1px solid var(--rrr-theme-border, #d8e0e8)", borderRadius: 12, boxShadow: "0 12px 32px rgba(15,23,42,.14)" }}>
+                    {results.length ? results.map((item, index) => <button type="button" role="option" aria-selected="false" key={item.page + item.title + index} onClick={() => { setActivePage(item.page); setExpandedMenu(""); setGlobalSearchQuery(""); }} style={{ display: "flex", flexDirection: "column", alignItems: "stretch", width: "100%", textAlign: "start", padding: "10px 14px", border: 0, borderBottom: "1px solid var(--rrr-theme-border, #edf0f4)", background: "transparent", color: "inherit", cursor: "pointer", font: "inherit" }}><strong>{item.title}</strong><small style={{ opacity: .7 }}>{item.kind} · {item.detail}</small></button>) : <div style={{ padding: 14, opacity: .7 }}>لا توجد نتائج مطابقة.</div>}
+                  </div>; })()}
+                </section>
                   </div>
                 </section>
                 {(auth.user.businessStoreName || snapshot.businessStoreName) && (
