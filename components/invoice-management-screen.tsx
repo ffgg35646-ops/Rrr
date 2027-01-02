@@ -388,7 +388,12 @@ export default function InvoiceManagementScreen(props: Props) {
   const searchTerm = deferredSearch.trim().toLowerCase();
   const invoiceRows = useMemo<InvoiceDoc[]>(() => invoices.filter((doc) => {
     const party = partyById.get(doc.partyId);
-    const text = [doc.code, doc.id, party?.n, party?.phone, doc.date, ...Object.values(doc.customData || {})].join(" ").toLowerCase();
+    const text = [doc.code, doc.id, party?.n, party?.phone, doc.date, ...Object.values(doc.customData || {})].join(" ").toLocaleLowerCase();
+    const productMatches = doc.cart.some((line) => {
+      const product = itemOf(line);
+      const productNames = [product?.n, line.description].map((value) => String(value || "").trim().toLocaleLowerCase()).filter(Boolean);
+      return productNames.some((value) => value.startsWith(searchTerm));
+    });
     const status = getPaymentStatus(doc, snapshot);
     const customValue = String(doc.customData?.[customFieldFilterId] ?? "");
     const customQuery = customFieldFilterValue.trim();
@@ -398,7 +403,7 @@ export default function InvoiceManagementScreen(props: Props) {
         ? customValue === customQuery
         : customValue.toLocaleLowerCase().includes(customQuery.toLocaleLowerCase())
     );
-    return (!searchTerm || text.includes(searchTerm)) &&
+    return (!searchTerm || text.includes(searchTerm) || productMatches) &&
       (!statusFilter || status === statusFilter) && customMatches;
   }), [invoices, partyById, searchTerm, statusFilter, snapshot, customFieldFilterId, customFieldFilterValue, invoiceCustomFields]);
   const invoiceStatusLabel = (doc: InvoiceDoc) =>
@@ -1311,7 +1316,7 @@ export default function InvoiceManagementScreen(props: Props) {
         <button type="button" className={listMode === "drafts" ? "active" : ""} onClick={() => { setListMode("drafts"); setPage(1); }}>المسودات <span>{drafts.length}</span></button>
       </div>
       {listMode === "invoices" && <div className="rrr-invoice-filters">
-        <Field label="رقم الفاتورة أو اسم الطرف"><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="ابحث برقم الفاتورة أو الاسم أو الهاتف" /></Field>
+        <Field label="رقم الفاتورة أو اسم الطرف أو المنتج"><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="ابحث برقم الفاتورة أو الاسم أو الهاتف أو المنتج" /></Field>
         <Field label="حالة الدفع"><select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(1); }}><option value="">كل الحالات</option><option value="مدفوعة">مدفوعة</option><option value="مدفوعة جزئيًا">مدفوعة جزئيًا</option><option value="آجلة">آجلة</option><option value="ملغاة">ملغاة</option></select></Field>
         {invoiceCustomFields.length > 0 && <Field label="التصفية بحقل إضافي"><select value={customFieldFilterId} onChange={(event) => { setCustomFieldFilterId(event.target.value); setCustomFieldFilterValue(""); setPage(1); }}><option value="">كل الحقول الإضافية</option>{invoiceCustomFields.map((field) => <option key={field.id} value={field.id}>{field.group ? field.group + " · " : ""}{field.name}</option>)}</select></Field>}
         {customFieldFilterId && (() => {
