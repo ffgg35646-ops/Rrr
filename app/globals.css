@@ -1648,6 +1648,17 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .rrr-invoice-section-head { margin-bottom:10px; }
 .rrr-invoice-section-head b { color:#1f3037; font-size:13px; }
 .rrr-invoice-section-head span { color:#6b7a80; font-size:10px; }
+
+.rrr-invoice-product-search { position:relative; }
+.rrr-invoice-product-search>input { width:100%; }
+.rrr-invoice-product-results { position:absolute; z-index:40; top:calc(100% + 4px); right:0; left:0; max-height:280px; overflow-y:auto; border:1px solid #dbe5e9; border-radius:8px; background:#fff; box-shadow:0 8px 24px rgba(20,40,50,.14); }
+.rrr-invoice-product-results button { display:flex; width:100%; flex-direction:column; align-items:flex-start; gap:3px; padding:9px 11px; border:0; border-bottom:1px solid #edf2f4; background:#fff; color:#263b44; text-align:right; cursor:pointer; }
+.rrr-invoice-product-results button:hover { background:#f0f9ff; }
+.rrr-invoice-product-results button strong { font-size:12px; }
+.rrr-invoice-product-results button small,.rrr-invoice-product-results-hint { color:#71818a; font-size:10px; }
+.rrr-invoice-product-results p { margin:0; padding:12px; color:#71818a; font-size:11px; }
+.rrr-invoice-product-results-hint { display:block; padding:8px 11px; }
+
 .rrr-invoice-add-line { display:grid; grid-template-columns:minmax(180px,1.8fr) repeat(3,minmax(90px,.7fr)) auto; gap:9px; align-items:end; margin-bottom:12px; }
 .rrr-invoice-inline-input { display:flex; align-items:center; gap:5px; }
 .rrr-invoice-inline-input select { width:75px; flex:0 0 75px; }
