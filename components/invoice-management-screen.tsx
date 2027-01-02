@@ -154,6 +154,7 @@ export default function InvoiceManagementScreen(props: Props) {
   const [notice, setNotice] = useState("");
   const [noticeError, setNoticeError] = useState(false);
   const [partyId, setPartyId] = useState("");
+  const [partySearch, setPartySearch] = useState("");
   const [branchId, setBranchId] = useState(defaultBranchId || branches[0]?.id || "");
   const branchProductList = getBranchProductList(snapshot, branchId);
   const branchPartnerList = getBranchPartnerList(snapshot, branchId);
@@ -187,6 +188,7 @@ export default function InvoiceManagementScreen(props: Props) {
   const [paymentTreasuryId, setPaymentTreasuryId] = useState("");
   const [paymentValues, setPaymentValues] = useState<[string, string, string]>(["", "", ""]);
   const [sellerId, setSellerId] = useState(defaultSellerId);
+  const [sellerSearch, setSellerSearch] = useState("");
   const [marketerId, setMarketerId] = useState("");
   const [newProductOpen, setNewProductOpen] = useState(false);
   const [newProductName, setNewProductName] = useState("");
@@ -446,6 +448,8 @@ export default function InvoiceManagementScreen(props: Props) {
   const clearEditor = () => {
     autoAddedFirstLineRef.current = false;
     setPartyId("");
+    setPartySearch("");
+    setSellerSearch("");
     setBranchId(branches[0]?.id || "");
     setInvoiceDate(localToday());
     setDueDate(localToday());
@@ -1299,6 +1303,13 @@ export default function InvoiceManagementScreen(props: Props) {
     <InvoicePrintDocument doc={doc} snapshot={snapshot} selectedTemplateId={selectedTemplateId} counterpartyLabel={counterpartyLabel} forceVisible={forceVisible} />
   );
 
+  const selectedParty = parties.find((party) => party.id === partyId);
+  const selectedSeller = sellers.find((seller) => seller.id === sellerId);
+  const normalizedPartySearch = partySearch.trim().toLocaleLowerCase();
+  const matchingParties = useMemo(() => normalizedPartySearch ? selectableParties.filter((party) => String(party.n || "").trim().toLocaleLowerCase().startsWith(normalizedPartySearch) || String(party.phone || "").trim().startsWith(partySearch.trim())) : [], [selectableParties, normalizedPartySearch, partySearch]);
+  const normalizedSellerSearch = sellerSearch.trim().toLocaleLowerCase();
+  const availableSellers = useMemo(() => sellers.filter((seller) => !seller.branchId || seller.branchId === branchId), [sellers, branchId]);
+  const matchingSellers = useMemo(() => normalizedSellerSearch ? availableSellers.filter((seller) => String(seller.n || "").trim().toLocaleLowerCase().startsWith(normalizedSellerSearch)) : [], [availableSellers, normalizedSellerSearch]);
   const normalizedProductSearch = productSearch.trim().toLocaleLowerCase();
   const matchingInvoiceItems = useMemo(() => {
     if (!normalizedProductSearch) return [];
@@ -1392,8 +1403,15 @@ export default function InvoiceManagementScreen(props: Props) {
           <Field label="رقم الفاتورة"><input value={invoiceCode} readOnly={!canEditInvoiceNo} dir="ltr" onChange={(event) => { setInvoiceCode(event.target.value); setInvoiceCodeTouched(true); }} /></Field>
           <Field label="تاريخ الإصدار"><input type="date" value={invoiceDate} onChange={(event) => { setInvoiceDate(event.target.value); if (!invoiceCodeTouched) setInvoiceCode(getInvoiceCode(event.target.value, branchId)); }} required /></Field>
           <Field label="تاريخ الاستحقاق"><input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></Field>
-          <Field label={counterpartyLabel + " *"}><select value={partyId} onChange={(event) => { setPartyId(event.target.value); if (isReturn) setSourceId(""); }} required><option value="">اختر {counterpartyLabel}</option>{selectableParties.map((party) => <option key={party.id} value={party.id}>{party.n}{party.phone ? " · " + party.phone : ""}</option>)}</select></Field>
-          {name === "المبيعات" && <Field label="البائع (منفذ البيع)"><select value={sellerId} onChange={(event) => setSellerId(event.target.value)}><option value="">بدون بائع محدد</option>{sellers.filter(seller => !seller.branchId || seller.branchId === branchId).map(seller => <option key={seller.id} value={seller.id}>{seller.n}</option>)}</select></Field>}
+          <Field label={counterpartyLabel + " *"}><div className="rrr-invoice-product-search">
+            <input type="search" value={partyId ? selectedParty?.n || partySearch : partySearch} placeholder={"اكتب أول حرف أو حرفين من " + counterpartyLabel + "..."} autoComplete="off" onChange={(event) => { setPartySearch(event.target.value); setPartyId(""); if (isReturn) setSourceId(""); }} required={!partyId} />
+            {normalizedPartySearch && !partyId && <div className="rrr-invoice-product-results">{matchingParties.length ? matchingParties.map((party) => <button type="button" key={party.id} onClick={() => { setPartyId(party.id); setPartySearch(party.n); }}><strong>{party.n}</strong><small>{party.phone || "بدون رقم هاتف"}</small></button>) : <p>لا توجد نتائج مطابقة.</p>}</div>}
+          </div></Field>
+          {name === "المبيعات" && <Field label="البائع (منفذ البيع)"><div className="rrr-invoice-product-search">
+            <input type="search" value={sellerId ? selectedSeller?.n || sellerSearch : sellerSearch} placeholder="اكتب أول حرف أو حرفين من اسم البائع..." autoComplete="off" onChange={(event) => { setSellerSearch(event.target.value); setSellerId(""); }} />
+            {normalizedSellerSearch && !sellerId && <div className="rrr-invoice-product-results">{matchingSellers.length ? matchingSellers.map((seller) => <button type="button" key={seller.id} onClick={() => { setSellerId(seller.id); setSellerSearch(seller.n); }}><strong>{seller.n}</strong></button>) : <p>لا توجد نتائج مطابقة.</p>}</div>}
+            {!sellerSearch && !sellerId && <button type="button" className="rrr-invoice-results-clear" onClick={() => { setSellerId(""); setSellerSearch(""); }}>بدون بائع محدد</button>}
+          </div></Field>}
           {name === "المبيعات" && affiliateMarketers.length > 0 && <Field label="المسوق بالعمولة"><select value={marketerId} onChange={(event) => setMarketerId(event.target.value)}><option value="">بدون مسوق</option>{affiliateMarketers.map((marketer) => <option key={marketer.id} value={marketer.id}>{marketer.name}</option>)}</select></Field>}
           {isReturn && <Field label="الفاتورة الأصلية *"><select value={sourceId} onChange={(event) => chooseSource(event.target.value)} required><option value="">اختر فاتورة أصلية مسجلة</option>{snapshot.docs.filter((doc) => doc.name === (name === "مرتجع مبيعات" ? "المبيعات" : "المشتريات") && doc.status !== "cancelled" && (!partyId || doc.partyId === partyId)).map((doc) => <option key={doc.id} value={doc.id}>{doc.code || doc.id} · {dateLabel(doc.date)} · {formatInvoiceMoney(doc.total)}</option>)}</select></Field>}
         </div>
