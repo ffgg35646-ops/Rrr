@@ -17,6 +17,9 @@ test("Windows release builds, verifies, and publishes only the standalone portab
 test("installed updater uses Windows 7-compatible WMI process lookup", () => {
   assert.match(updater, /Get-WmiObject Win32_Process/);
   assert.doesNotMatch(updater, /Get-CimInstance/);
+  assert.match(updater, /WaitForExit\(5000\)/);
+  assert.match(updater, /portable launcher failed during startup/);
+  assert.doesNotMatch(updater, /\$runningTarget/);
 });
 
 
