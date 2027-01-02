@@ -388,7 +388,12 @@ export default function InvoiceManagementScreen(props: Props) {
   const searchTerm = deferredSearch.trim().toLowerCase();
   const invoiceRows = useMemo<InvoiceDoc[]>(() => invoices.filter((doc) => {
     const party = partyById.get(doc.partyId);
-    const text = [doc.code, doc.id, party?.n, party?.phone, doc.date, ...Object.values(doc.customData || {})].join(" ").toLowerCase();
+    const text = [doc.code, doc.id, party?.n, party?.phone, doc.date, ...Object.values(doc.customData || {})].join(" ").toLocaleLowerCase();
+    const productMatches = doc.cart.some((line) => {
+      const product = itemOf(line);
+      const productNames = [product?.n, line.description].map((value) => String(value || "").trim().toLocaleLowerCase()).filter(Boolean);
+      return productNames.some((value) => value.startsWith(searchTerm));
+    });
     const status = getPaymentStatus(doc, snapshot);
     const customValue = String(doc.customData?.[customFieldFilterId] ?? "");
     const customQuery = customFieldFilterValue.trim();
@@ -398,7 +403,7 @@ export default function InvoiceManagementScreen(props: Props) {
         ? customValue === customQuery
         : customValue.toLocaleLowerCase().includes(customQuery.toLocaleLowerCase())
     );
-    return (!searchTerm || text.includes(searchTerm)) &&
+    return (!searchTerm || text.includes(searchTerm) || productMatches) &&
       (!statusFilter || status === statusFilter) && customMatches;
   }), [invoices, partyById, searchTerm, statusFilter, snapshot, customFieldFilterId, customFieldFilterValue, invoiceCustomFields]);
   const invoiceStatusLabel = (doc: InvoiceDoc) =>
