@@ -165,6 +165,7 @@ export default function InvoiceManagementScreen(props: Props) {
   const [invoiceCodeTouched, setInvoiceCodeTouched] = useState(false);
   const [salesAccountCode, setSalesAccountCode] = useState("4101");
   const [itemId, setItemId] = useState(items[0]?.id || "");
+  const [productSearch, setProductSearch] = useState("");
   const [variantId, setVariantId] = useState("");
   const [selectedUnitId, setSelectedUnitId] = useState("base");
   const [barcodeInput, setBarcodeInput] = useState("");
@@ -1298,7 +1299,15 @@ export default function InvoiceManagementScreen(props: Props) {
     <InvoicePrintDocument doc={doc} snapshot={snapshot} selectedTemplateId={selectedTemplateId} counterpartyLabel={counterpartyLabel} forceVisible={forceVisible} />
   );
 
-  const itemOptions = selectableItems.map((item) => <option key={item.id} value={item.id}>{item.n} · {item.bar}</option>);
+  const normalizedProductSearch = productSearch.trim().toLocaleLowerCase();
+  const matchingInvoiceItems = useMemo(() => {
+    if (!normalizedProductSearch) return [];
+    return selectableItems.filter((item) => {
+      const productName = String(item.n || "").trim().toLocaleLowerCase();
+      const categoryName = String(item.cat || "").trim().toLocaleLowerCase();
+      return productName.startsWith(normalizedProductSearch) || categoryName.startsWith(normalizedProductSearch);
+    }).slice(0, 20);
+  }, [selectableItems, normalizedProductSearch]);
 
   return <div className="rrr-invoice-ui" dir="rtl">
     {(!initialEditorOpen || !editorOpen) && <section className="rrr-invoice-list">
@@ -1393,7 +1402,15 @@ export default function InvoiceManagementScreen(props: Props) {
         <section className="rrr-invoice-items-section">
           <div className="rrr-invoice-section-head"><b>بنود الفاتورة</b><span>{cart.length} بند</span></div>
           <div className="rrr-invoice-add-line">
-            <Field label="المنتج"><select value={itemId} onChange={(event) => { const selected = items.find((item) => item.id === event.target.value); setItemId(event.target.value); setVariantId(""); setSelectedUnitId("base"); setPrice(""); setLineTaxId(selected?.taxId || defaultTaxId); }}><option value="">اختر منتجًا مسجلًا</option>{itemOptions}</select></Field>
+            <Field label="المنتج أو القسم"><div className="rrr-invoice-product-search">
+              <input type="search" value={productSearch} placeholder="اكتب أول حرف أو حرفين من المنتج أو القسم..." autoComplete="off" onChange={(event) => { setProductSearch(event.target.value); setItemId(""); setVariantId(""); setSelectedUnitId("base"); setPrice(""); }} />
+              {normalizedProductSearch && !itemId && <div className="rrr-invoice-product-results">
+                {matchingInvoiceItems.length ? matchingInvoiceItems.map((item) => <button type="button" key={item.id} onClick={() => { setItemId(item.id); setProductSearch(item.n); setVariantId(""); setSelectedUnitId("base"); setPrice(""); setLineTaxId(item.taxId || defaultTaxId); }}>
+                  <strong>{item.n}</strong><small>{item.cat || "بدون قسم"}{item.bar ? " · " + item.bar : ""}</small>
+                </button>) : <p>لا توجد منتجات مطابقة.</p>}
+                {matchingInvoiceItems.length === 20 && <small className="rrr-invoice-product-results-hint">أول 20 نتيجة فقط — اكتب حروفًا إضافية لتضييق البحث.</small>}
+              </div>}
+            </div></Field>
             {allowCreateProductInInvoice && <Action type="button" kind="secondary" onClick={() => setNewProductOpen(true)}>＋ إنشاء منتج جديد</Action>}
             {currentItem?.variants?.length ? <Field label="المقاس / اللون"><select value={variantId} onChange={(event) => setVariantId(event.target.value)}><option value="">اختر المتغير</option>{currentItem.variants.filter((variant) => !variant.off).map((variant) => <option key={variant.id} value={variant.id}>{[variant.color, variant.size, variant.model].filter(Boolean).join(" · ")} · المتاح {amount(variant.stock[addBranch?.id || ""])}</option>)}</select></Field> : null}
             {currentItem && <Field label="وحدة البيع / الشراء"><select value={selectedUnitId} onChange={(event) => { setSelectedUnitId(event.target.value); setPrice(""); }}><option value="base">{currentItem.unit || "الوحدة الأساسية"} · أساسي</option>{(currentItem.units || []).map((unit) => <option key={unit.id} value={unit.id}>{unit.name} · كل وحدة = {unit.conversionFactor} {currentItem.unit || "وحدة"}</option>)}</select></Field>}
