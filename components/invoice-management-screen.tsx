@@ -448,6 +448,8 @@ export default function InvoiceManagementScreen(props: Props) {
   const clearEditor = () => {
     autoAddedFirstLineRef.current = false;
     setPartyId("");
+    setPartySearch("");
+    setSellerSearch("");
     setBranchId(branches[0]?.id || "");
     setInvoiceDate(localToday());
     setDueDate(localToday());
@@ -1402,11 +1404,11 @@ export default function InvoiceManagementScreen(props: Props) {
           <Field label="تاريخ الإصدار"><input type="date" value={invoiceDate} onChange={(event) => { setInvoiceDate(event.target.value); if (!invoiceCodeTouched) setInvoiceCode(getInvoiceCode(event.target.value, branchId)); }} required /></Field>
           <Field label="تاريخ الاستحقاق"><input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></Field>
           <Field label={counterpartyLabel + " *"}><div className="rrr-invoice-product-search">
-            <input type="search" value={partySearch || selectedParty?.n || ""} placeholder={"اكتب أول حرف أو حرفين من " + counterpartyLabel + "..."} autoComplete="off" onChange={(event) => { setPartySearch(event.target.value); setPartyId(""); if (isReturn) setSourceId(""); }} required={!partyId} />
+            <input type="search" value={partyId ? selectedParty?.n || partySearch : partySearch} placeholder={"اكتب أول حرف أو حرفين من " + counterpartyLabel + "..."} autoComplete="off" onChange={(event) => { setPartySearch(event.target.value); setPartyId(""); if (isReturn) setSourceId(""); }} required={!partyId} />
             {normalizedPartySearch && !partyId && <div className="rrr-invoice-product-results">{matchingParties.length ? matchingParties.map((party) => <button type="button" key={party.id} onClick={() => { setPartyId(party.id); setPartySearch(party.n); }}><strong>{party.n}</strong><small>{party.phone || "بدون رقم هاتف"}</small></button>) : <p>لا توجد نتائج مطابقة.</p>}</div>}
           </div></Field>
           {name === "المبيعات" && <Field label="البائع (منفذ البيع)"><div className="rrr-invoice-product-search">
-            <input type="search" value={sellerSearch || selectedSeller?.n || ""} placeholder="اكتب أول حرف أو حرفين من اسم البائع..." autoComplete="off" onChange={(event) => { setSellerSearch(event.target.value); setSellerId(""); }} />
+            <input type="search" value={sellerId ? selectedSeller?.n || sellerSearch : sellerSearch} placeholder="اكتب أول حرف أو حرفين من اسم البائع..." autoComplete="off" onChange={(event) => { setSellerSearch(event.target.value); setSellerId(""); }} />
             {normalizedSellerSearch && !sellerId && <div className="rrr-invoice-product-results">{matchingSellers.length ? matchingSellers.map((seller) => <button type="button" key={seller.id} onClick={() => { setSellerId(seller.id); setSellerSearch(seller.n); }}><strong>{seller.n}</strong></button>) : <p>لا توجد نتائج مطابقة.</p>}</div>}
             {!sellerSearch && !sellerId && <button type="button" className="rrr-invoice-results-clear" onClick={() => { setSellerId(""); setSellerSearch(""); }}>بدون بائع محدد</button>}
           </div></Field>}
