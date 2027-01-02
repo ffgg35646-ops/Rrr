@@ -118,6 +118,9 @@ export default function InvoicePrintDocument({
   const companyLogo = String(generalSettings.logoDataUrl || "").trim();
   const commercialRegistration = String(generalSettings.businessRegistrationNumber || "").trim();
   const companyTaxNumber = String(generalSettings.taxNumber || "").trim();
+  const companyPhoneNumbers = Array.isArray(generalSettings.phoneNumbers)
+    ? (generalSettings.phoneNumbers as unknown[]).map((phone) => String(phone || "").trim()).filter(Boolean)
+    : [];
   const showBusinessIdentityOnInvoices = generalSettings.showBusinessIdentityOnInvoices === true;
   const businessStoreName = String(snapshot.businessStoreName || "").trim();
   const businessSpecialization = String(snapshot.businessSpecialization || "").trim();
@@ -152,11 +155,12 @@ export default function InvoicePrintDocument({
       {showCompany && companyLogo && <div className="rrr-invoice-paper-logo-slot" aria-label="شعار الشركة" style={{ width: isThermal ? 72 : 88, height: isThermal ? 72 : 88, minWidth: isThermal ? 72 : 88, display: "grid", placeItems: "center", boxSizing: "border-box" }}>
         <img src={companyLogo} alt="شعار الشركة أو المؤسسة" style={{ display: "block", width: "auto", maxWidth: isThermal ? 68 : 84, height: "auto", maxHeight: isThermal ? 68 : 84, objectFit: "contain" }} />
       </div>}
-      {showCompany && (companyLogo || companyName || commercialRegistration || (showTaxNumbers && companyTaxNumber)) && <div className="rrr-invoice-paper-company">
+      {showCompany && (companyLogo || companyName || commercialRegistration || (showTaxNumbers && companyTaxNumber) || companyPhoneNumbers.length > 0) && <div className="rrr-invoice-paper-company">
         {companyName && <h1>{companyName}</h1>}
         {showTaxNumbers && commercialRegistration && <p>السجل التجاري: {commercialRegistration}</p>}
         {showTaxNumbers && companyTaxNumber && <p>الرقم الضريبي: {companyTaxNumber}</p>}
         {branch?.address && <p>{branch.address}</p>}
+        {companyPhoneNumbers.length > 0 && <p>{companyPhoneNumbers.join(" · ")}</p>}
         {(branch?.phone || branch?.email) && <p>{[branch?.phone, branch?.email].filter(Boolean).join(" · ")}</p>}
       </div>}
       {showBusinessIdentityOnInvoices && (businessStoreName || businessSpecialization) && <div className="rrr-invoice-paper-business-identity" style={{ display: "grid", gap: 3, alignContent: "center", textAlign: "center", padding: "5px 12px", borderInline: "1px solid #e5e7eb", minWidth: 120 }}>
