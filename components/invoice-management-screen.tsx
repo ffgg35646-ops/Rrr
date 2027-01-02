@@ -164,7 +164,7 @@ export default function InvoiceManagementScreen(props: Props) {
   const [invoiceCode, setInvoiceCode] = useState(initialEditorOpen ? getInvoiceCode(localToday(), defaultBranchId || branches[0]?.id || "") : "");
   const [invoiceCodeTouched, setInvoiceCodeTouched] = useState(false);
   const [salesAccountCode, setSalesAccountCode] = useState("4101");
-  const [itemId, setItemId] = useState(items[0]?.id || "");
+  const [itemId, setItemId] = useState("");
   const [productSearch, setProductSearch] = useState("");
   const [variantId, setVariantId] = useState("");
   const [selectedUnitId, setSelectedUnitId] = useState("base");
