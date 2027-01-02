@@ -209,6 +209,11 @@ function buildGlobalSearchResults(snapshot: ShopSnapshot, query: string, pages: 
   const addCollection = (rows: unknown, page: string, kind: string) => {
     if (!Array.isArray(rows)) return;
     for (const raw of rows.slice(0, 5000)) {
+      if (typeof raw === "string" || typeof raw === "number") {
+        const value = String(raw).trim();
+        if (value.toLocaleLowerCase().includes(term)) add(value, page, page, kind);
+        continue;
+      }
       if (!raw || typeof raw !== "object") continue;
       const record = raw as Record<string, unknown>;
       const strings: string[] = [];
@@ -2823,7 +2828,7 @@ export default function HomePage() {
                 </section>
                 <section className="global-home-search" style={{ margin: "0 0 22px", position: "relative" }}>
                   <input aria-label="بحث شامل في النظام" value={globalSearchQuery} onChange={(event) => setGlobalSearchQuery(event.target.value)} placeholder="ابحث عن أي شيء في النظام..." autoComplete="off" style={{ width: "100%", minHeight: 48, border: "1px solid var(--rrr-theme-border, #d8e0e8)", borderRadius: 12, padding: "0 16px", background: "var(--rrr-theme-surface, #fff)", color: "var(--rrr-theme-text, #202938)", font: "inherit", outlineOffset: 2 }} />
-                  {globalSearchQuery.trim() && (() => { const results = buildGlobalSearchResults(snapshot, globalSearchQuery, Array.from(new Set(["الرئيسية", ...Object.values(MENU).flat(), ...platformCatalog.pages.filter((entry) => entry.enabled).map((entry) => entry.targetPage)]))); return <div role="listbox" aria-label="نتائج البحث" style={{ position: "absolute", zIndex: 80, top: "calc(100% + 6px)", insetInline: 0, maxHeight: 420, overflowY: "auto", background: "var(--rrr-theme-surface, #fff)", border: "1px solid var(--rrr-theme-border, #d8e0e8)", borderRadius: 12, boxShadow: "0 12px 32px rgba(15,23,42,.14)" }}>
+                  {globalSearchQuery.trim() && (() => { const results = buildGlobalSearchResults(snapshot, globalSearchQuery, Array.from(new Set(["الرئيسية", ...navGroups.flatMap((group) => group.items.map((item) => item.targetPage))]))); return <div role="listbox" aria-label="نتائج البحث" style={{ position: "absolute", zIndex: 80, top: "calc(100% + 6px)", insetInline: 0, maxHeight: 420, overflowY: "auto", background: "var(--rrr-theme-surface, #fff)", border: "1px solid var(--rrr-theme-border, #d8e0e8)", borderRadius: 12, boxShadow: "0 12px 32px rgba(15,23,42,.14)" }}>
                     {results.length ? results.map((item, index) => <button type="button" role="option" aria-selected="false" key={item.page + item.title + index} onClick={() => { setActivePage(item.page); setExpandedMenu(""); setGlobalSearchQuery(""); }} style={{ display: "flex", flexDirection: "column", alignItems: "stretch", width: "100%", textAlign: "start", padding: "10px 14px", border: 0, borderBottom: "1px solid var(--rrr-theme-border, #edf0f4)", background: "transparent", color: "inherit", cursor: "pointer", font: "inherit" }}><strong>{item.title}</strong><small style={{ opacity: .7 }}>{item.kind} · {item.detail}</small></button>) : <div style={{ padding: 14, opacity: .7 }}>لا توجد نتائج مطابقة.</div>}
                   </div>; })()}
                 </section>
