@@ -100,7 +100,7 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession,allo
  const get=<T,>(key:string,fallback:T):T=>(prefs[key]===undefined?fallback:prefs[key]) as T;
  const patch=(key:string,value:unknown)=>setPrefs(old=>({...old,[key]:value}));
  const defaults={
-  general:{companyName:String(snapshot.businessStoreName||"").trim()||snapshot.name||"السيستم",country:"جمهورية مصر العربية",city:"",governorate:"",businessRegistrationNumber:"",taxNumber:"",language:"العربية",timezone:"Africa/Cairo",logoDataUrl:"",showBusinessIdentityOnInvoices:false},
+  general:{companyName:String(snapshot.businessStoreName||"").trim()||snapshot.name||"السيستم",phoneNumbers:[] as string[],country:"جمهورية مصر العربية",city:"",governorate:"",businessRegistrationNumber:"",taxNumber:"",language:"العربية",timezone:"Africa/Cairo",logoDataUrl:"",showBusinessIdentityOnInvoices:false},
   sales:{allowEditSalesAccount:false,enableSalesResponsible:false,showCustomerPurchaseNumbers:false,allowEditPrice:true,enableMinimumSalePrice:false,allowBelowCostSale:false,groupSimilarProductsOnShortage:false,itemDiscount:false,invoiceDiscount:true,accountingDiscount:false,allowCreateProductInInvoice:false,enableSettlement:false,requireSellerOnSales:false},
   pos:{defaultPaymentMethod:"نقدي",allowedPaymentMethods:[] as string[],templateId:"",printAfterCreate:true,showInvoiceAfterCreate:false,showOnScreenKeypad:false,maxShortagePerSession:""},
   purchases:{allowEditPrice:true,itemDiscount:true,invoiceDiscount:true,requireApproval:false},
@@ -223,6 +223,13 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession,allo
   {tab==="units"&&<section style={card}><h2>وحدات قياس المنتجات</h2><p style={{margin:0,color:"#667085"}}>الوحدات الأساسية المتاحة افتراضيًا: قطعة، علبة، كرتونة. يمكنك إضافة أسماء أخرى، ثم تحديد معامل تحويل كل وحدة داخل بطاقة المنتج.</p><div style={{display:"grid",gridTemplateColumns:"minmax(0,1fr) auto",gap:8}}><input style={input} value={newUnitName} onChange={e=>setNewUnitName(e.target.value)} placeholder="اسم الوحدة الجديدة، مثل: عبوة أو صندوق" onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();addUnitName();}}}/><button type="button" style={button} onClick={addUnitName}>＋ إضافة وحدة</button></div>{unitNames.map(name=>row(name,["قطعة","علبة","كرتونة"].includes(name)?"وحدة افتراضية":"وحدة مخصصة",["قطعة","علبة","كرتونة"].includes(name)?undefined:()=>removeUnitName(name)))}<p style={{margin:0,color:"#667085"}}>حذف اسم وحدة من الإعدادات لا يغيّر الوحدات المحفوظة مسبقًا داخل المنتجات.</p></section>}
   {tab==="general"&&<section style={{...card,minWidth:0,width:"100%"}}><h2>الإعدادات العامة</h2><div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(min(100%,280px),320px))",justifyContent:"start",alignItems:"start",gridAutoRows:"minmax(min-content,auto)",gap:14,minWidth:0,width:"100%"}}>
    <Field label="اسم الشركة / المؤسسة *"><input style={input} value={String(general.companyName)} onChange={e=>updateObject("general",general,"companyName",e.target.value)}/></Field>
+   <Field label="أرقام الهاتف"><div style={{display:"grid",gap:8}}>
+    {(Array.isArray(general.phoneNumbers)?general.phoneNumbers as string[]:[]).map((phone,index)=><div key={index} style={{display:"flex",gap:8,alignItems:"center"}}>
+     <input style={{...input,flex:1,minWidth:0}} type="tel" value={phone} placeholder={"رقم الهاتف "+(index+1)} onChange={e=>updateObject("general",general,"phoneNumbers",(Array.isArray(general.phoneNumbers)?general.phoneNumbers as string[]:[]).map((value,i)=>i===index?e.target.value:value))}/>
+     <button type="button" style={{...button,background:"#b42318",padding:"7px 12px"}} onClick={()=>updateObject("general",general,"phoneNumbers",(Array.isArray(general.phoneNumbers)?general.phoneNumbers as string[]:[]).filter((_,i)=>i!==index))}>×</button>
+    </div>)}
+    <button type="button" style={{...button,justifySelf:"start"}} onClick={()=>updateObject("general",general,"phoneNumbers",[...(Array.isArray(general.phoneNumbers)?general.phoneNumbers as string[]:[]),""])}>+ إضافة رقم هاتف</button>
+   </div></Field>
    <div style={{gridColumn:"1 / -1",padding:"10px 12px",border:"1px solid #e1e6ef",borderRadius:9,background:"#f8f7fc"}}>
     <Toggle label="إظهار اسم النشاط والتخصص أعلى الفواتير" checked={general.showBusinessIdentityOnInvoices===true} onChange={v=>updateObject("general",general,"showBusinessIdentityOnInvoices",v)}/>
     
