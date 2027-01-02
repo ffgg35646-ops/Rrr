@@ -160,7 +160,7 @@ export default function InvoicePrintDocument({
         {showTaxNumbers && commercialRegistration && <p>السجل التجاري: {commercialRegistration}</p>}
         {showTaxNumbers && companyTaxNumber && <p>الرقم الضريبي: {companyTaxNumber}</p>}
         {branch?.address && <p>{branch.address}</p>}
-        {companyPhoneNumbers.length > 0 && <p>{companyPhoneNumbers.join(" · ")}</p>}
+        {companyPhoneNumbers.length > 0 && <p style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 5 }}><span aria-hidden="true" style={{ fontSize: "1.05em", lineHeight: 1 }}>☎</span><span>{companyPhoneNumbers.join(" · ")}</span></p>}
         {(branch?.phone || branch?.email) && <p>{[branch?.phone, branch?.email].filter(Boolean).join(" · ")}</p>}
       </div>}
       {showBusinessIdentityOnInvoices && (businessStoreName || businessSpecialization) && <div className="rrr-invoice-paper-business-identity" style={{ display: "grid", gap: 3, alignContent: "center", textAlign: "center", padding: "5px 12px", borderInline: "1px solid #e5e7eb", minWidth: 120 }}>
