@@ -9,6 +9,23 @@ export const runtime = "nodejs";
 const MAX_VIDEO_BYTES = 1024 * 1024 * 1024;
 const bucket = async () => new GridFSBucket(await getDb(), { bucketName: "training_videos" });
 
+function chunkBuffer(value: unknown): Buffer {
+  if (Buffer.isBuffer(value)) return value;
+  if (value instanceof Uint8Array) return Buffer.from(value);
+  if (value && typeof value === "object") {
+    const binary = value as {
+      value?: (asRaw?: boolean) => Uint8Array | Buffer;
+      buffer?: Uint8Array;
+      position?: number;
+    };
+    if (typeof binary.value === "function") return Buffer.from(binary.value(true));
+    if (binary.buffer instanceof Uint8Array) {
+      return Buffer.from(binary.buffer.subarray(0, Number(binary.position ?? binary.buffer.length)));
+    }
+  }
+  return Buffer.alloc(0);
+}
+
 export async function GET(request: Request) {
   if (!ownerAdminFromRequest(request)) return NextResponse.json({ error: "غير مصرح." }, { status: 401 });
   try {
@@ -48,13 +65,15 @@ export async function POST(request: Request) {
     const db = await getDb();
     const chunks = db.collection("training_video_upload_chunks");
     await chunks.updateOne({ uploadId, index: chunkIndex }, { $set: {
-      title, filename, contentType, totalBytes, totalChunks, data: Buffer.from(await chunk.arrayBuffer()), createdAt: new Date()
+      index: chunkIndex, title, filename, contentType, totalBytes, totalChunks,
+      data: Buffer.from(await chunk.arrayBuffer()), createdAt: new Date()
     } }, { upsert: true });
     if (chunkIndex !== totalChunks - 1) return NextResponse.json({ ok: true, received: chunkIndex + 1, total: totalChunks });
     const received = await chunks.countDocuments({ uploadId });
     if (received !== totalChunks) return NextResponse.json({ error: "بعض أجزاء الفيديو لم تصل بعد. أعد المحاولة." }, { status: 409 });
     const uploadParts = await chunks.find({ uploadId }).sort({ index: 1 }).toArray();
-    const actualBytes = uploadParts.reduce((sum, part) => sum + Number((part.data as { length?: number })?.length || 0), 0);
+    const partBuffers = uploadParts.map(part => chunkBuffer(part.data));
+    const actualBytes = partBuffers.reduce((sum, part) => sum + part.length, 0);
     const metadataMatches = uploadParts.every((part, index) =>
       Number(part.index) === index &&
       Number(part.totalChunks) === totalChunks &&
@@ -69,10 +88,7 @@ export async function POST(request: Request) {
     const grid = await bucket();
     const upload = grid.openUploadStream(filename, { contentType, metadata: { title, contentType, uploadedAt: new Date() } });
     const source = Readable.from((async function* () {
-      for (const item of uploadParts) {
-        const binary = item.data as { value?: (asRaw?: boolean) => Uint8Array } | Buffer;
-        yield Buffer.isBuffer(binary) ? binary : Buffer.from(binary.value ? binary.value(true) : []);
-      }
+      for (const part of partBuffers) yield part;
     })());
     try {
       await pipeline(source, upload);
