@@ -188,36 +188,41 @@ function buildGlobalSearchResults(snapshot: ShopSnapshot, query: string, pages: 
   if (!term) return [] as Array<{ title: string; detail: string; page: string; kind: string }>;
   const results: Array<{ title: string; detail: string; page: string; kind: string }> = [];
   const add = (title: string, detail: string, page: string, kind: string) => {
-    const text = (title + " " + detail).toLocaleLowerCase();
-    if (text.includes(term) && results.length < 100 && !results.some((item) => item.page === page && item.title === title && item.detail === detail)) results.push({ title, detail, page, kind });
+    if ((title + " " + detail).toLocaleLowerCase().includes(term) && results.length < 120 &&
+        !results.some((item) => item.page === page && item.title === title && item.detail === detail)) {
+      results.push({ title, detail, page, kind });
+    }
   };
   for (const page of pages) add(page, "صفحة في النظام", page, "صفحة");
   const collectionPages: Record<string, string> = {
     items: "المنتجات", categories: "المنتجات", docs: "المبيعات", invoiceDrafts: "المبيعات", quotes: "عروض الأسعار",
     parties: "العملاء", users: "المستخدمين", sellers: "البائعين", branches: "الفروع", businessPartners: "الشركاء",
     expenses: "المصروفات والإيرادات", transactions: "الخزينة", financeAccounts: "الحسابات", treasuries: "الخزينة",
-    stockLog: "المخزون", moves: "المخزون", counts: "الجرد", stockRequests: "المخزون", purchaseOrders: "المشتريات",
-    projects: "المشاريع والمهام", projectTasks: "المشاريع والمهام", notes: "ملاحظاتي", checks: "الشيكات", vouchers: "الحسابات",
-    journalEntries: "الحسابات", ledger: "كشف حساب تفصيلي", approvals: "الموافقات", cashierShifts: "الورديات",
-    deliveryOrders: "المبيعات", crmLeads: "العملاء", capitalMovements: "الشركاء", partnerMovements: "الشركاء",
-    bookings: "الحجوزات", bookingServices: "خدمات الحجوزات", bookingPackages: "باقات الحجوزات", bookingSubscriptions: "اشتراكات الحجوزات"
+    costCenters: "الحسابات", accountingPeriods: "الحسابات", stockLog: "المخزون", moves: "المخزون",
+    counts: "الجرد", stockRequests: "المخزون", purchaseOrders: "المشتريات", projects: "المشاريع والمهام",
+    projectTasks: "المشاريع والمهام", notes: "ملاحظاتي", contacts: "دليل الهاتف", checks: "الشيكات",
+    vouchers: "الحسابات", journalEntries: "الحسابات", ledger: "كشف حساب تفصيلي", approvals: "الموافقات",
+    cashierShifts: "الورديات", deliveryOrders: "المبيعات", crmLeads: "العملاء", capitalMovements: "الشركاء",
+    partnerMovements: "الشركاء", clothingPromotions: "المنتجات"
   };
   const preferred = ["name", "title", "fullName", "username", "customerName", "supplierName", "productName", "n", "number", "code", "invoiceNumber", "phone", "email", "description", "note", "address"];
-  for (const [key, value] of Object.entries(snapshot as unknown as Record<string, unknown>)) {
-    if (!Array.isArray(value)) continue;
-    const page = collectionPages[key];
-    if (!page) continue;
-    for (const raw of value.slice(0, 5000)) {
+  const addCollection = (rows: unknown, page: string, kind: string) => {
+    if (!Array.isArray(rows)) return;
+    for (const raw of rows.slice(0, 5000)) {
       if (!raw || typeof raw !== "object") continue;
       const record = raw as Record<string, unknown>;
       const strings: string[] = [];
-      const seen = new Set<unknown>();
+      const seen = new Set<object>();
       const visit = (node: unknown, depth: number) => {
-        if (depth > 4 || node == null || seen.has(node)) return;
-        if (typeof node === "string" || typeof node === "number") { const v = String(node).trim(); if (v && v.length < 180) strings.push(v); return; }
-        if (typeof node !== "object") return;
+        if (depth > 5 || node == null) return;
+        if (typeof node === "string" || typeof node === "number") {
+          const value = String(node).trim();
+          if (value && value.length < 180) strings.push(value);
+          return;
+        }
+        if (typeof node !== "object" || seen.has(node)) return;
         seen.add(node);
-        if (Array.isArray(node)) { for (const child of node.slice(0, 30)) visit(child, depth + 1); return; }
+        if (Array.isArray(node)) { for (const child of node.slice(0, 40)) visit(child, depth + 1); return; }
         for (const child of Object.values(node as Record<string, unknown>)) visit(child, depth + 1);
       };
       visit(record, 0);
@@ -225,10 +230,35 @@ function buildGlobalSearchResults(snapshot: ShopSnapshot, query: string, pages: 
       const title = preferred.map((field) => record[field]).find((value) => typeof value === "string" || typeof value === "number");
       const displayTitle = title == null ? strings[0] || "سجل" : String(title);
       const detail = strings.filter((value) => value !== displayTitle).slice(0, 3).join(" · ") || page;
-      add(displayTitle, detail, page, page);
+      add(displayTitle, detail, page, kind);
+    }
+  };
+  const data = snapshot as unknown as Record<string, unknown>;
+  for (const [key, rows] of Object.entries(data)) {
+    const page = collectionPages[key];
+    if (page) addCollection(rows, page, page);
+  }
+  const hrPages: Record<string, string> = {
+    employees: "الموظفين", attendance: "الحضور والانصراف", leaves: "الإجازات", payroll: "مسيرات الرواتب",
+    loans: "السلف", shifts: "الورديات", rewards: "المكافآت والجزاءات", applicants: "التوظيف",
+    evaluations: "تقييم الأداء", contracts: "العقود"
+  };
+  const hrms = data.hrms && typeof data.hrms === "object" ? data.hrms as Record<string, unknown> : {};
+  for (const [key, rows] of Object.entries(hrms)) addCollection(rows, hrPages[key] || "لوحة HRMS", "الموارد البشرية");
+  const systems = data.businessSystems && typeof data.businessSystems === "object" ? data.businessSystems as Record<string, unknown> : {};
+  for (const modules of Object.values(systems)) {
+    if (!modules || typeof modules !== "object") continue;
+    for (const [moduleKey, rows] of Object.entries(modules as Record<string, unknown>)) {
+      const target = pages.find((page) => page.toLocaleLowerCase().includes(moduleKey.toLocaleLowerCase())) || "الأنظمة المتخصصة";
+      addCollection(rows, target, "بيانات الأنظمة المتخصصة");
     }
   }
-  return results.slice(0, 60);
+  const settings = data.systemSettings && typeof data.systemSettings === "object" ? data.systemSettings as Record<string, unknown> : {};
+  for (const [key, rows] of Object.entries(settings)) {
+    const target = key.toLowerCase().includes("role") ? "المستخدمين" : "الإعدادات";
+    addCollection(rows, target, "الإعدادات");
+  }
+  return results.slice(0, 80);
 }
 
 function makeId() {
