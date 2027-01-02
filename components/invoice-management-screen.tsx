@@ -1306,7 +1306,7 @@ export default function InvoiceManagementScreen(props: Props) {
       const productName = String(item.n || "").trim().toLocaleLowerCase();
       const categoryName = String(item.cat || "").trim().toLocaleLowerCase();
       return productName.startsWith(normalizedProductSearch) || categoryName.startsWith(normalizedProductSearch);
-    }).slice(0, 20);
+    });
   }, [selectableItems, normalizedProductSearch]);
 
   return <div className="rrr-invoice-ui" dir="rtl">
@@ -1408,7 +1408,6 @@ export default function InvoiceManagementScreen(props: Props) {
                 {matchingInvoiceItems.length ? matchingInvoiceItems.map((item) => <button type="button" key={item.id} onClick={() => { setItemId(item.id); setProductSearch(item.n); setVariantId(""); setSelectedUnitId("base"); setPrice(""); setLineTaxId(item.taxId || defaultTaxId); }}>
                   <strong>{item.n}</strong><small>{item.cat || "بدون قسم"}{item.bar ? " · " + item.bar : ""}</small>
                 </button>) : <p>لا توجد منتجات مطابقة.</p>}
-                {matchingInvoiceItems.length === 20 && <small className="rrr-invoice-product-results-hint">أول 20 نتيجة فقط — اكتب حروفًا إضافية لتضييق البحث.</small>}
               </div>}
             </div></Field>
             {allowCreateProductInInvoice && <Action type="button" kind="secondary" onClick={() => setNewProductOpen(true)}>＋ إنشاء منتج جديد</Action>}
